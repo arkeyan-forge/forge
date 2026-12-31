@@ -1,5 +1,6 @@
 #include "host/portal_session.h"
 #include "host/local_portal.h"
+#include "host/collection/collection.h"
 #include "host/collection/datadir.h"
 #include "host/portal.h"
 #include "host/portal_backend.h"
@@ -208,12 +209,12 @@ namespace
         EXPECT(localportal::CollectionFolder() == root / "Collection");
         SetVariable("ARKEYAN_PORTAL", "emulated");
         SetVariable("ARKEYAN_PORTAL_PLACE", "new:1");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(g_attached != nullptr && std::string(g_attached->Name()) == "emulated");
         EXPECT(fs::exists(root / "save" / "portal.txt"));
         const std::string state = Read(root / "save" / "portal.txt");
         SetVariable("ARKEYAN_PORTAL", "none");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(g_attached == nullptr);
         EXPECT(Read(root / "save" / "portal.txt") == state);
     }
@@ -234,20 +235,21 @@ namespace
     void Usb()
     {
         SetVariable("ARKEYAN_PORTAL", "usb");
-        EXPECT(localportal::Start() != nullptr && PortalIsEmulated()); // a host without it keeps the emulated one
+        EXPECT(
+            localportal::Start(nullptr) != nullptr && PortalIsEmulated()); // a host without it keeps the emulated one
         FakeUsbPortal::g_plugged = true;
-        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && !PortalIsEmulated() && PortalIsConnected());
+        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && PortalIsConnected());
         FakeUsbPortal::g_plugged = false;
-        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && !PortalIsEmulated() && !PortalIsConnected());
+        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && !PortalIsConnected());
         SetVariable("ARKEYAN_PORTAL", "none");
-        localportal::Start();
+        localportal::Start(nullptr);
     }
 
     // The emulated portal's report until `check` holds (the portal sends a status report every 20 ms once active).
     template <typename Check>
-    bool ReadUntil(Check check)
+    bool ReadUntil(Check check, int polls = 100)
     {
-        for (int poll = 0; poll < 100; ++poll)
+        for (int poll = 0; poll < polls; ++poll)
         {
             uint8_t report[PortalReportSize] = {};
             g_attached->Read(report, sizeof(report));
@@ -283,7 +285,7 @@ namespace
         SetVariable("ARKEYAN_COLLECTION", datadir::Text(collection));
         UnsetVariable("ARKEYAN_PORTAL_PLACE");
         SetVariable("ARKEYAN_PORTAL", "emulated");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(PortalIsEmulated() && PortalIsConnected() && !PortalIsMixed());
         EXPECT(fs::path(PortalSessionFolder()) == save);
         EXPECT(PortalSeatWritable(1) && PortalSeatWritable(2) && !PortalSlotIsReal(0));
@@ -352,7 +354,7 @@ namespace
 
         // No emulated portal: nothing the Toy Box asks changes a slot.
         SetVariable("ARKEYAN_PORTAL", "none");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(!PortalIsEmulated() && !PortalIsConnected());
         EXPECT(PortalPlaceFigureAt(first, 2) == -1 && PortalPlaceFigure(first) == -1);
         EXPECT(!PortalReplaceFigures({ { 2, first } }));
@@ -360,6 +362,81 @@ namespace
         PortalRemoveAllFigures();
         PortalRemoveFigure(2);
         EXPECT(PortalSlotFigure(2).empty() && Read(save / "portal.txt").empty());
+    }
+
+    // A real portal (here the fake one): its toys beside the Toy Box's seats, a copy of each, and what they hold locked.
+    void Real(const fs::path& root)
+    {
+        const fs::path collection = datadir::FromText(collection::Folder());
+        const auto save = root / "real";
+        const std::string figure = datadir::Text(collection / "figure.sky"), toy = datadir::Text(root / "toy.sky");
+        fs::create_directories(collection);
+        EXPECT(WriteNewFigure(figure, CreateBlankFigure(1)) && WriteNewFigure(toy, CreateBlankFigure(16)));
+        const std::string kept = "3 " + figure + "\n";
+        Write(save / "portal.txt", kept);
+        SetVariable("ARKEYAN_SAVE_DIR", datadir::Text(save));
+        SetVariable("ARKEYAN_COLLECTION", collection::Folder());
+        UnsetVariable("ARKEYAN_PORTAL_PLACE");
+        SetVariable("ARKEYAN_PORTAL", "fake-real");
+        SetVariable("ARKEYAN_PORTAL_FAKE_REAL", toy);
+        PortalSetKeepRealCopies(true);
+        g_attached = localportal::Start(nullptr);
+        EXPECT(g_attached != nullptr && PortalIsConnected());
+        EXPECT(PortalIsMixed() && PortalIsEmulated() && PortalKeepsRealCopies());
+        EXPECT(PortalSlotFigure(3).empty()); // the virtual portal's figures stay for a run without the real one
+
+        const uint8_t reset[] = { 'R' }, activate[] = { 'A', 1 }, speaker[] = { 'M', 1 };
+        EXPECT(g_attached->Write(reset, sizeof(reset)) && g_attached->Write(activate, sizeof(activate)));
+        EXPECT(ReadUntil([] { return PortalSeen(0).present; }, 1000));
+        EXPECT(PortalSlotIsReal(0) && PortalSlotFigure(0).empty());
+        std::string copy; // made while the game plays the toy (MixedPortal::ReadInPlay)
+        const auto copied = [&] {
+            for (const auto& entry : fs::directory_iterator(collection))
+                if (entry.path().extension() == ".sky" && entry.path().filename() != "figure.sky")
+                    copy = datadir::Text(entry.path());
+            return !copy.empty() && collection::GetLock(copy).game == "test";
+        };
+        EXPECT(ReadUntil(copied, 1000));
+
+        // This portal has no speaker: the game is answered all the same.
+        EXPECT(g_attached->Write(speaker, sizeof(speaker)));
+        uint8_t report[PortalReportSize] = {};
+        EXPECT(
+            g_attached->Read(report, sizeof(report)) >= 4 && report[0] == 'M' && report[1] == 1 && report[3] == 0x19);
+
+        const int seat = PortalPlaceFigure(figure);
+        EXPECT(seat > 0 && !PortalSlotIsReal(seat) && PortalSlotFigure(seat) == figure);
+        EXPECT(collection::GetLock(figure).game == "test");
+        EXPECT(PortalPlaceFigure(copy) == -1); // the toy plays it
+        EXPECT(!PortalReplaceFigures({ { 0, figure } }) && !PortalReplaceFigures({ { 0, "" } }));
+        EXPECT(ReadUntil([seat] { return PortalSeen(seat).present && PortalSeen(0).present; }));
+        PortalRemoveFigure(seat);
+        EXPECT(collection::GetLock(figure).game.empty());
+        EXPECT(PortalReplaceFigures({ { seat, figure } }) && collection::GetLock(figure).game == "test");
+        EXPECT(Read(save / "portal.txt") == kept);
+
+        PortalShutdown();
+        EXPECT(collection::GetLock(figure).game.empty() && collection::GetLock(copy).game.empty());
+        EXPECT(!PortalIsConnected() && !g_attached->Write(activate, sizeof(activate)));
+
+        PortalSetKeepRealCopies(false);
+        g_attached = localportal::Start(nullptr);
+        EXPECT(PortalIsMixed() && !PortalKeepsRealCopies() && PortalRealChoices().empty());
+        SetVariable("ARKEYAN_PORTAL_VIRTUAL", "0");
+        g_attached = localportal::Start(nullptr);
+        EXPECT(PortalIsConnected() && !PortalIsMixed() && !PortalIsEmulated() && PortalPlaceFigure(figure) == -1);
+        UnsetVariable("ARKEYAN_PORTAL_VIRTUAL");
+
+        // The emulated portal holds its figures the same way, and leaves them at the end.
+        SetVariable("ARKEYAN_PORTAL", "emulated");
+        g_attached = localportal::Start(nullptr);
+        EXPECT(PortalSlotFigure(3) == figure && collection::GetLock(figure).game == "test");
+        PortalRemoveAllFigures();
+        EXPECT(collection::GetLock(figure).game.empty() && PortalPlaceFigureAt(figure, 3) == 3);
+        PortalShutdown();
+        EXPECT(collection::GetLock(figure).game.empty() && Read(save / "portal.txt") == kept);
+        SetVariable("ARKEYAN_PORTAL", "none");
+        localportal::Start(nullptr);
     }
 }
 
@@ -369,12 +446,15 @@ int main()
     const fs::path root = fs::temp_directory_path() / ("portal-session-test-" + std::to_string(stamp));
     if (!fs::create_directory(root))
         return 1;
+    SetVariable("ARKEYAN_COLLECTION", datadir::Text(root / "locks")); // read once: the folder whose figures are locked
+    collection::Folder();
     Restore(root);
     Startup(root);
     Full(root);
     Folders(root);
     Api(root);
     Usb();
+    Real(root);
     fs::remove_all(root);
     printf("portal session test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

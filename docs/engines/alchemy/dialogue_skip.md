@@ -49,7 +49,7 @@ the original game.
 The lines are voices the cutscene starts on its own clock, not steps it waits on: stopping the voice alone leaves the
 player watching the rest of the line's time. So after a press the hook stops the voice with the game's own stop
 (`GAME_HOOK_Sound_Stop`) and sets `_gameLogicScale` to 16 until the next line starts, the hold ends, the game skips
-itself, or 8 s pass. Every step of the cutscene still runs, only sooner; nothing is cut, so nothing can soft-lock. The
+itself, or 3 s pass. Every step of the cutscene still runs, only sooner; nothing is cut, so nothing can soft-lock. The
 game gets 0.15 s after a press to start its own skip before the hook acts.
 
 The log says `[dialogue] line skipped at <s> s, the cutscene plays fast` and `[dialogue] the cutscene is back to its
@@ -76,7 +76,8 @@ once the save has gone past the cutscene's zone or has the cutscene in its list 
 `GAME_HOOK_CutsceneSkipAllowed` answers yes always: Y ends a first viewing through the game's own skip, the path a replay
 takes, so nothing new can soft-lock, and both computers give the same answer online. Chosen over Trap Team's line by
 line, which would need Swap Force's voice, clock and timeline found from scratch. The log says
-`[cutscene] first viewing: the skip button may end it` once per run of first viewings.
+`[cutscene] first viewing: the skip button may end it` once per run of first viewings. The Wii U edition's rule is the
+same one, answered the same way (`games/swapforce_wiiu/cutscene_skip.cpp`).
 
 ## Porting it to another Alchemy game
 

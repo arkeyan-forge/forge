@@ -1,26 +1,15 @@
-// Windows (desktop): the Xbox One portal through Windows' own Xbox driver, with Windows.Gaming.Input.Custom: a game
-// controller factory registered for the portal's GIP interface, as the Xbox (UWP) build does (host/uwp/portal_backends.cpp).
-// Windows does the GIP framing, the power and the acknowledgements; the protocol reports travel in GIP message 0x21 with a
-// 30-byte payload (as in host/portal_usb.cpp). Nothing to install and no driver change. Untested on hardware [?]: whether
-// Windows calls a desktop program's factory is what the log's "[portal] gip: ..." lines tell.
-// Raw WinRT ABI through the mingw-w64 headers plus host/uwp/winrt_portal.h.
-
-// See host/uwp/main.cpp: mingw-w64 declares IReference<boolean> twice.
-#define ____FIReference_1_boolean_INTERFACE_DEFINED__
-
+// Windows (desktop): the Xbox One portal through Windows' own Xbox driver, by the device that driver opens to every
+// program, \\.\XboxGIP. Nothing to install and no driver change. Each read gives one message of one accessory: a 20-byte
+// header, then the payload; the portal's reports travel in message 0x21 with a 30-byte payload (as in
+// host/portal_usb.cpp). Windows does the packets, the power and the acknowledgements.
+// Seen on a Trap Team portal (1430:09AA, Windows 11, 2026-12-31): the portal is listed at any time, but Windows passes
+// on its reports, and the commands, only while a window of this program is in front (message 0xE0 tells). The
+// documented way, a Windows.Gaming.Input.Custom factory as in host/uwp/, is never called for a desktop program there.
 #include "host/portal_gip_win.h"
 #include "host/portal.h"
 #include "host/portal_usb.h"
-// COM interfaces have no virtual destructor by design (Release deletes).
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wnon-virtual-dtor"
-#include "host/uwp/winrt_portal.h"
-#pragma clang diagnostic pop
-#include <roapi.h>
-#include <winstring.h>
-#include <windows.gaming.input.h>
+#include <windows.h>
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -30,225 +19,102 @@
 #include <thread>
 #include <vector>
 
-using namespace ABI::Windows;
-namespace Custom = Gaming::Input::Custom;
-
 namespace
 {
-    // The Xbox One portal's GIP interface, declared in its GIP descriptor next to the device type
-    // "Activision.Xbox.Skylanders.Portal" (a capture of the portal published by the Santroller project).
-    constexpr GUID PortalGipInterface = { 0x1f7788a2, 0xb860, 0x9b40,
-        { 0x36, 0x26, 0xec, 0x56, 0xc7, 0xc4, 0x52, 0x56 } };
-    constexpr BYTE GipPortalReport = 0x21;
-    constexpr size_t GipPortalReportSize = 30;
+    constexpr DWORD ListAccessories = 0x40001CD0; // Windows announces every accessory again
+    constexpr BYTE Announce = 0x02, Status = 0x03, PortalReport = 0x21, InFront = 0xE0;
+    constexpr BYTE StatusConnected = 0x80;
+    constexpr size_t PortalReportSize = 30;
+    constexpr DWORD WriteTimeoutMs = 1000;
 
-    template <typename T>
-    void Release(T*& object)
+#pragma pack(push, 1)
+    struct Header
     {
-        if (object != nullptr)
-            object->Release();
-        object = nullptr;
-    }
-
-    // The system's objects call back into these. They are kept until exit (a factory cannot be unregistered), so the
-    // reference counts only guard against an early delete.
-    class Route;
-
-    class Sink final : public Custom::IGameControllerInputSink, public Custom::IGipGameControllerInputSink
-    {
-    public:
-        explicit Sink(Route& route) : m_route(route) {}
-        ~Sink() = default;
-
-        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override
-        {
-            if (iid == __uuidof(IUnknown) || iid == __uuidof(IInspectable) || iid == __uuidof(IAgileObject) ||
-                iid == __uuidof(Custom::IGameControllerInputSink))
-                *out = static_cast<Custom::IGameControllerInputSink*>(this);
-            else if (iid == __uuidof(Custom::IGipGameControllerInputSink))
-                *out = static_cast<Custom::IGipGameControllerInputSink*>(this);
-            else
-            {
-                *out = nullptr;
-                return E_NOINTERFACE;
-            }
-            AddRef();
-            return S_OK;
-        }
-        ULONG STDMETHODCALLTYPE AddRef() override { return ++m_refs; }
-        ULONG STDMETHODCALLTYPE Release() override
-        {
-            ULONG refs = --m_refs;
-            if (refs == 0)
-                delete this;
-            return refs;
-        }
-        HRESULT STDMETHODCALLTYPE GetIids(ULONG* count, IID** iids) override
-        {
-            *count = 0;
-            *iids = nullptr;
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE GetRuntimeClassName(HSTRING* name) override
-        {
-            *name = nullptr;
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE GetTrustLevel(TrustLevel* level) override
-        {
-            *level = BaseTrust;
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE OnInputResumed(UINT64) override
-        {
-            fprintf(stderr, "[portal] gip: input resumed\n");
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE OnInputSuspended(UINT64) override
-        {
-            fprintf(stderr, "[portal] gip: input suspended (Windows stops input while the game is not in front)\n");
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE OnKeyReceived(UINT64, BYTE key, boolean pressed) override
-        {
-            fprintf(stderr, "[portal] gip: key %02X %s\n", key, pressed ? "pressed" : "released");
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE OnMessageReceived(
-            UINT64, Custom::GipMessageClass messageClass, BYTE id, BYTE sequence, UINT32 size, BYTE* message) override;
-
-    private:
-        Route& m_route;
-        std::atomic<ULONG> m_refs{ 1 };
+        uint64_t accessory;
+        uint8_t message, flags, sequence, unknown;
+        uint32_t size, unknown2;
     };
+#pragma pack(pop)
+    static_assert(sizeof(Header) == 20);
 
-    class Factory final : public Custom::ICustomGameControllerFactory
-    {
-    public:
-        explicit Factory(Route& route) : m_route(route) {}
-        ~Factory() = default;
-
-        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override
-        {
-            if (iid == __uuidof(IUnknown) || iid == __uuidof(IInspectable) || iid == __uuidof(IAgileObject) ||
-                iid == __uuidof(Custom::ICustomGameControllerFactory))
-            {
-                *out = static_cast<Custom::ICustomGameControllerFactory*>(this);
-                AddRef();
-                return S_OK;
-            }
-            *out = nullptr;
-            return E_NOINTERFACE;
-        }
-        ULONG STDMETHODCALLTYPE AddRef() override { return ++m_refs; }
-        ULONG STDMETHODCALLTYPE Release() override
-        {
-            ULONG refs = --m_refs;
-            if (refs == 0)
-                delete this;
-            return refs;
-        }
-        HRESULT STDMETHODCALLTYPE GetIids(ULONG* count, IID** iids) override
-        {
-            *count = 0;
-            *iids = nullptr;
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE GetRuntimeClassName(HSTRING* name) override
-        {
-            *name = nullptr;
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE GetTrustLevel(TrustLevel* level) override
-        {
-            *level = BaseTrust;
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE CreateGameController(
-            Custom::IGameControllerProvider* provider, IInspectable** value) override;
-        HRESULT STDMETHODCALLTYPE OnGameControllerAdded(Gaming::Input::IGameController*) override
-        {
-            fprintf(stderr, "[portal] gip: game controller added\n");
-            return S_OK;
-        }
-        HRESULT STDMETHODCALLTYPE OnGameControllerRemoved(Gaming::Input::IGameController*) override;
-
-    private:
-        Route& m_route;
-        std::atomic<ULONG> m_refs{ 1 };
-    };
-
-    // The one route of the process: the factory is registered once, from a thread kept in the multithreaded apartment
-    // (Windows calls the agile factory and sink from its own threads; the backend's thread then calls SendMessage).
+    // The one connection of the process: a thread reads the device for its whole life.
     class Route
     {
     public:
         static Route& Get()
         {
-            static Route* route = new Route; // never deleted: Windows keeps the factory
+            static Route* route = new Route; // never deleted: its thread reads until the process ends
             return *route;
         }
 
-        // Why the route cannot work, empty when the factory is registered.
-        std::string Problem()
-        {
-            std::lock_guard lock(m_mutex);
-            return m_problem;
-        }
+        // Why the route cannot work, empty when the device is open.
+        const std::string& Problem() const { return m_problem; }
 
         bool Connected()
         {
             std::lock_guard lock(m_mutex);
-            return m_provider != nullptr;
+            return m_portal != 0;
         }
 
-        // Waits up to `ms` for Windows to hand over a portal.
+        // Waits up to `ms` for Windows to list a portal.
         bool WaitConnected(unsigned ms)
         {
             std::unique_lock lock(m_mutex);
-            return m_changed.wait_for(lock, std::chrono::milliseconds(ms), [this] { return m_provider != nullptr; });
+            return m_changed.wait_for(lock, std::chrono::milliseconds(ms), [this] { return m_portal != 0; });
         }
 
-        // The message class of the portal's reports is not documented: Command first, then the others; the first one
-        // Windows accepts is kept.
+        // Asks for the accessories again: a portal plugged in since, or its announce missed.
+        void List()
+        {
+            if (m_device == INVALID_HANDLE_VALUE)
+                return;
+            OVERLAPPED ask{};
+            ask.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            DWORD size = 0;
+            if (DeviceIoControl(m_device, ListAccessories, nullptr, 0, nullptr, 0, nullptr, &ask) ||
+                GetLastError() == ERROR_IO_PENDING)
+                GetOverlappedResult(m_device, &ask, &size, TRUE);
+            CloseHandle(ask.hEvent);
+        }
+
         bool Send(const uint8_t* command, size_t size)
         {
-            Custom::IGipGameControllerProvider* provider = nullptr;
+            uint8_t packet[sizeof(Header) + PortalReportSize]{};
+            Header header{};
             {
                 std::lock_guard lock(m_mutex);
-                provider = m_provider;
-                if (provider != nullptr)
-                    provider->AddRef();
+                if (m_portal == 0)
+                    return false;
+                header.accessory = m_portal;
+                header.sequence = ++m_sequence;
             }
-            if (provider == nullptr)
-                return false;
-            uint8_t payload[GipPortalReportSize]{};
-            memcpy(payload, command, std::min(size, sizeof(payload)));
-            HRESULT result = provider->SendMessage(m_class, GipPortalReport, sizeof(payload), payload);
-            if (FAILED(result) && !m_classFound)
+            header.message = PortalReport;
+            header.size = PortalReportSize;
+            memcpy(packet, &header, sizeof(header));
+            memcpy(packet + sizeof(header), command, std::min(size, PortalReportSize));
+
+            OVERLAPPED write{};
+            write.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            DWORD error = 0, wrote = 0;
+            if (!WriteFile(m_device, packet, sizeof(packet), nullptr, &write))
+                error = GetLastError();
+            if (error == ERROR_IO_PENDING)
             {
-                fprintf(stderr, "[portal] gip: message %02X class %d failed (0x%08lX)\n", GipPortalReport,
-                    int(m_class.load()), result);
-                for (Custom::GipMessageClass other : { Custom::GipMessageClass_LowLatency,
-                         Custom::GipMessageClass_StandardLatency, Custom::GipMessageClass_Command })
-                {
-                    if (other == m_class)
-                        continue;
-                    result = provider->SendMessage(other, GipPortalReport, sizeof(payload), payload);
-                    fprintf(
-                        stderr, "[portal] gip: message %02X class %d: 0x%08lX\n", GipPortalReport, int(other), result);
-                    if (SUCCEEDED(result))
-                    {
-                        m_class = other;
-                        break;
-                    }
-                }
+                error = 0;
+                if (WaitForSingleObject(write.hEvent, WriteTimeoutMs) != WAIT_OBJECT_0)
+                    CancelIoEx(m_device, &write);
+                if (!GetOverlappedResult(m_device, &write, &wrote, TRUE))
+                    error = GetLastError();
             }
-            provider->Release();
-            if (FAILED(result))
+            CloseHandle(write.hEvent);
+            if (error != 0)
+            {
+                fprintf(stderr, "[portal] gip: a command was refused (Windows error %lu)\n", error);
+                Detach();
                 return false;
-            m_classFound = true;
-            if (std::string line = m_trace.Line(true, payload, sizeof(payload), PortalLogEnabled()); !line.empty())
+            }
+            if (std::string line = m_trace.Line(true, packet + sizeof(header), PortalReportSize, PortalLogEnabled());
+                !line.empty())
                 fprintf(stderr, "[portal] gip: %s\n", line.c_str());
             return true;
         }
@@ -265,41 +131,6 @@ namespace
             return size;
         }
 
-        void Attach(Custom::IGipGameControllerProvider* provider)
-        {
-            std::lock_guard lock(m_mutex);
-            Release(m_provider);
-            m_provider = provider;
-            m_reports.clear();
-            m_trace.Reset();
-            m_changed.notify_all();
-        }
-
-        void Detach()
-        {
-            std::lock_guard lock(m_mutex);
-            Release(m_provider);
-            m_changed.notify_all();
-        }
-
-        void Queue(Custom::GipMessageClass messageClass, BYTE id, BYTE sequence, const uint8_t* message, UINT32 size)
-        {
-            if (id != GipPortalReport)
-            {
-                if (m_otherLogged++ < portal_usb::PacketTrace::Logged || PortalLogEnabled())
-                    fprintf(stderr, "[portal] gip: message %02X class %d sequence %u: %s\n", id, int(messageClass),
-                        sequence, portal_usb::PacketHex(message, size).c_str());
-                return;
-            }
-            if (std::string line = m_trace.Line(false, message, size, PortalLogEnabled()); !line.empty())
-                fprintf(stderr, "[portal] gip: %s\n", line.c_str());
-            std::lock_guard lock(m_mutex);
-            if (m_reports.size() >= 64)
-                m_reports.pop_front();
-            m_reports.emplace_back(message, message + size);
-            m_changed.notify_all();
-        }
-
         // Waits up to `ms` for a report (the probe).
         size_t WaitRead(uint8_t* report, size_t capacity, unsigned ms)
         {
@@ -313,140 +144,166 @@ namespace
     private:
         Route()
         {
+            m_device = CreateFileW(L"\\\\.\\XboxGIP", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+            if (m_device == INVALID_HANDLE_VALUE)
+            {
+                m_problem =
+                    "Windows' Xbox accessory driver cannot be opened (error " + std::to_string(GetLastError()) + ")";
+                fprintf(stderr, "[portal] gip: %s\n", m_problem.c_str());
+                return;
+            }
             std::thread([this] { Run(); }).detach();
-            std::unique_lock lock(m_mutex);
-            m_changed.wait_for(lock, std::chrono::seconds(5), [this] { return m_started; });
         }
 
         void Run()
         {
-            HRESULT result = RoInitialize(RO_INIT_MULTITHREADED);
-            std::string problem;
-            if (FAILED(result) && result != RPC_E_CHANGED_MODE)
-                problem = "Windows Runtime unavailable (RoInitialize 0x" + Hex(result) + ")";
-            Custom::IGameControllerFactoryManagerStatics* manager = nullptr;
-            if (problem.empty())
+            // Several reads wait at once: Windows drops a message that finds none waiting. They end in order.
+            struct Waiting
             {
-                HSTRING name = nullptr;
-                const wchar_t className[] = L"Windows.Gaming.Input.Custom.GameControllerFactoryManager";
-                WindowsCreateString(className, UINT32(wcslen(className)), &name);
-                result = RoGetActivationFactory(
-                    name, __uuidof(Custom::IGameControllerFactoryManagerStatics), reinterpret_cast<void**>(&manager));
-                WindowsDeleteString(name);
-                if (FAILED(result))
-                    problem = "Windows.Gaming.Input.Custom unavailable (0x" + Hex(result) + ")";
+                OVERLAPPED state{};
+                uint8_t bytes[4096];
+            };
+            static Waiting reads[4];
+            auto start = [this](Waiting& read) {
+                ResetEvent(read.state.hEvent);
+                return ReadFile(m_device, read.bytes, sizeof(read.bytes), nullptr, &read.state) ||
+                       GetLastError() == ERROR_IO_PENDING;
+            };
+            bool reading = true;
+            for (Waiting& read : reads)
+            {
+                read.state.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+                reading = reading && start(read);
             }
-            if (problem.empty())
+            List();
+            for (size_t i = 0; reading; i = (i + 1) % std::size(reads))
             {
-                result = manager->RegisterCustomFactoryForGipInterface(new Factory(*this), PortalGipInterface);
-                if (FAILED(result))
-                    problem = "the factory for the portal's GIP interface was refused (0x" + Hex(result) + ")";
-                Release(manager);
+                DWORD size = 0;
+                if (!GetOverlappedResult(m_device, &reads[i].state, &size, TRUE))
+                    break;
+                Take(reads[i].bytes, size);
+                reading = start(reads[i]);
             }
-            fprintf(stderr,
-                "[portal] gip: Windows.Gaming.Input.Custom factory for the Xbox One portal's GIP interface "
-                "{1F7788A2-B860-9B40-3626-EC56C7C45256}: %s\n",
-                problem.empty() ? "registered" : problem.c_str());
+            fprintf(
+                stderr, "[portal] gip: Windows' Xbox accessory driver stopped answering (error %lu)\n", GetLastError());
+            Detach();
+        }
+
+        void Take(const uint8_t* bytes, size_t size)
+        {
+            Header header;
+            if (size < sizeof(header))
+                return;
+            memcpy(&header, bytes, sizeof(header));
+            const uint8_t* payload = bytes + sizeof(header);
+            size = std::min<size_t>(header.size, size - sizeof(header));
+
+            std::lock_guard lock(m_mutex);
+            if (header.message == Announce)
             {
-                std::lock_guard lock(m_mutex);
-                m_problem = problem;
-                m_started = true;
+                uint16_t vendor = 0, product = 0;
+                if (!portal_usb::GipAnnouncedPortal(payload, size, vendor, product) || m_portal == header.accessory)
+                    return;
+                m_portal = header.accessory;
+                m_reports.clear();
+                m_trace.Reset();
+                fprintf(stderr, "[portal] Xbox One portal %04X:%04X connected (GIP, Windows' Xbox driver)\n", vendor,
+                    product);
                 m_changed.notify_all();
             }
-            // The thread stays in the multithreaded apartment for the process's life, which keeps the apartment (and
-            // the objects Windows calls) alive for the other threads.
-            for (;;)
-                Sleep(INFINITE);
+            else if (header.accessory == m_portal && header.message == Status && size >= 1 &&
+                     (payload[0] & StatusConnected) == 0)
+                Forget();
+            else if (header.message == InFront && size >= 1 && m_portal != 0)
+                fprintf(stderr, "[portal] gip: %s\n",
+                    payload[0] != 0 ? "the window is in front: the portal answers"
+                                    : "the window is no longer in front: Windows keeps the portal's answers");
+            else if (header.accessory == m_portal && header.message == PortalReport)
+            {
+                if (std::string line = m_trace.Line(false, payload, size, PortalLogEnabled()); !line.empty())
+                    fprintf(stderr, "[portal] gip: %s\n", line.c_str());
+                if (m_reports.size() >= 64)
+                    m_reports.pop_front();
+                m_reports.emplace_back(payload, payload + size);
+                m_changed.notify_all();
+            }
         }
 
-        static std::string Hex(HRESULT result)
+        void Detach()
         {
-            char text[16];
-            snprintf(text, sizeof(text), "%08lX", static_cast<unsigned long>(result));
-            return text;
+            std::lock_guard lock(m_mutex);
+            Forget();
         }
 
+        // Under m_mutex.
+        void Forget()
+        {
+            if (m_portal != 0)
+                fprintf(stderr, "[portal] gip: the Xbox One portal went away\n");
+            m_portal = 0;
+            m_changed.notify_all();
+        }
+
+        HANDLE m_device = INVALID_HANDLE_VALUE;
+        std::string m_problem;
         std::mutex m_mutex;
         std::condition_variable m_changed;
-        bool m_started = false;
-        std::string m_problem;
-        Custom::IGipGameControllerProvider* m_provider = nullptr;
+        uint64_t m_portal = 0; // under m_mutex, like the rest: Windows' number of the portal, 0 while there is none
+        uint8_t m_sequence = 0;
         std::deque<std::vector<uint8_t>> m_reports;
-        std::atomic<Custom::GipMessageClass> m_class{ Custom::GipMessageClass_Command };
-        std::atomic<bool> m_classFound{ false };
-        std::atomic<int> m_otherLogged{ 0 };
         portal_usb::PacketTrace m_trace;
     };
 
-    HRESULT Sink::OnMessageReceived(
-        UINT64, Custom::GipMessageClass messageClass, BYTE id, BYTE sequence, UINT32 size, BYTE* message)
-    {
-        m_route.Queue(messageClass, id, sequence, message, size);
-        return S_OK;
-    }
-
-    HRESULT Factory::CreateGameController(Custom::IGameControllerProvider* provider, IInspectable** value)
-    {
-        UINT16 vendor = 0, product = 0;
-        Custom::GameControllerVersionInfo firmware{}, hardware{};
-        provider->get_HardwareVendorId(&vendor);
-        provider->get_HardwareProductId(&product);
-        provider->get_FirmwareVersionInfo(&firmware);
-        provider->get_HardwareVersionInfo(&hardware);
-        fprintf(stderr, "[portal] gip: Windows hands over %04X:%04X (firmware %u.%u.%u.%u, hardware %u.%u.%u.%u)\n",
-            vendor, product, firmware.Major, firmware.Minor, firmware.Build, firmware.Revision, hardware.Major,
-            hardware.Minor, hardware.Build, hardware.Revision);
-        Custom::IGipGameControllerProvider* gip = nullptr;
-        if (SUCCEEDED(
-                provider->QueryInterface(__uuidof(Custom::IGipGameControllerProvider), reinterpret_cast<void**>(&gip))))
-        {
-            m_route.Attach(gip);
-            fprintf(stderr, "[portal] Xbox One portal %04X:%04X connected (GIP, Windows.Gaming.Input.Custom)\n", vendor,
-                product);
-        }
-        else
-            fprintf(stderr, "[portal] gip: that controller has no GIP provider: ignored\n");
-        *value = static_cast<Custom::IGameControllerInputSink*>(new Sink(m_route));
-        return S_OK;
-    }
-
-    HRESULT Factory::OnGameControllerRemoved(Gaming::Input::IGameController*)
-    {
-        fprintf(stderr, "[portal] gip: the Xbox One portal went away\n");
-        m_route.Detach();
-        return S_OK;
-    }
-
+    // The device also gives every Xbox controller's messages, so it is opened only once a portal is plugged in: looked for
+    // every 2 s until then (the Xbox portals' backend asks at each read).
     class GipPortal final : public PortalBackend
     {
     public:
+        explicit GipPortal(bool (*plugged)()) : m_plugged(plugged) {}
+
         const char* Name() const override { return "Xbox One (GIP, Windows)"; }
-        bool IsConnected() override { return Route::Get().Connected(); }
-        bool Write(const uint8_t* command, size_t size) override { return Route::Get().Send(command, size); }
-        size_t Read(uint8_t* report, size_t capacity) override { return Route::Get().Read(report, capacity); }
+        bool IsConnected() override
+        {
+            if (m_route != nullptr && m_route->Connected())
+                return true;
+            const auto now = std::chrono::steady_clock::now();
+            if (now < m_nextLook)
+                return false;
+            m_nextLook = now + std::chrono::seconds(2);
+            if (!m_plugged())
+                return false;
+            m_route = &Route::Get();
+            m_route->List();
+            return m_route->Problem().empty() && m_route->WaitConnected(1000);
+        }
+        bool Write(const uint8_t* command, size_t size) override
+        {
+            return m_route != nullptr && m_route->Send(command, size);
+        }
+        size_t Read(uint8_t* report, size_t capacity) override
+        {
+            return m_route != nullptr ? m_route->Read(report, capacity) : 0;
+        }
+
+    private:
+        bool (*m_plugged)();
+        Route* m_route = nullptr;
+        std::chrono::steady_clock::time_point m_nextLook{};
     };
 }
 
-std::unique_ptr<PortalBackend> CreateGipPortal(unsigned waitMs)
-{
-    Route& route = Route::Get();
-    if (!route.Problem().empty())
-        return nullptr;
-    if (waitMs != 0 && !route.WaitConnected(waitMs))
-        fprintf(
-            stderr, "[portal] gip: Windows handed over no Xbox One portal within %u ms (still listening)\n", waitMs);
-    return std::make_unique<GipPortal>();
-}
+std::unique_ptr<PortalBackend> CreateGipPortal(bool (*plugged)()) { return std::make_unique<GipPortal>(plugged); }
 
 std::string ProbeGipPortal(PortalProbe& probe, std::string& steps)
 {
     Route& route = Route::Get();
-    if (std::string problem = route.Problem(); !problem.empty())
-        return "error: " + problem;
+    if (!route.Problem().empty())
+        return "error: " + route.Problem();
     if (!route.WaitConnected(3000))
-        return "error: Windows handed the portal to no program within 3 s (Windows.Gaming.Input.Custom)";
+        return "error: Windows' Xbox driver did not list the portal within 3 s";
     probe.opened = true;
-    steps += "; handed over by Windows (GIP, Windows.Gaming.Input.Custom)";
+    steps += "; listed by Windows' Xbox driver";
     uint8_t report[64];
     while (route.Read(report, sizeof(report)) != 0)
     {}
@@ -468,5 +325,7 @@ std::string ProbeGipPortal(PortalProbe& probe, std::string& steps)
             return "ok";
         }
     }
-    return "error: no 'R' answer within 1 s";
+    // The test has no window of its own: Windows keeps the portal's answers for the program in front.
+    steps += "; no answer read: Windows gives them only to the window in front, the game's while it is played";
+    return "ok";
 }

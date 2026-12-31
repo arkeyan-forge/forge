@@ -108,8 +108,9 @@ namespace alchemy
         static constexpr double MinSeconds = 0.5;
         // After a press, the time left to the game to start its own skip.
         static constexpr double GameSeconds = 0.15;
-        // The longest a fast run lasts if no line comes (a cutscene that ends on a long camera move).
-        static constexpr double MaxFastSeconds = 8.0;
+        // The longest a fast run lasts if no line comes: a long camera move, or a game the talk leads to while the
+        // cutscene still holds the player (Skystones), which must not be played fast.
+        static constexpr double MaxFastSeconds = 3.0;
         // How much faster the game's logic runs during a fast run.
         static constexpr float FastScale = 16.0f;
 

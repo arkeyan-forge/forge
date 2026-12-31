@@ -27,6 +27,8 @@ A trap's voice uses the portal's speaker: `M 01` on, sound blocks, `M 00` off. *
   (`PortalBackend::TakesSound`) plays it; any other portal (the emulated one, a Spyro's Adventure, Giants or Swap Force portal, an id not
   known yet) leaves it to the computer; the switch off sends it nowhere. Logged on each change: `[portal] speaker: the portal plays the
   sound` / `the computer plays the sound` / `off (Portal sound)`.
+- **Wii U edition** (`host/local_portal.cpp`, `PortalSpeakerSamples`): that console's game writes plain 16-bit samples at 8 kHz, not coded blocks. They play on
+  the computer, never on a real portal's own speaker yet; the switch off sends them nowhere.
 - **The computer's output for it** (launcher #475): `[<game>.audio] portal_sound_device` names an output (a DualSense's speaker over USB
   is `Speakers (Wireless Controller)` on Windows); `host/audio.cpp` then puts the voice on a stream of its own on that output
   (`audio_device::FindNamed`: the exact name, never a portal's), at the game's volume, instead of the game's front pair. Not connected
@@ -104,7 +106,7 @@ active.
 |---|---|---|
 | `emulated` (what `auto` falls back to when nothing is plugged in) | **EmulatedPortal**: 16 slots, serves figure dumps from the collection, writes the title's block writes back into the dump (a temporary renamed over it: a game killed mid-write keeps the old figure), status counter, **starts as the last session left it** (`portal.txt`) | `ARKEYAN_PORTAL_PLACE` = exactly these figures (tests) |
 | `hid` | **HID**: Wii, Wii U, PS3, PS4, PC portals, USB HID **`1430:0150`** (every HID model SSA to Imaginators), 32-byte input reports on the interrupt IN endpoint, commands as 32-byte output reports (SET_REPORT), through SDL's hidapi; on Windows `HidD_SetOutputReport`, on macOS a USB control SET_REPORT (below), each with `SDL_hid_write` as fallback; on Windows a portal on WinUSB through `winusb.dll` (0.9.6, "Real portals on Windows: the driver") | usage page `FF00`: enumerate-only-controllers hint lifted for the portal |
-| `usb` | Linux: **libusb-1.0** loaded at run time (LGPL, not linked; `ARKEYAN_LIBUSB`, `libusb-1.0.so.0`, `libusb-1.0.so`); Windows (0.9.6): **WinUSB** devices through `winusb.dll` and the Xbox One portal through **Windows.Gaming.Input.Custom** ("Xbox portals on Windows without libusb" below; libusb only with `ARKEYAN_LIBUSB`); macOS: **IOKit** (`host/portal_usb_mac.cpp`, nothing to install). Xbox 360 portal `1430:1F17` (also `24C6:FA00`, Xenia's list only; interrupt endpoints 0x81 in / 0x02 out, 32-byte reports with the 2-byte header, adapted from Xenia, BSD) and the Xbox One portal (GIP: framing `command, options, sequence (skips 0), LEB128 length, payload`; `1430:09AA` (Trap Team's, 2026-11-10), `1430:09AB` (Santroller's capture) and any other Activision device with a GIP interface, message `0x21` of 30 bytes; **experimental, untested on hardware**; any other `1430` device with an Xbox 360 interface counts too: "Xbox portals by what they are" below) | `ARKEYAN_PORTAL_USB=VVVV:PPPP`, `ARKEYAN_LIBUSB=<path>` |
+| `usb` | Linux: **libusb-1.0** loaded at run time (LGPL, not linked; `ARKEYAN_LIBUSB`, `libusb-1.0.so.0`, `libusb-1.0.so`); Windows (0.9.6): **WinUSB** devices through `winusb.dll` and the Xbox One portal through **Windows' own Xbox driver** ("Xbox portals on Windows without libusb" below; libusb only with `ARKEYAN_LIBUSB`); macOS: **IOKit** (`host/portal_usb_mac.cpp`, nothing to install). Xbox 360 portal `1430:1F17` (also `24C6:FA00`, Xenia's list only; interrupt endpoints 0x81 in / 0x02 out, 32-byte reports with the 2-byte header, adapted from Xenia, BSD) and the Xbox One portal (GIP: framing `command, options, sequence (skips 0), LEB128 length, payload`; `1430:09AA` (Trap Team's, 2026-11-10), `1430:09AB` (Santroller's capture) and any other Activision device with a GIP interface, message `0x21` of 30 bytes; **experimental, untested on hardware**; any other `1430` device with an Xbox 360 interface counts too: "Xbox portals by what they are" below) | `ARKEYAN_PORTAL_USB=VVVV:PPPP`, `ARKEYAN_LIBUSB=<path>` |
 | `auto` (**default**) | a real portal plugged in at launch (HID first, then USB), else emulated | |
 | `real` | the first real portal found, kept even if unplugged; waits for one | |
 | `none` | portal disabled | |
@@ -330,24 +332,20 @@ store). Now (`WindowsDriverProblem`, `host/portal_usb.h`):
 - **Its speaker is an audio device** (Windows makes it the default output when it is plugged in): the game and the
   launcher's music never play there ([audio_xma_xaudio.md](../xbox360/audio_xma_xaudio.md), "The output device").
 
-### Xbox portals on Windows without libusb (0.9.6) [?]
-Unit tests and the cross build [V]; no Xbox portal has run on a Windows PC yet ([test_096_xbox.md](../../release/test_096_xbox.md)).
+### Xbox portals on Windows without libusb
 Windows has no libusb, and the drivers it binds by itself decide what a program can do:
-- **Xbox One portal: Windows.Gaming.Input.Custom, on Windows' own Xbox driver** (`host/portal_gip_win.cpp`, nothing to
-  install, no driver change). Windows' GIP driver holds the portal ("Xbox Gaming Device"); the documented user-space route
-  to a GIP accessory is a game controller factory registered for its GIP interface
-  (`GameControllerFactoryManager.RegisterCustomFactoryForGipInterface`, the portal's `{1F7788A2-B860-9B40-3626-EC56C7C45256}`),
-  the route the Xbox build already uses (`host/uwp/portal_backends.cpp`). Windows then calls `CreateGameController` with an
-  `IGipGameControllerProvider`: commands go as GIP message `0x21`, 30 bytes (`SendMessage`, the message class tried
-  Command, then LowLatency, then StandardLatency, the first accepted kept), reports come in `OnMessageReceived`; Windows
-  does the framing, power and acknowledgements. Registered once per process from a thread kept in the multithreaded
-  apartment; when a `1430:09AA`/`09AB` node is present the game waits up to 3 s for Windows to hand it over. Microsoft says
-  the namespace is "not targeted at apps", and whether Windows calls an unpackaged desktop program's factory is the one
-  unknown: the log says it (`[portal] gip: Windows.Gaming.Input.Custom factory ... registered`, `[portal] gip: Windows hands
-  over 1430:09AA (firmware ...)`, `[portal] Xbox One portal 1430:09AA connected (GIP, Windows.Gaming.Input.Custom)`, then
-  `[portal] gip: out 1: 52 ...`, `in 1: 52 ...`, or the HRESULT that failed). Windows also suspends the input while the
-  game is not in front (`[portal] gip: input suspended`). If Windows never hands it over, the cleanest one-time step is
-  the Xbox 360 one below (WinUSB): the USB backend then does the GIP framing itself, as on macOS and Linux.
+- **Xbox One portal: on Windows' own Xbox driver** (`host/portal_gip_win.cpp`, nothing to install, no driver change) [V]:
+  a Trap Team portal (`1430:09AA`) on Windows 11, 2026-12-31: `R`, `A`, the status and all 64 blocks of a figure in 4 s.
+  Windows' GIP driver holds the portal ("Xbox Gaming Device") and opens one device to every program, `\\.\XboxGIP`:
+  each read gives one message of one accessory (a 20-byte header: its number, message, flags, sequence, size), each write
+  sends one. The accessories are announced (message `0x02`: number, vendor, product) when they are plugged in and when a
+  program asks (control code `0x40001CD0`); commands and reports are message `0x21`, 30 bytes; a status message (`0x03`)
+  without its connected bit is an unplugged portal. Windows does the packets, power and acknowledgements.
+  **Only the program whose window is in front talks to the portal**: message `0xE0` tells when that changes
+  (`[portal] gip: the window is in front: the portal answers`). So the game uses it while it is played, `--portal-probe`
+  only finds it, and the launcher does not show its toys. The documented route, a `Windows.Gaming.Input.Custom` factory as
+  on the Xbox (`host/uwp/portal_backends.cpp`), was used until 0.10.2: Windows accepts the factory of a desktop program
+  and never calls it, so no portal ever answered.
 - **Xbox 360 portal: WinUSB, set once.** No driver Windows binds by itself lets a program send the portal commands (the
   Xbox 360 class driver, `xusb22`, serves XInput gamepads; a portal without an MS OS descriptor gets no driver), and a
   driver can only be installed with administrator rights and a signed package, so Arkeyan cannot do it for the player.
@@ -374,7 +372,10 @@ Windows has no libusb, and the drivers it binds by itself decide what a program 
 Player 1 on a real figure and Player 2 on a virtual Toy Box figure, or the reverse (the player's ask, 0.9.4). With a real
 portal plugged in (`auto`, `real`, `hid`, `usb`), the runtime puts **`MixedPortal`** (`host/portal_mixed.cpp`) between the
 game and the `AsyncPortal`: the game sees one portal, the real one's toys and the Toy Box's virtual seats in it.
-`ARKEYAN_PORTAL_VIRTUAL=0` keeps the real portal alone (the old behaviour).
+`ARKEYAN_PORTAL_VIRTUAL=0` keeps the real portal alone (the old behaviour). The Wii, Wii U, 3DS and Android hosts do the
+same (`host/local_portal.cpp`), with the copies below, the figures in play locked, the answer to `M` given in place of a
+portal without a speaker, and the portal deactivated at exit; `ArkeyanWiiPortalSessionTest` ("Real") runs them all on the
+fake real portal.
 - **Slots.** A real toy keeps its own slot number when the game's slot is free, else takes the first free one (logged
   `[portal] mixed: the real portal's slot 0 is the game's slot 2`); the virtual figures (an `EmulatedPortal` that is never
   activated) take the slots the real toys leave free (`EmulatedPortal::SetReserved`). Two toys never share a slot.
@@ -435,6 +436,8 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
   500 ms, the mixed portal reads the blocks still missing, then syncs and the game plays the copy from then on
   (`played at once (its copy unchanged), read whole in play in T s (N blocks read once the game had left it alone)`).
   Lifted before that, nothing is synced: the next placement does it.
+  When the game resets the portal before that (Trap Team on Wii U as it starts), the read starts over once the toy is back; a
+  toy with a block that cannot be read stays played directly, in the slot it has.
 - **Placed, its copy changed** (or a choice waiting): the toy is not shown to the game yet: the mixed portal reads its 64 blocks with `Q`
   (one command at a time, each asked again after 250 ms, unanswered or refused, given up after 4 tries; a refusal
   asked again at once used up the tries in a few milliseconds, Arkeyan Launcher issue #526) and never shows the answers. Read whole,
@@ -444,6 +447,11 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
   A completed read logs its duration, the number of unanswered and refused attempts, and the longest wait for a
   successful block reply. A portal reset during a read logs how many blocks had arrived when the reset interrupted it.
   The reply time includes the time spent in the backend queue and the wait for the game's next portal poll.
+- **One block command at a time.** A real portal holds one: a second `Q` sent before the first is answered gets the first
+  one's data under its own block number, then its own [V, a Wii Traptanium portal on Windows]. Trap Team then showed "a toy
+  on the portal had a problem", two toys could change places after a reset and a copy could hold a wrong block. So the
+  game's `Q` and `W` wait (250 ms at most) for the answer to one of ours, ours wait for the game's, and after a reset the
+  toys are identified one after the other.
 - **The game's light** (`C`) is held while one of the mixed portal's block commands waits for its answer, and sent
   right after it: a light command a few milliseconds behind a `Q` made a Traptanium portal drop the `Q` (on a Mac, 35 of
   37 unanswered reads in one toy's log), and each drop cost the 250 ms wait (Arkeyan Launcher issue #520).

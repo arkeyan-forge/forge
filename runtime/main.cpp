@@ -9,6 +9,7 @@
 #include "host/collection/save_backup.h"
 #include "host/display.h"
 #include "host/env.h"
+#include "host/freeze_watch.h"
 #include "host/pad_twin.h"
 #include "host/game_options.h"
 #include "host/gamemenu.h"
@@ -196,8 +197,8 @@ static void SwitchToVulkan(const char* why)
         fprintf(stderr, "[gpu] restarting with Vulkan: a new copy of the game started\n");
     else
         fprintf(stderr, "[gpu] could not start the game again: start it again, it will use Vulkan\n");
-    fflush(stderr);
-    std::_Exit(gpu::firstframe::RestartExitCode);
+    LogEnd(logtext::Reason::Restart);
+    PlatformExitProcess(gpu::firstframe::RestartExitCode);
 }
 
 static HostInput MakeHostInput(const RuntimeSettings& settings)
@@ -524,7 +525,7 @@ int main(int argc, char** argv)
     if (parsed && !settings.help && !settings.version && !settings.listGamepads)
     {
         LogInit();
-        LogHeader(settings);
+        LogHeader(settings, { game.name, ARKEYAN_GAME_VERSION, "Xbox 360" });
         if (!firstLaunch.empty())
             fprintf(stderr, "%s\n", firstLaunch.c_str());
     }
@@ -582,11 +583,12 @@ int main(int argc, char** argv)
     gameoptions::Apply(::game::Current(), settings, arkeyanenv::Get("ARKEYAN_NO_FPS_CAP") == nullptr);
 
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault);
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<PPCFuncMappings>);
 
     if (!g_disc.Open(discPath.c_str()))
     {
-        fprintf(stderr, "%s is not an Xbox 360 game disc image\n", discPath.c_str());
+        LogError("disc", "%s is not an Xbox 360 game disc image", discPath.c_str());
         savebackup::SetGameRunning(false);
         return 1;
     }
@@ -595,6 +597,7 @@ int main(int argc, char** argv)
     writewatch::Init(g_memory.base, 0x100000000ull);
     {
         const std::vector<uint8_t> xex = g_disc.ReadAll("default.xex");
+        LogGameFile(XexEdition(xex), datadir::FromText(discPath));
         g_module = LoadXex(xex);
         LoadAchievements(xex);
     }
@@ -640,8 +643,8 @@ int main(int argc, char** argv)
         {
             nogpu::Report(title.c_str(), window);
             savebackup::SetGameRunning(false);
-            fflush(nullptr);
-            std::_Exit(1);
+            LogEnd(logtext::Reason::Error);
+            PlatformExitProcess(1);
         }
         shaderwait::Wait(TextLanguage() == "fr");
 #ifndef __APPLE__ // macOS: the bundle's icon (Arkeyan-Builder's BundleIcon)
@@ -771,6 +774,17 @@ int main(int argc, char** argv)
     activedevice::Arbiter arbiter;
     if (automatic)
         glyphs::FollowDevices(&arbiter);
+    const auto closeGame = [](logtext::Reason reason, int code) {
+        gamemenu::RememberWindowSize();
+        savebackup::SetGameRunning(false);
+        progress::EndSession();
+        texpack::LogUse("at exit"); // _Exit skips atexit handlers
+        netplay::Finish();
+        recompachievements::Finish();
+        PortalShutdown();
+        LogEnd(reason, code);
+        PlatformExitProcess(code);
+    };
     gpu::framestats::RegisterThread(gpu::framestats::Thread::Main, PlatformThreadCpuClock());
     while (true)
     {
@@ -797,13 +811,18 @@ int main(int argc, char** argv)
                 progress::EndSession();
                 netplay::Finish();
                 recompachievements::Finish();
-                std::_Exit(0);
+                LogExit(0);
             }
             SDL_Delay(16);
             continue;
         }
 
         glyphs::RunTestScript();
+        if (gpu::Lost())
+        {
+            nogpu::ReportLost(g_gameInfo.name, window);
+            closeGame(logtext::Reason::Error, 1);
+        }
         if (window != nullptr)
             FollowWindowShape(window);
         HostAudioCheckOutput(nullptr);
@@ -831,16 +850,7 @@ int main(int argc, char** argv)
             // everything at exit.
             if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
                 (event.type == SDL_EVENT_WINDOW_HIDDEN && IsWindowGone()))
-            {
-                gamemenu::RememberWindowSize();
-                savebackup::SetGameRunning(false);
-                progress::EndSession();
-                texpack::LogUse("at exit"); // _Exit skips atexit handlers
-                netplay::Finish();
-                recompachievements::Finish();
-                PortalShutdown();
-                std::_Exit(0);
-            }
+                closeGame(logtext::Reason::Player, 0);
             // A pad SDL lists twice (host/pad_twin.h): its HIDAPI device takes the MFi one's place, and an MFi device
             // whose HIDAPI twin is open is left out.
             if (event.type == SDL_EVENT_GAMEPAD_ADDED)
@@ -1043,6 +1053,7 @@ int main(int argc, char** argv)
             PresentPausedGameFrame(); // paced by vsync
         else
             PresentDisplayFrame(); // paced by vsync
+        WatchFreeze(window, hostpause::Paused(), PrintGuestThreads);
     }
 
     // Not exit(): the title's other threads are still running, and atexit handlers and static destructors would run
@@ -1058,5 +1069,5 @@ int main(int argc, char** argv)
     netplay::Finish();
     recompachievements::Finish();
     PortalShutdown();
-    std::_Exit(0);
+    LogExit(0);
 }

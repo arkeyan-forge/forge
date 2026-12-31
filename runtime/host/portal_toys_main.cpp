@@ -14,25 +14,6 @@
 #include <string>
 #include <thread>
 
-std::string PortalJsonString(const std::string& text)
-{
-    std::string json = "\"";
-    for (unsigned char c : text)
-    {
-        if (c == '"' || c == '\\')
-            json += { '\\', char(c) };
-        else if (c < 0x20)
-        {
-            char escaped[8];
-            snprintf(escaped, sizeof(escaped), "\\u%04X", c);
-            json += escaped;
-        }
-        else
-            json += char(c);
-    }
-    return json + "\"";
-}
-
 namespace
 {
     std::string Hex(const FigureData& data) { return toyboxlink::ToHex(data.data(), data.size()); }

@@ -56,10 +56,17 @@ int main()
     blocks.Allocated(0x3004);
     blocks.Allocated(0x3008);
     blocks.Allocated(0x300C);
-    blocks.PoolMade(0x3008, 4);
+    blocks.PoolMade(0x3004, 8);
     CHECK(blocks.Freed(0x3004));
     CHECK(!blocks.Freed(0x3008));
     CHECK(blocks.Freed(0x300C));
+
+    // A heap made inside a block of another one (Swap Force on Wii U): the outer block is still live, what it held is not.
+    blocks.Allocated(0x3010);
+    blocks.Allocated(0x3014);
+    blocks.PoolMade(0x3010, 0x100);
+    CHECK(!blocks.Freed(0x3014));
+    CHECK(blocks.Freed(0x3010));
 
     // Null and addresses past the covered range pass through (true) and are never recorded.
     CHECK(blocks.Freed(0));

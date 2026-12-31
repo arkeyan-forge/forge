@@ -4,7 +4,7 @@
 // on Wayland refused every image after the switch to fullscreen while the window and the swap chain kept the same size,
 // so the size check never rebuilt it and the screen stayed black. The first failure of a streak rebuilds the swap chain
 // (the surface too when it was lost); the next ones rebuild the surface with it. Five attempts in a row at most, then one
-// every 2 s, until a frame gets through. D3D12 reports the present's HRESULT the same way; a removed or reset device is
+// every 2 s, until a frame gets through. D3D12 reports the present's HRESULT the same way; a lost or removed device is
 // not the swap chain's fault and is left to the device-lost path. No plume, Vulkan or DXGI here: tested on every host
 // (swapchain_recovery_test.cpp).
 #include <atomic>
@@ -41,8 +41,8 @@ namespace gpu::swapchain
     // The device is gone, not the swap chain: rebuilding it would only fail again (gpu.cpp reports the loss).
     inline bool DeviceGone(int32_t result)
     {
-        return result == DxgiDeviceRemoved || result == DxgiDeviceHung || result == DxgiDeviceReset ||
-               result == DxgiDriverInternalError;
+        return result == DeviceLost || result == DxgiDeviceRemoved || result == DxgiDeviceHung ||
+               result == DxgiDeviceReset || result == DxgiDriverInternalError;
     }
 
     inline const char* ResultName(int32_t result)

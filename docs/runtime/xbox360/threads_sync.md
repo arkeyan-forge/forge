@@ -17,8 +17,8 @@ Class: all **[Xbox]** unless marked **[Lux]** (the way the engine uses it) or **
 - Hooking: generated functions are weak. `PPC_FUNC(sub_82xxxxxx)` overrides one; call the original through
   `PPC_FUNC_IMPL(__imp__sub_X); __imp__sub_X(ctx, base);`. No `midasm_hook` is used anywhere: every hook is a whole-function
   override ([hook inventory](../../tools/toolchain/sigmatch.md)).
-- `r13` is the **PCR** pointer; `r1` the guest stack; `ctx.lr`/`ctx.ctr` hold the link/count registers (the "Indirect
-  call to unrecompiled guest code (ctr=.. lr=..)" message prints them).
+- `r13` is the **PCR** pointer; `r1` the guest stack; `ctx.lr`/`ctx.ctr` hold the link/count registers (the `[guard]`
+  lines print the target and `lr`).
 
 ## Thread model
 

@@ -13,6 +13,7 @@
 #include "d3d/place_swap.h"
 #include "d3d/target_writes.h"
 #include "d3d/tiled_depth.h"
+#include "d3d/triangle_fan.h"
 #include "d3d/device.h"
 #include "d3d/float_scan.h"
 #include "d3d/frame_anchor.h"
@@ -300,6 +301,23 @@ namespace
         uint8_t packScale = 0; // PackScaleLog2 of the replacement
     };
     std::unordered_map<uint64_t, HostTexture> g_textures;
+
+    // The game's own textures not drawn for 5 minutes (at 60 FPS): each level puts its textures at other addresses, and
+    // without this every level played stayed in video memory until none was left. One that comes back is read again from
+    // guest memory. Resolved ones stay: the host copy is the only one.
+    void DropUnusedTextures(uint64_t presentedKey)
+    {
+        constexpr uint64_t UnusedFrames = 5 * 60 * 60, Interval = 600;
+        if (g_frame % Interval != 0)
+            return;
+        std::erase_if(g_textures, [&](auto& item) {
+            HostTexture& host = item.second;
+            if (host.resolved || item.first == presentedKey || g_frame - host.checkedFrame < UnusedFrames)
+                return false;
+            gpu::DestroyTexture(host.texture);
+            return true;
+        });
+    }
 
     // The physical address of the depth resolve the game's CPU reads, which WriteBackDepth writes to guest memory (0: none).
     std::atomic<uint32_t> g_cpuReadDepth;
@@ -1222,9 +1240,8 @@ namespace
         case 1: draw.topology = RenderPrimitiveTopology::POINT_LIST; break;
         case 2: draw.topology = RenderPrimitiveTopology::LINE_LIST; break;
         case 3: draw.topology = RenderPrimitiveTopology::LINE_STRIP; break;
-        case 5: draw.topology = RenderPrimitiveTopology::TRIANGLE_FAN; break;
         case 6: draw.topology = RenderPrimitiveTopology::TRIANGLE_STRIP; break;
-        default: draw.topology = RenderPrimitiveTopology::TRIANGLE_LIST; break; // triangle, rectangle and quad lists
+        default: draw.topology = RenderPrimitiveTopology::TRIANGLE_LIST; break; // fan, rectangle and quad lists too
         }
 
         // Render targets.
@@ -1781,6 +1798,19 @@ namespace
         draw.first = 0;
     }
 
+    // Triangle fans, indexed (g_indexData) or not: the vertices listed again as triangles.
+    void ExpandFan(gpu::DrawDesc& draw, bool indexed)
+    {
+        const uint32_t indexSize = !indexed ? 0 : draw.indices32 ? 4 : 2;
+        draw.count = FanTriangles(g_indexData, indexSize, draw.count);
+        if (!indexed)
+            draw.baseVertex = int32_t(draw.first);
+        draw.indices = g_indexData.data();
+        draw.indexBytes = uint32_t(g_indexData.size());
+        draw.indices32 = true;
+        draw.first = 0;
+    }
+
     uint32_t FloatComponents(gpu::Format format)
     {
         switch (format)
@@ -2042,7 +2072,7 @@ namespace
                 identity = XXH3_64bits_withSeed(&g_drawPixelShader, sizeof(g_drawPixelShader),
                     g_drawVertexShader ^ (uint64_t(start) << 32 | count) ^ uint64_t(uint32_t(baseVertex)) << 20);
             uint32_t bytes = count * indexSize;
-            if (!g_dump.active && g_promptFaceHash == 0)
+            if (!g_dump.active && g_promptFaceHash == 0 && primitive != 5)
             {
                 uint32_t minIndex, maxIndex;
                 draw.indicesConverted =
@@ -2092,6 +2122,8 @@ namespace
         // Only a quad or a rectangle snaps to the target's edges: a mesh's vertices keep their place.
         if (count > 6)
             draw.edgeSnap[0] = draw.edgeSnap[1] = 0.0f;
+        if (primitive == 5)
+            ExpandFan(draw, indexed);
         if (!indexed && primitive == 13)
             ExpandQuads(draw, count);
         if (!indexed && primitive == 8 && upData == 0)
@@ -3286,6 +3318,7 @@ PPC_FUNC(GAME_HOOK(D3DDevice_Swap))
         }
         g_stats = {};
         g_frame++;
+        DropUnusedTextures(g_presentedKey);
         if (upscale::FrameEnd())
             DropTargets();
         if (ultrawide::FrameEnd())

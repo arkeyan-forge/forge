@@ -35,6 +35,8 @@ namespace wiiu::surface
     // drawn (cheap when nothing changed), so that later writes by the CPU are told from the ones before.
     void RegisterTarget(const Surface& surface, uint32_t mip, uint32_t slice, gpu::Texture* target, bool depth);
     void UnregisterTarget(gpu::Texture* target); // before gpu::DestroyTexture
+    bool TargetLives(const gpu::Texture* target); // whether some memory still is what it holds
+    constexpr uint64_t UnusedFrames = 1800;       // after them, what nothing uses gives its video memory back
     gpu::Texture* TargetAt(uint32_t address);    // a level's and slice's own address; nullptr: guest memory holds it
 
     void Invalidate(uint32_t mode, uint32_t address, uint32_t size); // GX2Invalidate

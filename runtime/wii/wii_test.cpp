@@ -20,6 +20,9 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include <share.h>
+#endif
 
 namespace
 {
@@ -401,6 +404,25 @@ namespace
         processor.HandTo(main); // to itself: returns at once
         EXPECT(processor.Current() == main);
 
+        // The short jobs the game starts: a thread that leaves gives its host thread back.
+        std::atomic<int> ended{ 0 };
+        struct AtEnd
+        {
+            std::atomic<int>& count;
+            ~AtEnd() { count++; }
+        };
+        for (int i = 0; i < 20; i++)
+        {
+            wii::Processor::Thread* job = processor.Spawn(1 << 20, [&] {
+                const AtEnd atEnd{ ended };
+                processor.Leave(main);
+            });
+            processor.HandTo(job);
+        }
+        for (int i = 0; i < 500 && ended < 20; i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        EXPECT(ended == 20);
+
         // Events: posted from elsewhere, run here, in order; one may post another.
         const std::thread::id holder = std::this_thread::get_id();
         std::vector<int> events;
@@ -510,6 +532,9 @@ namespace
         EXPECT(fs.Open("/title/a.bin", 2, file) == nand::Ok && file->Read(back, 1) == nand::NoAccess);
         file.reset();
         EXPECT(fs.Open("/title/a.bin", 4, file) == nand::Invalid);
+        EXPECT(fs.Open("/title/a.bin", 3, file) == nand::Ok && file->Read(back, 1) == 1); // read, then written on
+        EXPECT(file->Write(data, 1) == 1 && file->Position() == 2 && file->Read(back, 1) == 1 && back[0] == 3);
+        file.reset();
 
         std::vector<std::string> names;
         EXPECT(fs.ReadFolder("/title", names) == nand::Ok && (names == std::vector<std::string>{ "a.bin", "sub" }));
@@ -559,7 +584,20 @@ namespace
         };
         EXPECT(fs.CreateRoot() && fs.Put(save, { 1 }) && fs.Put(temp, { 2 }) && backups() == 0);
         EXPECT(write(temp, 3) && backups() == 0);
+#ifdef _WIN32
+        // An antivirus or a sync tool holds the old save for a moment: the new one waits for it.
+        const std::filesystem::path old = saves / "nand" / "title" / "00010000" / "data" / "save.bin";
+        FILE* const holder = _wfsopen(old.c_str(), L"rb", _SH_DENYNO);
+        std::thread release([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            fclose(holder);
+        });
+        EXPECT(fs.Rename(temp, save) == nand::Ok);
+        release.join();
+        EXPECT(backups() == 1 && kept(0) == "\x01");
+#else
         EXPECT(fs.Rename(temp, save) == nand::Ok && backups() == 1 && kept(0) == "\x01");
+#endif
         EXPECT(write(save, 4) && backups() == 2 && kept(0) == "\x03");
         EXPECT(fs.Delete(save) == nand::Ok && backups() == 3 && kept(0) == "\x04" && kept(2) == "\x01");
         EXPECT(fs.Put(save, { 4 }) && write(save, 5) && backups() == 3); // the version already kept

@@ -32,6 +32,10 @@ int main()
     check(Message(false, "Vulkan", { "Card A" }) == "The game cannot start: its window did not open.",
         "no window: not the card's fault");
 
+    const std::string lost = LostMessage;
+    check(lost.find("stopped answering") != std::string::npos && lost.find("Start the game again") != std::string::npos,
+        "a card lost during the game: why it closes, and what to do");
+
     check(ShowsBox(nullptr) && ShowsBox("windows") && ShowsBox("x11"), "a player's run shows the box");
     check(!ShowsBox("offscreen") && !ShowsBox("dummy"), "a test run shows none");
 

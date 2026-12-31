@@ -1,9 +1,8 @@
 #pragma once
 
-// The "Report a problem" file of the game (docs/runtime/host/gamemenu.md): one text file with the versions, the OS, the CPU,
-// the GPU, the settings, the last crash's details, the game's log and the previous run's, and the launcher's game log.
-// The format is the launcher's (docs/support.md in Arkeyan Launcher): a header, then each file under "===== name =====". The
-// home folder and the account and computer names are replaced (Redact), so the file can be sent as it is.
+// The "Report a problem" file of the game (docs/runtime/host/gamemenu.md): one text file with what happened, the crash,
+// the system's details, the log (logtext::Report) and launcher.ini. The home folder and the account and computer names
+// are replaced (Redact), so the file can be sent as it is.
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -27,11 +26,10 @@ namespace report
     // This machine's identity.
     Identity CurrentIdentity();
 
-    // The fault block of a log: from its last "Fault (" line to the end (the "[crash]" lines and the host stack), empty when
-    // the log has none.
+    // logtext::CrashDetails.
     std::string CrashDetails(const std::string& log);
 
-    // The files a report is made of. Empty paths are named as missing.
+    // The files a report is made of; one that is missing is left out.
     struct Sources
     {
         std::string game; // "Skylanders: Spyro's Adventure"
@@ -39,14 +37,12 @@ namespace report
         std::filesystem::path log, previousLog, launcherLog, settingsFile;
     };
 
-    // The whole report, redacted: launcher.ini's online address, password, room, token and secret show as "<hidden>", and the
-    // folders it names are added to `who.folders`. Each log is cut to its last `maxLogBytes` (the start of a long log is the header, which is also
-    // quoted at the top of the report).
-    std::string Build(const Sources& sources, const Identity& who, size_t maxLogBytes = 600 * 1024);
+    // The whole report, redacted: ClipboardLog's text, then launcher.ini, whose online address, password, room, token and
+    // secret show as "<hidden>"; the folders it names are added to `who.folders`.
+    std::string Build(const Sources& sources, const Identity& who, size_t maxBytes = 1024 * 1024);
 
-    // The game log to paste in a bug report: the game and its version, the log's header lines, the last crash's fault block
-    // (this run's, else the previous run's), then the end of the log from a line's start, at most `maxBytes` in all (a
-    // GitHub issue holds about 65,000 characters), redacted as Build.
+    // The game log to paste in a bug report (logtext::Report), at most `maxBytes` in all (a GitHub issue holds about
+    // 65,000 characters), redacted as Build.
     std::string ClipboardLog(const Sources& sources, const Identity& who, size_t maxBytes = 60 * 1024);
 
     // "<game id>-report-<yyyymmdd-hhmmss>.txt".

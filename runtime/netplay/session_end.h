@@ -4,6 +4,8 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <string_view>
 
 namespace netplay
 {
@@ -81,6 +83,56 @@ namespace netplay
         case EndReason::Password: return "password";
         }
         return "invalid";
+    }
+    // Who or what ended the session, for the log's "[netplay] end:" line and the summary of a report.
+    inline std::string EndText(EndReason reason, bool fromPeer, bool established, uint64_t silentMs)
+    {
+        switch (reason)
+        {
+        case EndReason::Quit: return fromPeer ? "the other player left the game" : "this player left the game";
+        case EndReason::Timeout:
+            if (!established)
+                return "the other player's game never answered";
+            if (fromPeer)
+                return "the other player heard nothing from this PC and went on alone";
+            if (silentMs < 3000)
+                return "this player went on alone: the other game answered but did not advance";
+            return "the connection was lost: nothing from the other player for " + std::to_string(silentMs / 1000) +
+                   " s";
+        case EndReason::Desync: return "the two games went apart, beyond repair";
+        case EndReason::Transport: return fromPeer ? "the other PC's network failed" : "this PC's network failed";
+        case EndReason::Password: return "refused: the two games do not come from the same room (another password)";
+        case EndReason::Protocol:
+        case EndReason::Runtime: return "refused: the two games are not the same version";
+        case EndReason::Game: return "refused: not the same game";
+        case EndReason::Image: return "refused: not the same disc edition";
+        case EndReason::Platform: return "refused: another system, which a player does not allow";
+        case EndReason::Fps: return "refused: not the same frame rate";
+        case EndReason::Seats: return "refused: both players host, or both join";
+        case EndReason::None:
+        case EndReason::Invalid: break;
+        }
+        return established ? "invalid data between the two games"
+                           : "the online game could not start (the lines above say why)";
+    }
+    // ARKEYAN_NETPLAY_ROOM, what the launcher knows of the room: "<its mark, eight digits> <path>". In words for the log;
+    // empty for anything else, so that nothing else can get in it.
+    inline std::string RoomText(std::string_view room)
+    {
+        if (room.size() < 10 || room[8] != ' ' || room.find_first_not_of("0123456789abcdef") != 8)
+            return {};
+        std::string_view path = room.substr(9);
+        const bool router = path.ends_with("+router");
+        if (router)
+            path.remove_suffix(7);
+        const char* words = path == "lan"      ? "same network"
+                            : path == "ipv4"   ? "direct over the internet, IPv4"
+                            : path == "ipv6"   ? "direct over the internet, IPv6"
+                            : path == "tunnel" ? "over the internet through an IPv6 tunnel"
+                                               : nullptr;
+        if (!words)
+            return {};
+        return "room " + std::string(room.substr(0, 8)) + ", " + words + (router ? ", port opened on the router" : "");
     }
     inline const char* EndMessage(EndReason reason)
     {

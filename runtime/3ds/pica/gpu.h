@@ -56,6 +56,8 @@ namespace ctr::pica
         // Gets the program at `entry` ready for Run, with the constants as they are now. Returns the inputs it reads, a
         // bit each.
         uint32_t Prepare(uint32_t entry);
+        static constexpr size_t MostPrograms = 1024;
+        size_t Programs() const { return m_programs.size(); } // kept translated
         // Up to a batch of vertices. Returns a bit for each, 0 where the program failed.
         unsigned Run(Batch& batch, unsigned count) const;
 
@@ -312,4 +314,14 @@ namespace ctr::pica
         void Fragment(const Target& target, unsigned x, unsigned y, float depth, Colour colour);
         void Warn(unsigned bit, const char* text);
     };
+
+    // The host renderer: whether it looks for the textures no longer drawn, every 256 steps of its clock. The clock moves
+    // on between two lists too (fills, copies), so a given value may never be seen there.
+    inline bool SweepDue(uint64_t time, uint64_t& last)
+    {
+        if (time - last < 256)
+            return false;
+        last = time;
+        return true;
+    }
 }

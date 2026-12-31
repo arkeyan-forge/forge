@@ -7,11 +7,15 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include "platform/platform.h"
+#include <algorithm>
+#include <atomic>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 #include <windows.h>
 #include <timeapi.h>
 
@@ -25,10 +29,17 @@ extern "C" WINBASEAPI PVOID WINAPI AddVectoredExceptionHandler(ULONG first, PVEC
 namespace
 {
     void (*g_onFault)(const char* description, const void* address);
+    void (*g_onFaultEnd)();
 
-    // Set when the guest space could only be reserved: its pages are then committed on first access.
-    uint8_t* g_lazyBase;
-    size_t g_lazySize;
+    // The ranges that could only be reserved (guest memory, then the tables that cover it): their pages are committed on
+    // first access. Written before the count, by the thread that starts the game.
+    struct LazyRange
+    {
+        uint8_t* base;
+        size_t size;
+    };
+    LazyRange g_lazy[8];
+    std::atomic<size_t> g_lazyCount{ 0 };
 
     void* Commit(void* address, size_t size, ULONG protection)
     {
@@ -43,7 +54,9 @@ namespace
     bool CommitOnDemand(const void* address)
     {
         auto* byte = static_cast<const uint8_t*>(address);
-        if (g_lazyBase == nullptr || byte < g_lazyBase || byte >= g_lazyBase + g_lazySize)
+        const LazyRange* end = g_lazy + g_lazyCount.load(std::memory_order_acquire);
+        if (std::find_if(static_cast<const LazyRange*>(g_lazy), end,
+                [&](const LazyRange& range) { return byte >= range.base && byte < range.base + range.size; }) == end)
             return false;
         MEMORY_BASIC_INFORMATION info;
         if (VirtualQuery(byte, &info, sizeof(info)) == 0)
@@ -99,44 +112,109 @@ namespace
             fprintf(stderr, "  %p %ls+0x%llX\n", address, name, offset);
     }
 
+    // Translated code keeps the guest's values in them: the address that was wrong is one of these plus an offset.
+    void PrintRegisters(const CONTEXT& c)
+    {
+#if defined(_M_X64) || defined(__x86_64__)
+        const std::pair<const char*, DWORD64> registers[] = { { "rax", c.Rax }, { "rbx", c.Rbx }, { "rcx", c.Rcx },
+            { "rdx", c.Rdx }, { "rsi", c.Rsi }, { "rdi", c.Rdi }, { "rbp", c.Rbp }, { "rsp", c.Rsp }, { "r8", c.R8 },
+            { "r9", c.R9 }, { "r10", c.R10 }, { "r11", c.R11 }, { "r12", c.R12 }, { "r13", c.R13 }, { "r14", c.R14 },
+            { "r15", c.R15 } };
+        fprintf(stderr, "[crash] registers:");
+        for (const auto& [name, value] : registers)
+            fprintf(stderr, " %s %llX", name, value);
+        fprintf(stderr, "\n");
+#endif
+    }
+
+    uint32_t (*g_guestBefore)(const void* address, const void*& start);
+
+    // The translated function holding `address`, 0 when it is the runtime's or the system's code.
+    uint32_t GuestFunction(const void* address)
+    {
+        void* module = nullptr;
+        const void* start = nullptr;
+        if (RtlPcToFileHeader(const_cast<void*>(address), &module) == nullptr || module != &__ImageBase)
+            return 0;
+        const uint32_t guest = g_guestBefore(address, start);
+        if (guest == 0)
+            return 0;
+        // A function that never moves the stack has no unwind entry: then the one before the address must have none too.
+        DWORD64 image = 0;
+        const auto* entry = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(address), &image, nullptr);
+        const bool holds = entry != nullptr
+                               ? image + entry->BeginAddress == reinterpret_cast<DWORD64>(start)
+                               : RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(start), &image, nullptr) == nullptr;
+        return holds ? guest : 0;
+    }
+
+    void PrintBacktrace()
+    {
+        fprintf(stderr, "Backtrace:\n");
+        void* frames[64];
+        const USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
+        for (USHORT i = 0; i < count; i++)
+            PrintFrame(frames[i]);
+        if (g_guestBefore == nullptr)
+            return;
+        // Innermost first, as platform_posix.cpp says it.
+        uint32_t last = 0;
+        int named = 0;
+        for (USHORT i = 0; i < count && named < 4; i++)
+        {
+            const uint32_t guest = GuestFunction(frames[i]);
+            if (guest == 0 || guest == last)
+                continue;
+            last = guest;
+            fprintf(stderr, "%ssub_%08X",
+                named == 0   ? "[crash] guest function: "
+                : named == 1 ? ", called from "
+                             : ", ",
+                guest);
+            named++;
+        }
+        fprintf(stderr, "%s",
+            named != 0 ? "\n" : "[crash] guest function: none named on the host stack (the fault is in host code)\n");
+    }
+
     // An unhandled-exception filter rather than a vectored handler: vectored handlers also see first-chance faults
     // that DLLs (GPU drivers) handle themselves, and AddVectoredExceptionHandler is desktop-only in the SDK headers.
     LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* pointers)
     {
         const EXCEPTION_RECORD& record = *pointers->ExceptionRecord;
         const void* address = record.ExceptionAddress;
+        const char* access = "";
         if ((record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION || record.ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
             record.NumberParameters >= 2)
         {
             address = reinterpret_cast<const void*>(record.ExceptionInformation[1]);
+            const ULONG_PTR kind = record.ExceptionInformation[0];
+            access = kind == 0 ? " reading" : kind == 1 ? " writing" : " executing";
         }
 
-        char description[32];
-        snprintf(description, sizeof(description), "exception 0x%08lX", record.ExceptionCode);
+        char description[48];
+        snprintf(description, sizeof(description), "exception 0x%08lX%s", record.ExceptionCode, access);
         g_onFault(description, address);
 
         fprintf(stderr, "Executable loaded at %p (frames below at the linker's base 0x140000000)\n",
             static_cast<void*>(&__ImageBase));
         fprintf(stderr, "Faulting instruction:\n");
         PrintFrame(record.ExceptionAddress);
-        fprintf(stderr, "Backtrace:\n");
-        void* frames[64];
-        USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
-        for (USHORT i = 0; i < count; i++)
-            PrintFrame(frames[i]);
-        _Exit(1);
+        PrintRegisters(*pointers->ContextRecord);
+        PrintBacktrace();
+        if (g_onFaultEnd != nullptr)
+            g_onFaultEnd();
+        PlatformExitProcess(1);
     }
 
     // abort() (the runtime's own fatal errors) does not reach the unhandled-exception filter: same report from SIGABRT.
     void OnAbort(int)
     {
         g_onFault("abort", nullptr);
-        fprintf(stderr, "Backtrace:\n");
-        void* frames[64];
-        USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
-        for (USHORT i = 0; i < count; i++)
-            PrintFrame(frames[i]);
-        _Exit(1);
+        PrintBacktrace();
+        if (g_onFaultEnd != nullptr)
+            g_onFaultEnd();
+        PlatformExitProcess(1);
     }
 
     DWORD WINAPI ThreadMain(void* argument)
@@ -170,12 +248,15 @@ void PlatformInit()
 #endif
 }
 
-void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address))
+void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address), void (*onEnd)())
 {
     g_onFault = onFault;
+    g_onFaultEnd = onEnd;
     SetUnhandledExceptionFilter(OnUnhandledException);
     signal(SIGABRT, OnAbort);
 }
+
+void PlatformNameGuestCode(uint32_t (*before)(const void* address, const void*& start)) { g_guestBefore = before; }
 
 uint8_t* PlatformReserveMemory(size_t size)
 {
@@ -190,19 +271,21 @@ uint8_t* PlatformReserveMemory(size_t size)
         return static_cast<uint8_t*>(memory);
 
     // Over the commit limit (no page file, or a console's per-title budget: about 5 GB for an Xbox One game): reserve
-    // only, and commit 64 KB at a time where the guest first touches it (PlatformReadFile covers kernel-mode writes).
+    // only, and commit 64 KB at a time where the guest first touches it (PlatformCommitMemory covers system calls).
 #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
     memory = VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
 #else
     memory = VirtualAllocFromApp(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
 #endif
-    if (memory == nullptr || AddVectoredExceptionHandler(1, OnFirstAccess) == nullptr)
+    const size_t count = g_lazyCount.load(std::memory_order_relaxed);
+    if (memory == nullptr || count == std::size(g_lazy) ||
+        (count == 0 && AddVectoredExceptionHandler(1, OnFirstAccess) == nullptr))
         return nullptr;
-    g_lazyBase = static_cast<uint8_t*>(memory);
-    g_lazySize = size;
+    g_lazy[count] = { static_cast<uint8_t*>(memory), size };
+    g_lazyCount.store(count + 1, std::memory_order_release);
     fprintf(
         stderr, "[platform] cannot commit %zu MB up front: guest memory is committed on first access\n", size >> 20);
-    return g_lazyBase;
+    return static_cast<uint8_t*>(memory);
 }
 
 // The address space of PlatformReserveAddressSpace: a placeholder (Windows 10 1803 and later), split at each range
@@ -432,6 +515,16 @@ void PlatformSetProcessAhead(bool ahead)
 #endif
 }
 
+void PlatformCommitMemory(const void* address, size_t size)
+{
+    if (g_lazyCount.load(std::memory_order_acquire) == 0 || size == 0)
+        return;
+    auto* begin = static_cast<uint8_t*>(const_cast<void*>(address));
+    for (size_t at = 0; at < size; at += 0x10000)
+        CommitOnDemand(begin + at);
+    CommitOnDemand(begin + size - 1);
+}
+
 PlatformFile PlatformOpenFile(const char* path)
 {
     // CreateFile2 is the call both desktop and UWP have. A UWP app can only open paths it has access to
@@ -442,15 +535,7 @@ PlatformFile PlatformOpenFile(const char* path)
 
 int64_t PlatformReadFile(PlatformFile file, void* buffer, uint32_t size, uint64_t offset)
 {
-    // The kernel writing into a page that is only reserved fails the read instead of raising an access violation.
-    if (g_lazyBase != nullptr)
-    {
-        auto* end = static_cast<uint8_t*>(buffer) + size;
-        for (auto* page = static_cast<uint8_t*>(buffer); page < end; page += 0x10000)
-            CommitOnDemand(page);
-        if (size != 0)
-            CommitOnDemand(end - 1);
-    }
+    PlatformCommitMemory(buffer, size);
 
     // On a synchronous handle, ReadFile reads at the OVERLAPPED offset, so concurrent reads don't share a file pointer.
     OVERLAPPED overlapped{};
@@ -465,6 +550,12 @@ int64_t PlatformReadFile(PlatformFile file, void* buffer, uint32_t size, uint64_
 int PlatformLastError() { return int(GetLastError()); }
 
 void PlatformCloseFile(PlatformFile file) { CloseHandle(reinterpret_cast<HANDLE>(file)); }
+
+void PlatformExitProcess(int code)
+{
+    TerminateProcess(GetCurrentProcess(), UINT(code));
+    std::_Exit(code);
+}
 
 bool PlatformStartAgain(const char* name, const char* value)
 {

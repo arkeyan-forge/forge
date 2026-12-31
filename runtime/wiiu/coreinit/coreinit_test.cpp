@@ -25,9 +25,13 @@ CALLS(OSSetThreadAffinity)
 CALLS(OSGetThreadSpecific)
 CALLS(OSSetThreadSpecific)
 CALLS(OSInitMutex)
+CALLS(OSInitMutexEx)
 CALLS(OSLockMutex)
 CALLS(OSTryLockMutex)
 CALLS(OSUnlockMutex)
+CALLS(OSInitSpinLock)
+CALLS(OSAcquireSpinLock)
+CALLS(OSReleaseSpinLock)
 CALLS(OSInitCond)
 CALLS(OSWaitCond)
 CALLS(OSSignalCond)
@@ -92,8 +96,8 @@ namespace wiiu
         const auto [it, added] = g_functions.try_emplace(function, g_nextFunction);
         if (added)
         {
-            memcpy(
-                g_memory.base + FunctionTable + uint64_t(g_nextFunction - CodeBase) * 2, &function, sizeof(function));
+            memcpy(g_memory.base + FunctionTable + uint64_t(g_nextFunction - CodeBase) * 2,
+                reinterpret_cast<const void*>(&function), sizeof(function));
             g_nextFunction += 4;
         }
         return it->second;
@@ -117,7 +121,7 @@ namespace wiiu
         static constexpr ImageInfo image{ 0x105FB1E4, 0x40000, 0x10603200, 0x10008000 };
         return image;
     }
-    void StopGame(int code) { std::exit(code); }
+    void StopGame(int code) { std::exit(code); } // NOLINT(concurrency-mt-unsafe)
 }
 
 namespace
@@ -245,6 +249,31 @@ namespace
         CHECK(Join(Spawn(TryLockBody, 0)) == 1);
     }
 
+    void SpinLockBody(PPCContext& __restrict ctx, uint8_t*)
+    {
+        for (uint32_t i = 0; i < 20000; i++)
+        {
+            Call(wiiu_export_OSAcquireSpinLock, g_mutex);
+            Call(wiiu_export_OSAcquireSpinLock, g_mutex); // its owner's again
+            Call(wiiu_export_OSReleaseSpinLock, g_mutex);
+            g_memory.Write<uint32_t>(g_counter, Read(g_counter) + 1);
+            Call(wiiu_export_OSReleaseSpinLock, g_mutex);
+        }
+    }
+
+    void TestSpinLock()
+    {
+        g_mutex = Global(0x10);
+        g_counter = Global(4);
+        Call(wiiu_export_OSInitSpinLock, g_mutex);
+        uint32_t threads[4];
+        for (uint32_t& thread : threads)
+            thread = Spawn(SpinLockBody, 0);
+        for (const uint32_t thread : threads)
+            Join(thread);
+        CHECK(Read(g_counter) == 80000);
+    }
+
     // --- condition variables ----------------------------------------------------------------------------------------
     uint32_t g_condition;
     std::atomic<uint32_t> g_waiting, g_returned;
@@ -263,7 +292,7 @@ namespace
     {
         g_mutex = Global(0x2C);
         g_condition = Global(0x1C);
-        Call(wiiu_export_OSInitMutex, g_mutex);
+        Call(wiiu_export_OSInitMutexEx, g_mutex);
         Call(wiiu_export_OSInitCond, g_condition);
         Call(wiiu_export_OSSignalCond, g_condition); // nobody waits: lost
         uint32_t threads[3];
@@ -448,8 +477,8 @@ namespace
         const std::time_t now = std::time(nullptr);
         const uint64_t ticks = Now();
         Call(wiiu_export_OSTicksToCalendarTime, uint32_t(ticks >> 32), uint32_t(ticks), calendar);
-        CHECK(Read(calendar + 0x14) == uint32_t(std::localtime(&now)->tm_year + 1900));
-        CHECK(Read(calendar + 0x08) == uint32_t(std::localtime(&now)->tm_hour));
+        CHECK(Read(calendar + 0x14) == uint32_t(std::localtime(&now)->tm_year + 1900)); // NOLINT(concurrency-mt-unsafe)
+        CHECK(Read(calendar + 0x08) == uint32_t(std::localtime(&now)->tm_hour)); // NOLINT(concurrency-mt-unsafe)
         CHECK(Read(Call(wiiu_export_OSGetSystemInfo)) == 248625000);
     }
 
@@ -507,6 +536,7 @@ namespace
         // How long one takes among many small holes, first fit.
         coreinit::ExpandedHeap holes(0x20000000, 0x50000000);
         std::vector<uint32_t> small;
+        small.reserve(200000);
         for (int i = 0; i < 200000; i++)
             small.push_back(holes.Alloc(0x200, 4));
         for (size_t i = 0; i < small.size(); i += 2)
@@ -542,6 +572,23 @@ namespace
         Call(wiiu_export_MEMFreeToExpHeap, heap, low);
         CHECK(Call(wiiu_export_MEMGetSizeForMBlockExpHeap, low) == 0);
         CHECK(Call(wiiu_export_MEMGetAllocatableSizeForExpHeapEx, heap, 4) >= size - 0x8000);
+        // Heaps made in blocks freed without destroying them: the blocks there now are the outer heap's.
+        uint32_t blocks[8], old[8];
+        for (int i = 0; i < 8; i++)
+        {
+            blocks[i] = Call(wiiu_export_MEMAllocFromExpHeapEx, heap, 0x1000, 0x10);
+            old[i] = Call(wiiu_export_MEMAllocFromExpHeapEx, Call(wiiu_export_MEMCreateExpHeapEx, blocks[i], 0x1000, 0),
+                0x40, 0x10);
+        }
+        for (int i = 0; i < 8; i++)
+            Call(wiiu_export_MEMFreeToExpHeap, heap, blocks[i]);
+        for (int i = 0; i < 8; i++)
+        {
+            CHECK(Call(wiiu_export_MEMAllocFromExpHeapEx, heap, old[i] - blocks[i] - 0x10, 0x10) == blocks[i]);
+            CHECK(Call(wiiu_export_MEMAllocFromExpHeapEx, heap, 0xF90, 0x10) == old[i]);
+            CHECK(Call(wiiu_export_MEMGetSizeForMBlockExpHeap, old[i]) == 0xF90);
+            Call(wiiu_export_MEMDestroyExpHeap, blocks[i]);
+        }
         CHECK(Call(wiiu_export_MEMDestroyExpHeap, heap) == heap && Read(heap) == 0);
         Call(wiiu_export_MEMFreeToFrmHeap, mem1, 3);
         CHECK(Call(wiiu_export_MEMGetAllocatableSizeForFrmHeapEx, mem1, 4) == size);
@@ -609,6 +656,7 @@ namespace
     {
         TestThreads();
         TestMutex();
+        TestSpinLock();
         TestCondition();
         TestSemaphore();
         TestEvent();

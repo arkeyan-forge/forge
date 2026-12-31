@@ -80,7 +80,7 @@ namespace
 
         auto block = std::make_unique<Block>();
         block->size = std::max(BlockSize, size);
-        block->buffer = g_context->device->createBuffer(RenderBufferDesc::UploadBuffer(
+        block->buffer = MakeBuffer(RenderBufferDesc::UploadBuffer(
             block->size, RenderBufferFlag::VERTEX | RenderBufferFlag::INDEX | RenderBufferFlag::CONSTANT |
                              RenderBufferFlag::DEVICE_ADDRESSABLE));
         if (block->buffer == nullptr)

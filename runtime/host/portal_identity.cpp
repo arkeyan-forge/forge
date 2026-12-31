@@ -142,6 +142,12 @@ const PortalModel& EmulatedPortalModel(const char* game)
     return *FindPortalModel(id, 2);
 }
 
+const PortalModel& LocalPortalModel(std::string_view game)
+{
+    constexpr uint8_t SuperChargers[] = { 0x02, 0x0A, 0x03, 0x02 }, Traptanium[] = { 0x02, 0x1B };
+    return game == "trapteam_wiiu" ? *FindPortalModel(Traptanium, 2) : *FindPortalModel(SuperChargers, 4);
+}
+
 std::string DescribePortal(const char* game, const uint8_t* id, size_t length)
 {
     const PortalModel* model = FindPortalModel(id, length);
@@ -185,4 +191,23 @@ void NameProbe(PortalProbe& probe, const uint8_t* report, size_t size)
                     : verdict == PortalVerdict::Warns    ? "warns"
                     : verdict == PortalVerdict::Rejected ? "rejected"
                                                          : "unknown";
+}
+
+std::string PortalJsonString(const std::string& text)
+{
+    std::string json = "\"";
+    for (unsigned char c : text)
+    {
+        if (c == '"' || c == '\\')
+            json += { '\\', char(c) };
+        else if (c < 0x20)
+        {
+            char escaped[8];
+            snprintf(escaped, sizeof(escaped), "\\u%04X", c);
+            json += escaped;
+        }
+        else
+            json += char(c);
+    }
+    return json + "\"";
 }

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace
@@ -63,7 +64,7 @@ bool MixedPortal::Write(const uint8_t* command, size_t size)
     if ((command[0] == 'Q' || command[0] == 'W') && size >= 2)
     {
         const int slot = command[1] & 0x0F;
-        std::unique_lock lock(m_mutex);
+        std::lock_guard lock(m_mutex);
         if (m_toys[slot].copy)
             return AnswerCopy(slot, command, size);
         if (const int real = m_realSlot[slot]; real >= 0)
@@ -82,8 +83,7 @@ bool MixedPortal::Write(const uint8_t* command, size_t size)
             uint8_t translated[PortalReportSize] = {};
             memcpy(translated, command, std::min(size, sizeof(translated)));
             translated[1] = uint8_t((command[1] & 0xF0) | real);
-            lock.unlock();
-            return m_real->Write(translated, size);
+            return WriteReal(translated, size);
         }
         if (m_toys[slot].held)
             return true; // its toy is not back yet: no answer, the title asks again (never a write to an unknown toy)
@@ -96,20 +96,35 @@ bool MixedPortal::Write(const uint8_t* command, size_t size)
         m_answers.push_back(answer);
         return true;
     }
+    std::lock_guard lock(m_mutex);
     if (command[0] == 'R')
-    {
-        std::lock_guard lock(m_mutex);
         HoldRealToys();
-    }
-    if (command[0] == 'C')
+    else if (command[0] == 'C')
+        return WriteReal(command, size);
+    return m_real->Write(command, size);
+}
+
+bool MixedPortal::Waiting(Clock::time_point asked, Clock::time_point now)
+{
+    return asked != Clock::time_point{} && now - asked < Retry;
+}
+
+// A real portal holds one block command: a second one sent before the first is answered gets the first one's data under
+// its own number, and a light command right behind one makes it drop it (#418).
+bool MixedPortal::WriteReal(const uint8_t* command, size_t size)
+{
+    const auto now = Clock::now();
+    if (Waiting(m_oursAsked, now) || !m_held.empty())
     {
-        std::lock_guard lock(m_mutex);
-        if (m_operation.kind != Operation::Kind::None && m_operation.sent)
-        {
-            // Sent after our block command's answer: a light command right after it made the portal drop it (#418).
-            m_heldLight.assign(command, command + size);
-            return true;
-        }
+        if (command[0] == 'C') // only the last colour
+            std::erase_if(m_held, [](const std::vector<uint8_t>& held) { return held[0] == 'C'; });
+        m_held.push_back({ command, command + size });
+        return true;
+    }
+    if (command[0] != 'C')
+    {
+        m_gameAsked = now;
+        m_operation.sent = false; // ours went unanswered: this answer is the game's
     }
     return m_real->Write(command, size);
 }
@@ -228,16 +243,17 @@ void MixedPortal::ReadInPlay(int real)
 
 void MixedPortal::Pump(Clock::time_point now)
 {
+    using Kind = Operation::Kind;
+    if (!m_held.empty() && !Waiting(m_oursAsked, now) && !Waiting(m_gameAsked, now))
+    {
+        // The game's first, one each poll; ours at the next one, not right behind.
+        const std::vector<std::vector<uint8_t>> held = std::exchange(m_held, {});
+        WriteReal(held[0].data(), held[0].size());
+        m_held.assign(held.begin() + 1, held.end());
+        return;
+    }
     if (m_copies == nullptr)
         return;
-    using Kind = Operation::Kind;
-    if (!m_heldLight.empty() &&
-        (m_operation.kind == Kind::None || !m_operation.sent || now - m_operation.asked >= Retry))
-    {
-        m_real->Write(m_heldLight.data(), m_heldLight.size());
-        m_heldLight.clear();
-        return; // our next command at the next poll, not right behind the light
-    }
     for (int real = 0; real < Slots; real++)
     {
         if (m_reading[real].state == Reading::Waiting && now - m_reading[real].asked >= Retry)
@@ -280,7 +296,7 @@ void MixedPortal::Pump(Clock::time_point now)
         m_operation.block = write.block;
         memcpy(m_operation.data, m_toys[write.game].image.data() + write.block * FigureBlockSize, FigureBlockSize);
     }
-    if (m_operation.kind == Kind::None || (m_operation.sent && now - m_operation.asked < Retry))
+    if (m_operation.kind == Kind::None || Waiting(m_operation.asked, now) || Asked(now))
         return;
     if (m_operation.tries >= Tries)
     {
@@ -305,7 +321,7 @@ void MixedPortal::Pump(Clock::time_point now)
     }
     m_operation.sent = true;
     m_operation.refusedThisTry = false;
-    m_operation.asked = now;
+    m_operation.asked = m_oursAsked = now;
     m_operation.tries++;
     m_real->Write(command, size);
 }
@@ -322,7 +338,8 @@ void MixedPortal::EndOperation(bool done)
             "[portal] mixed: the real portal's toy in slot %d could not be read whole (block %d: %d of %d tries "
             "refused, the others unanswered), played without a copy\n",
             operation.real, operation.block, operation.refused, operation.tries);
-        m_reading[operation.real] = {};
+        if (std::exchange(m_reading[operation.real], {}).state == Reading::InPlay)
+            return; // the game plays it already
         if (const int game = FreeGameSlot(operation.real, 0); game >= 0)
         {
             Map(operation.real, game);
@@ -338,6 +355,7 @@ void MixedPortal::EndOperation(bool done)
         m_operation = operation;
         m_operation.kind = Kind::Check;
         m_operation.sent = false;
+        m_operation.asked = {};
         m_operation.tries = m_operation.refused = 0;
         return;
     }
@@ -455,6 +473,7 @@ void MixedPortal::HoldRealToys()
         m_gameSlot[real] = m_realSlot[game] = -1;
         // A toy the game never read is not known by its serial: it simply arrives again.
         m_toys[game].held = m_toys[game].known;
+        m_toys[game].unread = m_reading[real].state == Reading::InPlay;
         if (!m_toys[game].known)
             m_toys[game] = {};
     }
@@ -474,6 +493,8 @@ void MixedPortal::HoldRealToys()
     if (m_operation.kind == Operation::Kind::Read)
         m_operation = {};
     m_operation.sent = false; // a write is sent again once its toy is back
+    m_oursAsked = m_gameAsked = {};
+    std::erase_if(m_held, [](const std::vector<uint8_t>& held) { return held[0] != 'C'; });
     m_holdUntil = Clock::now() + m_holdTime;
 }
 
@@ -507,6 +528,7 @@ void MixedPortal::MergeStatus(uint8_t* report)
     const uint32_t virtualBits = m_virtual.TakeStatus();
     const bool holding = std::any_of(std::begin(m_toys), std::end(m_toys), [](const Toy& toy) { return toy.held; });
     uint32_t merged = virtualBits;
+    int unknown = -1; // the toy to identify next: the one asked the longest ago
     for (int slot = 0; slot < Slots; slot++)
     {
         uint32_t bits = real >> (slot * 2) & 3;
@@ -538,13 +560,9 @@ void MixedPortal::MergeStatus(uint8_t* report)
         if (holding)
         {
             // A toy while the game's toys are held: who it is first (its block 0, asked again after 250 ms).
-            if (!m_identifying[slot] || now - m_asked[slot] > std::chrono::milliseconds(250))
-            {
-                m_identifying[slot] = true;
-                m_asked[slot] = now;
-                const uint8_t query[] = { 'Q', uint8_t(0x10 | slot), 0 };
-                m_real->Write(query, sizeof(query));
-            }
+            if ((!m_identifying[slot] || now - m_asked[slot] > Retry) &&
+                (unknown < 0 || m_asked[slot] < m_asked[unknown]))
+                unknown = slot;
             continue;
         }
         if (m_copies != nullptr)
@@ -562,6 +580,13 @@ void MixedPortal::MergeStatus(uint8_t* report)
         }
         Map(slot, game);
         merged |= bits << (game * 2);
+    }
+    if (unknown >= 0 && !Asked(now))
+    {
+        m_identifying[unknown] = true;
+        m_asked[unknown] = m_oursAsked = now;
+        const uint8_t query[] = { 'Q', uint8_t(0x10 | unknown), 0 };
+        m_real->Write(query, sizeof(query));
     }
     for (int game = 0; game < Slots; game++)
     {
@@ -608,6 +633,13 @@ bool MixedPortal::Identify(const uint8_t* report, size_t size)
             m_realSlot[game] = real;
             fprintf(stderr, "[portal] mixed: the real portal's slot %d is the game's slot %d again (the same toy)\n",
                 real, game);
+            if (std::exchange(toy.unread, false))
+            {
+                ReadState& reading = m_reading[real];
+                reading = {};
+                reading.state = Reading::InPlay;
+                reading.started = reading.gameUsed = Clock::now();
+            }
             return true;
         }
     }
@@ -648,6 +680,7 @@ size_t MixedPortal::Read(uint8_t* report, size_t capacity)
             MergeStatus(report);
         else if ((report[0] == 'Q' || report[0] == 'W') && size >= 2)
         {
+            m_oursAsked = m_gameAsked = {};
             if ((report[1] & 0xF0) != 0 && Identify(report, size))
                 return 0; // asked here, not by the game
             if (TakeToyAnswer(report, size, Clock::now()))
@@ -685,13 +718,12 @@ namespace
     // on that many seconds after the game first reads the portal and lifts it at <off> (a player placing and lifting real
     // figures in play; both are optional). Like the portals in the players' logs (issue #20), it sends status reports
     // from the start, before the first reset, and numbers its toys anew from slot 0 on each reset, each one arriving again. ARKEYAN_PORTAL_FAKE_REAL_ID ("02 0A 05 08")
-    // is the id it answers, else the game's own Xbox 360 portal's.
+    // is the id it answers in place of its model's.
     class FakeRealPortal final : public PortalBackend
     {
     public:
-        explicit FakeRealPortal(const std::string& dumps)
+        FakeRealPortal(const std::string& dumps, const PortalModel& model) : m_model(model)
         {
-            m_model = EmulatedPortalModel(ARKEYAN_GAME_ID);
             if (const char* id = arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL_ID"))
             {
                 unsigned bytes[4] = {};
@@ -790,7 +822,7 @@ namespace
     };
 }
 
-std::unique_ptr<PortalBackend> CreateFakeRealPortal(const std::string& dumps)
+std::unique_ptr<PortalBackend> CreateFakeRealPortal(const std::string& dumps, const PortalModel& model)
 {
-    return std::make_unique<FakeRealPortal>(dumps);
+    return std::make_unique<FakeRealPortal>(dumps, model);
 }

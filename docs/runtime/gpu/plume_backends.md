@@ -129,10 +129,13 @@ format, `held` is the image's. HD textures and packs are not read there ([textur
 
 A BC image refused by a driver that says yes is decoded the same way. Any other refused image leaves a texture without
 one, logged (`[gpu] the driver refused a <w>x<h> texture ...: left out`, the first eight): draws read black in its place,
-and draws, clears, copies and read-backs to or from it are skipped (`detail::Made`).
+and draws, clears, copies and read-backs to or from it are skipped (`detail::Made`). The same for a buffer (`detail::MakeBuffer`, `[gpu] the driver
+refused a buffer of ...`): the draws, uploads and read-backs that need it are left out. `plume_refused.patch` makes every
+backend answer null in both cases; before it D3D12 returned an object without a resource, and its next use crashed.
 
 **Verify** on any PC: `ARKEYAN_GPU_NO_BC=1` makes the device say no, `ARKEYAN_GPU_TEST_TEXTURE_FAIL=<n>` refuses every
-n-th image. `ArkeyanRecompGpuTest` ("block textures", "refused images") compares the decoded pictures with the GPU's own;
+n-th image, `ARKEYAN_GPU_TEST_BUFFER_FAIL=<n>` every n-th buffer. `ArkeyanRecompGpuTest` ("block textures", "refused
+images", "refused buffers") compares the decoded pictures with the GPU's own;
 `ArkeyanBlockTexturesTest` checks the decoder alone.
 
 ### `plume_d3d12_blend.patch` (D3D12): each render target its own blend and write mask [V] (2026-11-10)
@@ -200,6 +203,12 @@ Vulkan on Windows, Metal on macOS, Vulkan elsewhere) and, on Windows, names the 
   checks the text and when the box shows.
 - **Not on the UWP host**: consoles always have D3D12, and SDL has no message box there.
 
+## When the graphics card stops answering during a game: a message, then the game closes
+A removed (D3D12) or lost (Vulkan) device can draw nothing more. The four hosts ask `gpu::Lost()` in their main loop, show
+`nogpu::ReportLost`'s box over the window, close as the window's cross does (saves being written are waited for) and end
+with exit code **1**; the log keeps the reason (`device-lost` in the report's verdict). While the watch on D3D12's first
+frames runs (next section), its switch to Vulkan comes first. Not on the UWP host. On Metal nothing reports a lost device [?].
+
 ## When D3D12 shows nothing: Vulkan instead [?] (2026-11-11, issue #27)
 A Windows player's Trap Team played its sound on a black screen in D3D12 (the 0.9.5 default) and worked in Vulkan (GPU and
 log not known yet). Whatever the cause, `gpu/first_frame.h` now guards D3D12's first frames, on desktop Windows only, when
@@ -253,7 +262,8 @@ D3D12 paths that could show black on some GPUs only, and what each leaves in the
 - `createShader` takes a **metallib**, not MSL (the games' shaders skip it: `MetalShader(library, entry)`); descriptor set N = `[[buffer(N)]]`, binding = `[[id(binding)]]`.
 - plume's own CMakeLists always builds Vulkan and forces `CMAKE_OSX_DEPLOYMENT_TARGET` 10.15: `plume.cmake` builds only the platform's backends.
 - **Xcode 26+ ships without the Metal compiler**, which building the runtime needs for its own passes (`present.metal`; a player needs neither): `xcodebuild -downloadComponent MetalToolchain` (configure fails with that hint).
-- Triangle fans: unsupported on Metal and D3D12 (none seen).
+- Triangle fans: unsupported on Metal and D3D12 (none seen); the renderer lists them as triangles
+  (`d3d/triangle_fan.h`).
 - Pulled vertices and `ParamGen`: every backend since 2026-11-03 (before, SPIR-V read the vertex's own data and had no param_gen: the squares below).
 - **A texture's default view follows the resource, not the shader** (2026-11-10): a cube map (six slices, `RenderTextureFlag::CUBE`) or a stacked array bound with `setTexture(..., nullptr)` is a 2D array on D3D12 and Vulkan, and Metal's texture is a 2D array too. The bindless heaps declare `Texture2D`, `Texture3D` and `TextureCube`: a read through another type is undefined (NVIDIA returned 0 from every cube map, AMD and Apple the faces; Apple read the lower mips differently). `gpu/heap_view.h` gives every cube map, array and swizzle a view of the heap's type, the cube placeholder included. The validation layer does not see it in the bindless heaps, with or without GPU-assisted validation.
 - D3D12 render/depth targets must be **committed** resources (placed ones must be cleared/discarded/copied before any other use; reading garbage compression metadata is a classic GPU fault on AMD).

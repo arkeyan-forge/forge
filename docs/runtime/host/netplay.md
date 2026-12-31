@@ -1009,6 +1009,19 @@ held both sides 33 ms and the whole test took 117 s instead of 64. Every 30 s of
 never an address: `[netplay] link: round trip 48 ms (40 to 70), input delay 3, sent 2400 packets and 450 KB,
 received 2410 and 452 KB, lost 3, waited 25 ms in 1800 frames (30 s)`.
 
+[V] **An online game in the log.** Its Summary has an Online part (`logtext::Online`, `runtime/host/log_text.cpp`), read
+from these lines, with frame numbers so two players' logs can be laid side by side:
+- `[netplay] start:` host or guest, version, system, frame rate; `[netplay] room` the launcher's room and path
+  (`ARKEYAN_NETPLAY_ROOM`).
+- `[netplay] mark 5c2e91aa`: the same eight digits in both logs, a hash of the two hellos' random numbers
+  (`LogMark`): nothing on the wire changes and it says nothing of the password.
+- `[netplay] totals:` from the start of the session, every 30 s and at the end, so a killed game keeps the last one: round
+  trip, input delay, share of time waiting, which PC was slow, losses, cuts, desyncs repaired.
+- `[netplay] end:` who or what ended it (`EndText`, `runtime/netplay/session_end.h`).
+
+No line holds an address, a room code, a password or a name; `logtext::HideAddresses` removes any address left in the
+log and the report.
+
 ## Step 7: the other games [Xbox] [Alchemy] [Giants] [TrapTeam] [SwapForce] [SuperChargers] [Imaginators]
 
 [V] **Giants.** Giants plays online with no code of its own: the lockstep, the state check and its repairs, the

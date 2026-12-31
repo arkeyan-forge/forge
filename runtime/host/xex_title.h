@@ -17,6 +17,8 @@ std::optional<ExecutionInfo> ReadExecutionInfo(const std::vector<uint8_t>& xex);
 // The security info's region mask: the consoles the disc runs on (0x000000FF North America, 0x0000FF00 Japan and Asia,
 // 0x00FF0000 Europe and Australia, 0xFFFFFFFF region free).
 std::optional<uint32_t> ReadRegion(const std::vector<uint8_t>& xex);
+// The two in words, for the log: "title 5553083B, media 1A2B3C4D, version 1.0, Europe".
+std::string XexEdition(const std::vector<uint8_t>& xex);
 // Whether XenonUtils' image loader (Image::ParseImage), which trusts the header, can read this file: the header, the
 // security and file format infos, the first compressed block and the import table are in bounds. A disc check calls it
 // before decrypting an unverified default.xex, so a damaged or invented file is refused instead of crashing the loader.

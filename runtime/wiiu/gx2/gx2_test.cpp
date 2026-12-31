@@ -1,9 +1,11 @@
 #include "wiiu/gx2/commands.h"
 #include "wiiu/gx2/flip_queue.h"
+#include "wiiu/gx2/same_picture.h"
 #include "wiiu/gx2/vertex_format.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 using namespace wiiu::gx2;
 
@@ -53,6 +55,26 @@ static void Lists()
     const uint32_t foreign[] = { 0xC0016900, 1, 2, 3 };
     CHECK(!ForEachCommand(reinterpret_cast<const uint8_t*>(foreign), 16, none));
     CHECK(!ForEachCommand(reinterpret_cast<const uint8_t*>(draw), 12, none));
+}
+
+static void HardwareLists()
+{
+    // Depth from 0 to w over the range 0.25 to 0.75, then the clip control with its "0 to w" bit.
+    const uint8_t list[] = { 0xC0, 2, 0x69, 0, 0, 0, 1, 0x13, 0x3F, 0, 0, 0, 0x3E, 0x80, 0, 0, 0xC0, 1, 0x69, 0, 0, 0,
+        2, 4, 1, 8, 0, 0 };
+    uint32_t seen = 0;
+    CHECK(ForEachRegister(list, sizeof(list), [&](uint32_t number, uint32_t value) {
+        seen += number == hardware::DepthScale && value == 0x3F000000;
+        seen += number == hardware::DepthOffset && value == 0x3E800000;
+        seen += number == hardware::ClipControl && hardware::ClipBits(value) == (1 | 2 | 4);
+    }));
+    CHECK(seen == 3);
+    CHECK(hardware::ClipBits(0) == (1 | 2) && hardware::ClipBits(1 << 22) == 2 && hardware::ClipBits(1 << 26) == 1);
+    // Torn, empty, or a list of ours.
+    const auto none = [](uint32_t, uint32_t) {};
+    CHECK(!ForEachRegister(list, 12, none) && !ForEachRegister(list, 0, none));
+    const uint32_t ours[] = { Header(Op::BlendControl, 2, 1), 77 };
+    CHECK(!ForEachRegister(reinterpret_cast<const uint8_t*>(ours), sizeof(ours), none));
 }
 
 static void Packing()
@@ -172,9 +194,41 @@ static void Flips()
     CHECK(isNear(run(flips, now), 300));
 }
 
+static void ScreensAlike()
+{
+    std::vector<uint32_t> pixels(SamePicture::Pixels);
+    const auto fill = [&](uint32_t tv, uint32_t pad) {
+        for (size_t i = 0; i < pixels.size(); i++)
+            pixels[i] = i % (size_t(SamePicture::Width) * 2) < SamePicture::Width ? tv : pad;
+    };
+    SamePicture picture;
+    CHECK(picture.Same());
+    fill(0xFF404040, 0xFF484848); // one picture at two sizes
+    for (int i = 0; i < 100; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+    fill(0xFF404040, 0xFFC0A080); // a page of the GamePad's own, once it lasted
+    for (int i = 0; i < 7; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+    picture.Read(pixels);
+    CHECK(!picture.Same());
+    fill(0xFF000000, 0x00000000); // the alpha is nobody's
+    for (int i = 0; i < 8; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+    fill(0, ~0u);
+    pixels.pop_back(); // not such a pair
+    for (int i = 0; i < 20; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+}
+
 int main()
 {
+    ScreensAlike();
     Lists();
+    HardwareLists();
     Packing();
     Primitives();
     Vertices();

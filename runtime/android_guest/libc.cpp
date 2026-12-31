@@ -4,6 +4,7 @@
 #include "host/pause.h"
 #include "opensl.h"
 #include "guest_stdio.h"
+#include "host/log_problem.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -345,6 +346,7 @@ namespace
         };
         return address;
     }
+    std::mutex g_timeMutex; // localtime and gmtime fill one static struct
     void SplitTime(std::chrono::nanoseconds since, int32_t* to, int32_t unit)
     {
         to[0] = int32_t(since.count() / 1000000000);
@@ -378,27 +380,25 @@ ANDROID_IMPORT(clock_gettime, [](int clock, int32_t* to) {
 })
 ANDROID_IMPORT(localtime, [](const int32_t* time) {
     const time_t value = *time;
-    const tm* t = localtime(&value);
+    const tm* t = localtime(&value); // NOLINT(concurrency-mt-unsafe)
     return t != nullptr ? StoreTime(*t) : 0;
 })
 ANDROID_IMPORT(gmtime, [](const int32_t* time) {
     const time_t value = *time;
-    const tm* t = gmtime(&value);
+    const tm* t = gmtime(&value); // NOLINT(concurrency-mt-unsafe)
     return t != nullptr ? StoreTime(*t) : 0;
 })
 // The reentrant ones: the host's own copy is read at once, under one lock, then written to the caller's.
 ANDROID_IMPORT(localtime_r, [](const int32_t* time, GuestTm* to) {
-    static std::mutex mutex;
-    std::lock_guard lock(mutex);
+    std::lock_guard lock(g_timeMutex);
     const time_t value = *time;
-    const tm* t = localtime(&value);
+    const tm* t = localtime(&value); // NOLINT(concurrency-mt-unsafe)
     return t != nullptr ? StoreTime(*t, Guest(to)) : 0;
 })
 ANDROID_IMPORT(gmtime_r, [](const int32_t* time, GuestTm* to) {
-    static std::mutex mutex;
-    std::lock_guard lock(mutex);
+    std::lock_guard lock(g_timeMutex);
     const time_t value = *time;
-    const tm* t = gmtime(&value);
+    const tm* t = gmtime(&value); // NOLINT(concurrency-mt-unsafe)
     return t != nullptr ? StoreTime(*t, Guest(to)) : 0;
 })
 ANDROID_IMPORT(difftime, [](int32_t end, int32_t start) { return double(end) - double(start); })
@@ -474,13 +474,11 @@ ARM_FUNC(imp___stack_chk_fail)
 }
 ANDROID_IMPORT(exit, [](int code) {
     Log("the game exits (%d)", code);
-    fflush(nullptr);
-    std::_Exit(code);
+    LogExit(code);
 })
 ANDROID_IMPORT(_exit, [](int code) {
     Log("the game exits (%d)", code);
-    fflush(nullptr);
-    std::_Exit(code);
+    LogExit(code);
 })
 namespace
 {

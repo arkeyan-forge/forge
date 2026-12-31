@@ -10,13 +10,15 @@ namespace toybox
     struct Keys
     {
         SDL_Scancode open = SDL_SCANCODE_F6, add = SDL_SCANCODE_F7, clear = SDL_SCANCODE_F8, takeOff = SDL_SCANCODE_F9;
+        SDL_Scancode screens = SDL_SCANCODE_UNKNOWN; // "Change screens", a Wii U game's
         bool tab = true;
 
-        void Set(const std::string (&names)[4], bool tabAlias)
+        void Set(const std::string (&names)[5], bool tabAlias)
         {
-            SDL_Scancode* codes[] = { &open, &add, &clear, &takeOff };
-            const SDL_Scancode defaults[] = { SDL_SCANCODE_F6, SDL_SCANCODE_F7, SDL_SCANCODE_F8, SDL_SCANCODE_F9 };
-            for (int i = 0; i < 4; i++)
+            SDL_Scancode* codes[] = { &open, &add, &clear, &takeOff, &screens };
+            const SDL_Scancode defaults[] = { SDL_SCANCODE_F6, SDL_SCANCODE_F7, SDL_SCANCODE_F8, SDL_SCANCODE_F9,
+                SDL_SCANCODE_UNKNOWN };
+            for (int i = 0; i < 5; i++)
             {
                 SDL_Scancode code = SDL_GetScancodeFromName(names[i].c_str());
                 *codes[i] = code != SDL_SCANCODE_UNKNOWN ? code

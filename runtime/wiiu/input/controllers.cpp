@@ -3,6 +3,7 @@
 #include "wiiu/input/controllers.h"
 #include "gpu/frame_stats.h"
 #include "host/portal_backend.h"
+#include "host/second_screen.h"
 #include "wiiu/guest.h"
 #include "wiiu/input/hid.h"
 #include "wiiu/input/input.h"
@@ -53,14 +54,22 @@ namespace wiiu::input
 
     void Start(SDL_Window* window)
     {
+        // Hidden unless asked for: it mostly shows the television's picture again.
+        static constexpr secondscreen::Screen GamePadScreen{ .aspect = 16.0f / 9.0f,
+            .usual = secondscreen::View::Hidden,
+            .title = "GamePad screen",
+            .french = "Écran du GamePad",
+            .shortcut = true };
         consoleinput::Start(window,
             { .players = "automatic: the keyboard, the mouse and the first gamepad are Player 1 (the GamePad), the "
                          "next gamepads Players 2 to 4 (Pro Controllers)",
                 .createUsbPortal = CreateUsbPortal,
                 .portal = hid::SetPortal,
-                .touch = [](bool down, float x, float y) {
-                    SetTouch({ down, uint16_t(std::min(x * 1280, 1279.0f)), uint16_t(std::min(y * 720, 719.0f)) });
-                } });
+                .touch =
+                    [](bool down, float x, float y) {
+                        SetTouch({ down, uint16_t(std::min(x * 1280, 1279.0f)), uint16_t(std::min(y * 720, 719.0f)) });
+                    },
+                .screen = &GamePadScreen });
     }
 
     void Pump()

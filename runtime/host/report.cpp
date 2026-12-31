@@ -1,8 +1,9 @@
 #include "host/report.h"
+#include "host/log_text.h"
+#include "host/runtime_names.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
-#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <sstream>
@@ -62,82 +63,29 @@ namespace
             AddRule(rules, spelling, replacement, false);
     }
 
-    std::string ReadTail(const fs::path& file, size_t maxBytes, bool& cut)
-    {
-        cut = false;
-        std::ifstream stream(file, std::ios::binary | std::ios::ate);
-        if (!stream)
-            return {};
-        std::streamoff size = stream.tellg();
-        if (size < 0)
-            return {};
-        std::streamoff start = size > std::streamoff(maxBytes) ? size - std::streamoff(maxBytes) : 0;
-        cut = start > 0;
-        stream.seekg(start);
-        std::string text(size_t(size - start), '\0');
-        stream.read(text.data(), std::streamsize(text.size()));
-        text.resize(size_t(stream.gcount()));
-        return text;
-    }
-
-    std::string ReadWhole(const fs::path& file)
-    {
-        bool cut;
-        return ReadTail(file, SIZE_MAX / 2, cut);
-    }
-
-    std::string ReadHead(const fs::path& file, size_t maxBytes)
+    std::string Read(const fs::path& file)
     {
         std::ifstream stream(file, std::ios::binary);
-        std::string text(maxBytes, '\0');
-        stream.read(text.data(), std::streamsize(text.size()));
-        text.resize(size_t(std::max<std::streamsize>(stream.gcount(), 0)));
-        return text;
+        std::ostringstream text;
+        text << stream.rdbuf();
+        return std::move(text).str();
     }
 
-    // The first `most` lines starting with `prefix`.
-    std::vector<std::string> FindLines(const std::string& log, const char* prefix, size_t most)
+    // A run's log with the times in front: the launcher's copy, else the one the game keeps without it, else the log.
+    std::string Timed(const fs::path& log, const fs::path& launcherLog)
     {
-        std::vector<std::string> lines;
-        size_t at = 0, length = std::strlen(prefix);
-        while (at < log.size() && lines.size() < most)
-        {
-            size_t end = log.find('\n', at);
-            if (end == std::string::npos)
-                end = log.size();
-            if (log.compare(at, length, prefix) == 0)
+        std::string own = Read(log);
+        for (const fs::path& file : { launcherLog, runtime_names::ClearLog(log) })
+            if (std::string copy = Read(file); logtext::SameRun(own, copy))
             {
-                std::string line = log.substr(at, end - at);
-                if (!line.empty() && line.back() == '\r')
-                    line.pop_back();
-                lines.push_back(line);
+                // The copy may be a moment late for the line written just before the report.
+                if (const size_t at = own.rfind("[report] moment: "); at != std::string::npos)
+                    if (const std::string moment = own.substr(at, own.find('\n', at) - at);
+                        copy.find(moment) == std::string::npos)
+                        copy += moment + "\n";
+                return copy;
             }
-            at = end + 1;
-        }
-        return lines;
-    }
-
-    // The log's own header, its first lines: version and build, OS, CPU, memory, the GPU adapter and backend, the settings.
-    std::string HeaderLines(const fs::path& log)
-    {
-        std::string first = ReadHead(log, 16 * 1024), out;
-        for (const char* prefix : { "[version] ", "[system] ", "[gpu] ", "[settings] " })
-            for (const std::string& line : FindLines(first, prefix, 6))
-                out += line + "\n";
-        return out;
-    }
-
-    // The fault block of this run's log, else of the run before (a crash ends a run; the next start moves its log aside).
-    std::string LastCrash(const report::Sources& sources, std::string& from)
-    {
-        from = "this run";
-        std::string crash = report::CrashDetails(ReadWhole(sources.log));
-        if (crash.empty())
-        {
-            crash = report::CrashDetails(ReadWhole(sources.previousLog));
-            from = "the previous run";
-        }
-        return crash;
+        return own;
     }
 
     [[gnu::format(strftime, 1, 0)]] std::string Stamp(const char* format)
@@ -154,15 +102,12 @@ namespace
         return text;
     }
 
-    void Section(std::string& out, const std::string& title, const std::string& text, bool cut = false)
+    logtext::About AboutRun(const report::Sources& sources)
     {
-        out += "===== " + title + " =====\n";
-        if (cut)
-            out += "(the start of the file is left out; the version, system and GPU lines are quoted at the top)\n";
-        out += text.empty() ? "(empty or not found)\n" : text;
-        if (out.back() != '\n')
-            out += '\n';
-        out += '\n';
+        logtext::About about;
+        about.game = sources.game + " " + sources.gameVersion;
+        about.running = true; // the game asks for its own report
+        return about;
     }
 
     // launcher.ini with each secret or way to reach a player as "<hidden>" (as the launcher's own report), and every absolute
@@ -245,7 +190,7 @@ std::string report::Redact(const std::string& text, const Identity& who)
         else
             out += text[at++];
     }
-    return out;
+    return logtext::HideAddresses(out);
 }
 
 report::Identity report::CurrentIdentity()
@@ -262,12 +207,12 @@ report::Identity report::CurrentIdentity()
     if (GetComputerNameA(name, &size))
         who.computer = name;
 #else
-    if (const passwd* entry = getpwuid(getuid()))
+    if (const passwd* entry = getpwuid(getuid())) // NOLINT(concurrency-mt-unsafe)
     {
         who.user = entry->pw_name != nullptr ? entry->pw_name : "";
         who.home = entry->pw_dir != nullptr ? entry->pw_dir : "";
     }
-    if (const char* home = std::getenv("HOME"); home != nullptr && who.home.empty())
+    if (const char* home = std::getenv("HOME"); home != nullptr && who.home.empty()) // NOLINT(concurrency-mt-unsafe)
         who.home = home;
     char name[256] = {};
     if (gethostname(name, sizeof(name) - 1) == 0)
@@ -276,66 +221,40 @@ report::Identity report::CurrentIdentity()
     return who;
 }
 
-std::string report::CrashDetails(const std::string& log)
+std::string report::CrashDetails(const std::string& log) { return logtext::CrashDetails(log); }
+
+namespace
 {
-    size_t at = std::string::npos;
-    for (size_t found = log.find("Fault ("); found != std::string::npos; found = log.find("Fault (", found + 1))
-        at = found;
-    return at == std::string::npos ? std::string() : log.substr(at);
+    std::string GameLog(const report::Sources& sources, const report::Identity& who, size_t maxBytes)
+    {
+        fs::path launcherBefore = sources.launcherLog;
+        launcherBefore.replace_extension(".prev.log");
+        // Hidden before the cut to size: a name may be shorter than what stands for it.
+        const auto log = [&who](const fs::path& file, const fs::path& copy) {
+            return report::Redact(logtext::CutMiddle(Timed(file, copy), 8 * 1024 * 1024), who);
+        };
+        const logtext::About about = AboutRun(sources);
+        return logtext::Report(log(sources.log, sources.launcherLog), about.game, about,
+            { log(sources.previousLog, launcherBefore), sources.previousLog.filename().string(), about.game }, {},
+            maxBytes);
+    }
 }
 
-std::string report::Build(const Sources& sources, const Identity& who, size_t maxLogBytes)
+std::string report::Build(const Sources& sources, const Identity& who, size_t maxBytes)
 {
-    bool cut = false, cutPrevious = false;
-    std::string log = ReadTail(sources.log, maxLogBytes, cut);
-    std::string previous = ReadTail(sources.previousLog, maxLogBytes, cutPrevious);
-    std::string launcherLog = ReadTail(sources.launcherLog, maxLogBytes, cutPrevious);
-    std::string crashFrom;
-    std::string crash = LastCrash(sources, crashFrom);
-
-    std::string out = "Game problem report\n";
-    out += "Generated: " + Stamp("%Y-%m-%d %H:%M:%S") + "\n";
-    out += "Game: " + sources.game + " " + sources.gameVersion + "\n";
-    out += HeaderLines(sources.log);
-    out += crash.empty() ? "Last crash: none in the logs\n" : "Last crash: yes (" + crashFrom + "), see below\n";
-    out += "\n";
-
-    Section(out, crash.empty() ? "last crash" : "last crash (" + crashFrom + ")",
-        crash.empty() ? "(no crash in the logs)" : crash);
     Identity hidden = who;
-    Section(out, "launcher.ini", HideSettings(ReadWhole(sources.settingsFile), hidden.folders));
-    Section(out, "Arkeyan.log", log, cut);
-    Section(out, "Arkeyan.prev.log", previous, cutPrevious);
-    Section(out, "skylauncher-game.log", launcherLog);
-
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
-        out.pop_back();
-    return Redact(out, hidden) + "\n";
+    const std::string settings = HideSettings(Read(sources.settingsFile), hidden.folders);
+    std::string out = GameLog(sources, hidden, maxBytes);
+    if (!settings.empty())
+        out += "\n-- launcher.ini --\n" + Redact(settings, hidden);
+    return out;
 }
 
 std::string report::ClipboardLog(const Sources& sources, const Identity& who, size_t maxBytes)
 {
     Identity hidden = who;
-    HideSettings(ReadWhole(sources.settingsFile), hidden.folders);
-    std::string from;
-    std::string crash = LastCrash(sources, from).substr(0, maxBytes / 2);
-    std::string out = "Game log: " + sources.game + " " + sources.gameVersion + "\n" + HeaderLines(sources.log);
-    if (!crash.empty())
-        out += "\n===== last crash (" + from + ") =====\n" + crash + (crash.back() == '\n' ? "" : "\n");
-    out = Redact(out, hidden);
-
-    bool cut = false;
-    std::string log = Redact(ReadTail(sources.log, 4 * maxBytes, cut), hidden); // the redaction shortens it
-    const std::string title = "\n===== Arkeyan.log (its last part) =====\n";
-    const size_t room = maxBytes - std::min(maxBytes, out.size() + title.size());
-    if (log.size() > room)
-    {
-        log.erase(0, log.size() - room);
-        cut = true;
-    }
-    if (size_t line = log.find('\n'); cut) // from a line's start
-        log.erase(0, line == std::string::npos ? log.size() : line + 1);
-    return out + title + log;
+    HideSettings(Read(sources.settingsFile), hidden.folders);
+    return GameLog(sources, hidden, maxBytes);
 }
 
 std::string report::FileName(const std::string& gameId)

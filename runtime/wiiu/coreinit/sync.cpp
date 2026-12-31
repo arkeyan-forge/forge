@@ -2,6 +2,7 @@
 // nothing is made or lost with them; the words below are the host's only (the game never reads them), in host order.
 #include "wiiu/coreinit/thread.h"
 #include <cstdio>
+#include <thread>
 
 namespace wiiu::coreinit
 {
@@ -10,6 +11,7 @@ namespace wiiu::coreinit
         // OSMutex and OSFastMutex (0x2C bytes), OSCond (0x1C), OSSemaphore (0x20), OSEvent (0x24).
         constexpr uint32_t Tag = 0x00, Name = 0x04;
         constexpr uint32_t MutexWaiters = 0x0C, MutexOwner = 0x1C, MutexCount = 0x20;
+        constexpr uint32_t SpinOwner = 0x00, SpinCount = 0x08;
         constexpr uint32_t SemaphoreCount = 0x0C, SemaphoreWaiters = 0x10;
         constexpr uint32_t EventSignaled = 0x0C, EventMode = 0x20;
         constexpr uint32_t AutoReset = 1;
@@ -167,6 +169,7 @@ namespace wiiu
     using namespace coreinit;
 
     WIIU_EXPORT(OSInitMutex) { InitMutex(ctx.r3.u32); }
+    WIIU_EXPORT(OSInitMutexEx) { InitMutex(ctx.r3.u32); } // with a name, for a debugger
     WIIU_EXPORT(OSLockMutex) { LockMutex(ctx.r3.u32); }
     WIIU_EXPORT(OSTryLockMutex) { Return(ctx, TryLockMutex(ctx.r3.u32)); }
     WIIU_EXPORT(OSUnlockMutex) { UnlockMutex(ctx.r3.u32); }
@@ -175,6 +178,34 @@ namespace wiiu
     WIIU_EXPORT(OSFastMutex_Lock) { LockMutex(ctx.r3.u32); }
     WIIU_EXPORT(OSFastMutex_TryLock) { Return(ctx, TryLockMutex(ctx.r3.u32)); }
     WIIU_EXPORT(OSFastMutex_Unlock) { UnlockMutex(ctx.r3.u32); }
+
+    // OSSpinLock (0x10 bytes) has no room for waiters: they try again. Taken again by its owner, it counts.
+    WIIU_EXPORT(OSInitSpinLock) { memset(g_memory.Translate(ctx.r3.u32), 0, 0x10); }
+    WIIU_EXPORT(OSAcquireSpinLock)
+    {
+        const uint32_t lock = ctx.r3.u32;
+        const auto owner = HostWord(lock + SpinOwner), count = HostWord(lock + SpinCount);
+        if (owner.load(std::memory_order_relaxed) == CurrentThread())
+            count.store(count.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+        else
+            for (uint32_t expected = 0; !owner.compare_exchange_weak(expected, CurrentThread()); expected = 0)
+                std::this_thread::yield();
+        Return(ctx, 1);
+    }
+    WIIU_EXPORT(OSReleaseSpinLock)
+    {
+        const uint32_t lock = ctx.r3.u32;
+        const auto owner = HostWord(lock + SpinOwner), count = HostWord(lock + SpinCount);
+        if (owner.load(std::memory_order_relaxed) == CurrentThread())
+        {
+            const uint32_t again = count.load(std::memory_order_relaxed);
+            if (again != 0)
+                count.store(again - 1, std::memory_order_relaxed);
+            else
+                owner.store(0);
+        }
+        Return(ctx, 1);
+    }
 
     WIIU_EXPORT(OSInitCond) { InitObject(ctx.r3.u32, 0x634E6456, 0, 0x1C); } // "cNdV"
     WIIU_EXPORT(OSWaitCond)

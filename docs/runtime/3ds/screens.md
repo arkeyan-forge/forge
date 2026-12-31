@@ -1,8 +1,9 @@
 # The 3DS's two screens in one window
 
-> **Purpose:** where do the console's two screens go, how is the bottom one touched, and which button is which? · **Status:** current (2026-12-29) · **Tags:** none
+> **Purpose:** where do the console's two screens go, how is the bottom one touched, and which button is which? · **Status:** current (2026-12-31) · **Tags:** none
 
-Code: [`3ds/screens.h`](../../../runtime/3ds/screens.h) (the places and the inputs, no graphics), [`3ds/display.cpp`](../../../runtime/3ds/display.cpp)
+Code: [`3ds/screens.h`](../../../runtime/3ds/screens.h) (the 3DS's shapes and inputs, no graphics; the views are
+[host/second_screen.md](../host/second_screen.md)'s), [`3ds/display.cpp`](../../../runtime/3ds/display.cpp)
 (the 60 Hz thread, the presentation), [`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (the options). Test: `ArkeyanCtrScreensTest`.
 
 ## The places
@@ -11,10 +12,11 @@ Code: [`3ds/screens.h`](../../../runtime/3ds/screens.h) (the places and the inpu
 | `inset` (default) | the top screen fills the window, the bottom one in a corner over it |
 | `swapped` | the bottom screen fills the window, the top one in the corner: for the menus |
 | `top` | the top screen alone |
+| `window` | the top screen alone, the bottom one in a window of its own |
 
-The left trigger goes from one to the next, and the last one used is kept for the next start. An inset the game leaves
-all black is not shown. In `launcher.ini`, `[<game>.video]`: `screens`, `inset_corner` (`bottom_right`, `bottom_left`,
-`top_right`, `top_left`) and `inset_size` (10 to 50, a percentage of the window's height, 25 by default).
+The left trigger goes from one to the next (`window` in `inset`'s place once the player has chosen it), and the last one used
+is kept for the next start. An inset the game leaves all black is not shown. The settings and the window:
+[host/second_screen.md](../host/second_screen.md).
 
 ## Wider than the console
 The top screen is 5:3. With the aspect on auto its view is as wide as the window, up to 2.4 (a 21:9 monitor): the
@@ -32,7 +34,7 @@ By their places on the pad, not by their letters: the console's A is on the righ
 | the left stick | the circle pad |
 | the right stick | moves a cursor over the bottom screen, which goes away after 2.5 seconds |
 | the right stick pressed, or the right trigger | touches there |
-| the mouse, a finger | touches the bottom screen where it is shown |
+| the mouse, a finger | touches the bottom screen where it is shown, its own window included |
 
 The game's pictures of A, B, X, Y, L and R, and those of Start, Select and the Circle Pad in Racing's fonts, follow the pad
 in use, or the keyboard ([Button glyphs](../wii/remotes.md)): each game lists the cells of its font in

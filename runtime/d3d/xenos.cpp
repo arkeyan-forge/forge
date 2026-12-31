@@ -238,6 +238,8 @@ namespace d3d::xenos
                 memcpy(bytes + i, &value, 4);
             }
             break;
+        default: // 0: as it is
+            break;
         }
     }
 

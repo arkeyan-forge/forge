@@ -406,7 +406,7 @@ namespace
         if (d.type == FFX_RESOURCE_TYPE_BUFFER)
         {
             // A structured buffer: width bytes, height the stride. Zeroed at the next execution (FI's counters start at 0).
-            resource->buffer = g_context->device->createBuffer(RenderBufferDesc::DefaultBuffer(
+            resource->buffer = MakeBuffer(RenderBufferDesc::DefaultBuffer(
                 std::max(d.width, 16u), RenderBufferFlag::STORAGE | RenderBufferFlag::UNORDERED_ACCESS));
             if (resource->buffer == nullptr)
             {
@@ -877,9 +877,12 @@ namespace
             instance->set = pipeline->setBuilder.create(g_context->device.get());
             for (uint32_t i = 0; i < pipeline->constants; i++)
             {
-                instance->constants.push_back(g_context->device->createBuffer(
-                    RenderBufferDesc::UploadBuffer(ConstantSize, RenderBufferFlag::CONSTANT)));
-                instance->mapped.push_back(static_cast<uint8_t*>(instance->constants.back()->map()));
+                std::unique_ptr<RenderBuffer> constants =
+                    MakeBuffer(RenderBufferDesc::UploadBuffer(ConstantSize, RenderBufferFlag::CONSTANT));
+                if (constants == nullptr)
+                    return;
+                instance->mapped.push_back(static_cast<uint8_t*>(constants->map()));
+                instance->constants.push_back(std::move(constants));
             }
             pipeline->instances[slot].push_back(std::move(instance));
         }
@@ -935,6 +938,7 @@ namespace
                 {
                     const uint32_t mip = job.uavTextures[s.index].mip;
                     static bool warned = false;
+                    // NOLINTNEXTLINE(bugprone-assignment-in-if-condition)
                     if (!(r->texture->desc.usage & gpu::TextureUsage::Storage) && !warned && (warned = true))
                         fprintf(stderr, "[fsr] %s writes a texture made without storage usage (%ux%u, format %d)\n",
                             pipeline->name.c_str(), r->texture->desc.width, r->texture->desc.height,

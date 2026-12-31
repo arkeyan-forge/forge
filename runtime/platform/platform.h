@@ -15,8 +15,31 @@ void PlatformInit();
 bool PlatformHasMetalDevice();
 
 // Fatal faults (bad memory access, illegal instruction, trap) call `onFault` with a short description and the
-// faulting address (the data address for memory faults), then the platform prints a backtrace and exits with 1.
-void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address));
+// faulting address (the data address for memory faults), then the platform prints a backtrace, calls `onEnd` and
+// exits with 1.
+void PlatformInstallFaultHandler(
+    void (*onFault)(const char* description, const void* address), void (*onEnd)() = nullptr);
+
+// Windows: names the translated functions of a crash report. `before` gives the guest address and the start of the last
+// one at or before a host address, 0 when there is none. The other systems read the executable's symbols.
+void PlatformNameGuestCode(uint32_t (*before)(const void* address, const void*& start));
+
+// `before` for a translation's table, which ends with a null host.
+template <auto& Table>
+uint32_t GuestFunctionBefore(const void* address, const void*& start)
+{
+    uint32_t guest = 0;
+    uintptr_t nearest = 0;
+    for (const auto* function = &Table[0]; function->host != nullptr; function++)
+        if (const uintptr_t host = reinterpret_cast<uintptr_t>(function->host);
+            host <= reinterpret_cast<uintptr_t>(address) && host > nearest)
+        {
+            nearest = host;
+            guest = uint32_t(function->guest);
+            start = reinterpret_cast<const void*>(function->host);
+        }
+    return guest;
+}
 
 // `size` bytes of zero-filled, readable and writable address space whose pages take host memory once touched.
 // Returns nullptr on failure.
@@ -80,9 +103,17 @@ uint64_t PlatformTimeBaseFrequency();
 // That counter, raw: the guest reads it through ppc_mftb (paused time taken out).
 uint64_t PlatformReadTimeBase();
 
+// The process ends here: no atexit handler, no static destructor and, on Windows, none of the DLLs' own shutdown code. That
+// code runs once the other threads are killed, and a graphics driver then waits for one of them for ever.
+[[noreturn]] void PlatformExitProcess(int code);
+
 // Read-only file for positional reads, safe to use from several threads at once. -1 is never a valid file.
 using PlatformFile = intptr_t;
 constexpr PlatformFile InvalidPlatformFile = -1;
+
+// Before a system call reads or writes guest memory: a page the guest never touched may only be reserved (Windows short
+// of memory, PlatformReserveMemory), and the call fails there instead of faulting. Nothing to do elsewhere.
+void PlatformCommitMemory(const void* address, size_t size);
 
 // `path` is UTF-8.
 PlatformFile PlatformOpenFile(const char* path);

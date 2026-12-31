@@ -32,7 +32,6 @@ namespace ctr
     {
         struct Options
         {
-            screens::Options screens;
             uint32_t scale = 1; // [video] resolution_scale: 720 lines at 1
             bool wide = true;   // [video] aspect: the top screen's view as wide as the window
         };
@@ -44,7 +43,6 @@ namespace ctr
         void UpdateInputs();
         // A finger or the mouse on the bottom screen, 0 to 1.
         void Touch(bool down, float x, float y);
-        screens::View CurrentView();
         uint64_t FramesSwapped(); // the pictures the game gave the top screen
     }
 }

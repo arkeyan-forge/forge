@@ -1,11 +1,15 @@
+#include "gpu/draw.h"
 #include "gpu/frame_stats.h"
+#include "gpu/pica.h"
 #include "gpu/present_rect.h"
 #include "host/display.h"
 #include "host/pause.h"
+#include "host/second_screen.h"
 #include "platform/platform.h"
 #include "wiiu/guest.h"
 #include "wiiu/gx2/flip_queue.h"
 #include "wiiu/gx2/gx2.h"
+#include "wiiu/gx2/same_picture.h"
 #include "wiiu/gx2/state.h"
 #include "wiiu/input/input.h"
 #include <algorithm>
@@ -15,6 +19,7 @@
 #include <mutex>
 #include <thread>
 #include <utility>
+#include <vector>
 
 WIIU_EXPORT(OSSleepTicks);
 WIIU_EXPORT(GX2WaitForVsync);
@@ -55,6 +60,135 @@ namespace wiiu::gx2
             const float aspect = g_aspect;
             gpu::g_settings.displayAspect = g_drcShown || aspect == Wide ? 0.0f : aspect;
             return ImageOf(g_drcShown ? g_drcImage : g_tvImage);
+        }
+
+        std::atomic<uint32_t> g_windowWidth = 0, g_windowHeight = 0; // WindowSize's
+        std::mutex g_padMutex;
+        secondscreen::Rect g_padRect{}; // the GamePad's picture beside the television's; no width: it is not there
+
+        void Paste(gpu::Texture* source, gpu::Texture* target, const secondscreen::Rect& rect)
+        {
+            // [video] aspect=fill: the picture's sides are past the window's.
+            const int32_t left = std::max(rect.x, 0), top = std::max(rect.y, 0),
+                          right = std::min(rect.x + int32_t(rect.width), int32_t(gpu::Desc(target).width)),
+                          bottom = std::min(rect.y + int32_t(rect.height), int32_t(gpu::Desc(target).height));
+            const float width = float(std::max(rect.width, 1u)), height = float(std::max(rect.height, 1u));
+            gpu::PicaCopy({ .source = source,
+                .target = target,
+                .area = plume::RenderRect(left, top, right, bottom),
+                .corner = { float(left - rect.x) / width, float(top - rect.y) / height },
+                .across = { float(right - left) / width, 0 },
+                .down = { 0, float(bottom - top) / height },
+                .opaque = true });
+        }
+
+        // Asked every frame of the corner view: false at once for one target on both screens.
+        bool ShowsAnother(gpu::Texture* tv, gpu::Texture* pad)
+        {
+            if (tv == nullptr || pad == nullptr || tv == pad)
+                return false;
+            static SamePicture picture;
+            static std::vector<uint32_t> pixels;
+            static gpu::Texture* pair = gpu::CreateTexture({ .width = SamePicture::Width * 2,
+                .height = SamePicture::Height,
+                .format = gpu::Format::R8G8B8A8_UNORM,
+                .usage = gpu::TextureUsage::RenderTarget | gpu::TextureUsage::Sampled });
+            if (gpu::CollectReadback(pixels))
+                picture.Read(pixels);
+            constexpr uint32_t Side = SamePicture::Width;
+            Paste(tv, pair, { 0, 0, Side, SamePicture::Height });
+            Paste(pad, pair, { int32_t(Side), 0, Side, SamePicture::Height });
+            gpu::RequestReadback(
+                pair, 1,
+                [](const uint32_t* from, uint32_t width, uint32_t height, std::vector<uint32_t>& out) {
+                    out.assign(from, from + size_t(width) * height);
+                },
+                true);
+            return !picture.Same();
+        }
+
+        // The game's thread presents at its swaps, the main one while the game is paused: both can for a moment when it
+        // resumes. One at a time prepares a picture; g_presenting counts the pictures taken out and not yet presented.
+        std::mutex g_screensMutex;
+        std::atomic<uint32_t> g_presenting = 0;
+
+        // The two screens in one picture of the window's size.
+        gpu::Texture* Compose(gpu::Texture* tv, gpu::Texture* pad, const secondscreen::Options& options)
+        {
+            static gpu::Texture* image = nullptr;
+            static uint32_t width = 0, height = 0;
+            // Not while the other thread presents the old one: a later frame does. Once presented it is safe, as
+            // DestroyTexture queues behind that present.
+            if (image == nullptr || ((width != g_windowWidth || height != g_windowHeight) && g_presenting == 0))
+            {
+                gpu::DestroyTexture(image);
+                width = g_windowWidth;
+                height = g_windowHeight;
+                image = gpu::CreateTexture({ .width = width,
+                    .height = height,
+                    .format = gpu::Format::R8G8B8A8_UNORM,
+                    .usage = gpu::TextureUsage::RenderTarget | gpu::TextureUsage::Sampled });
+            }
+            const secondscreen::Placement at =
+                secondscreen::Place(width, height, g_aspect, Wide, options, gpu::g_settings.fill);
+            static constexpr float Black[4] = { 0, 0, 0, 1 };
+            gpu::ClearColor(image, Black);
+            const bool swapped = options.view == secondscreen::View::Swapped;
+            if (swapped)
+                Paste(pad, image, at.second);
+            if (tv != nullptr)
+                Paste(tv, image, at.first);
+            if (!swapped)
+                Paste(pad, image, at.second);
+            {
+                std::lock_guard lock(g_padMutex);
+                g_padRect = at.second;
+            }
+            gpu::g_settings.displayAspect = 0; // the window's shape already
+            return image;
+        }
+
+        // What both screens show now, as the player wants it (host/second_screen.h), or nullptr. Under g_screensMutex.
+        gpu::Texture* PrepareScreens()
+        {
+            gpu::Texture *image, *pad;
+            {
+                const auto lock = Lock();
+                image = ShownImage();
+                pad = g_drcEnabled ? ImageOf(g_drcImage) : nullptr;
+            }
+            if (gpu::Texture* picture = secondscreen::Picture())
+            {
+                if (gpu::Texture* shown = pad != nullptr ? pad : image)
+                    Paste(shown, picture, secondscreen::Fit(gpu::Desc(picture).width, gpu::Desc(picture).height, Wide));
+                secondscreen::Drawn();
+            }
+            const secondscreen::Options options = secondscreen::Current();
+            if ((options.view == secondscreen::View::Inset || options.view == secondscreen::View::Swapped) &&
+                g_windowWidth != 0 && ShowsAnother(image, pad))
+                return Compose(image, pad, options);
+            std::lock_guard lock(g_padMutex);
+            g_padRect = {};
+            return image;
+        }
+
+        // The present is out of every lock: it waits while the GPU is a frame behind. `wait` is false on the main thread:
+        // the other one may need it to go on, so it leaves the frame to that one.
+        void PresentScreens(bool wait)
+        {
+            gpu::Texture* image;
+            {
+                std::unique_lock lock(g_screensMutex, std::defer_lock);
+                if (wait)
+                    lock.lock();
+                else if (!lock.try_lock())
+                    return;
+                image = PrepareScreens();
+                g_presenting++;
+            }
+            gpu::Present(image);
+            g_presenting--;
+            SnapshotPresentedFrame();
         }
 
         void Submitted() { g_submitted = Now(); }
@@ -98,12 +232,6 @@ namespace wiiu::gx2
         return stats.textures + stats.targets;
     }
 
-    gpu::Texture* DrcImage()
-    {
-        const auto lock = Lock();
-        return g_drcEnabled ? ImageOf(g_drcImage) : nullptr;
-    }
-
     void PlayOnGamePad(bool alone) { g_drcAlone = alone; }
 
     float PictureAspect() { return g_drcShown ? Wide : g_aspect.load(); }
@@ -128,10 +256,18 @@ namespace wiiu::gx2
             const float aspect = float(width) / float(height);
             g_aspect = wide && aspect > Wide * 1.01f ? std::min(aspect, WidestAspect) : Wide;
         }
-        // Where a touch on the GamePad's screen comes from.
-        const gpu::presentrect::Rect drc = gpu::presentrect::Fit(854, 480, width, height, false);
-        const bool shown = g_drcShown || input::MenuTakesTouches();
-        input::SetTouchRect(float(drc.x), float(drc.y), shown ? float(drc.width) : 0.0f, float(drc.height));
+        g_windowWidth = width;
+        g_windowHeight = height;
+        // Where a touch on the GamePad's screen comes from: its picture, else the television's where a game's menu takes
+        // the touches there.
+        secondscreen::Rect pad;
+        {
+            std::lock_guard lock(g_padMutex);
+            pad = g_padRect;
+        }
+        if (pad.width == 0 && (g_drcShown || input::MenuTakesTouches()))
+            pad = gpu::presentrect::Fit(854, 480, width, height, false);
+        input::SetTouchRect(float(pad.x), float(pad.y), float(pad.width), float(pad.height));
     }
 
     void SetFrameRate(uint32_t fps)
@@ -158,13 +294,7 @@ void PresentPausedGameFrame()
     }
     if (g_heldAtSwap)
         waited = 0;
-    gpu::Texture* image;
-    {
-        const auto lock = Lock();
-        image = ShownImage();
-    }
-    gpu::Present(image);
-    SnapshotPresentedFrame();
+    PresentScreens(false);
 }
 
 WIIU_EXPORT(GX2SwapScanBuffers)
@@ -180,14 +310,13 @@ WIIU_EXPORT(GX2SwapScanBuffers)
     static thread_local bool registered = false;
     if (!std::exchange(registered, true))
         gpu::framestats::RegisterThread(gpu::framestats::Thread::Game, PlatformThreadCpuClock());
-    gpu::Texture* image;
     {
         const auto lock = Lock();
-        image = ShownImage();
         // The console has no resolves: its targets are memory a texture reads.
         gpu::framestats::GuestFrame(std::exchange(g_frameDraws, 0), 0);
         CaptureFrameDone(g_frames);
         surface::FrameDone();
+        TargetsFrameDone();
         g_frames++;
     }
     {
@@ -195,9 +324,7 @@ WIIU_EXPORT(GX2SwapScanBuffers)
         g_flips.Swap(Now());
     }
     SetGameRendering(true);
-    // Out of the lock: it waits while the GPU is a frame behind.
-    gpu::Present(image);
-    SnapshotPresentedFrame();
+    PresentScreens(true);
     Submitted();
 }
 

@@ -54,7 +54,7 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY), or `none`: no key for that action (its on-screen button shows the pad's) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |
-| `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[imaginators] nightmare_from_start`, `[imaginators_wiiu] nightmare_from_start` (or `ARKEYAN_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](../../games/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](../../games/imaginators/docs/status.md) and [Trap Team's status](../../games/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
+| `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[swapforce_wiiu] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[trapteam_wiiu] nightmare_from_start`, `[imaginators] nightmare_from_start`, `[imaginators_wiiu] nightmare_from_start` (or `ARKEYAN_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](../../games/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](../../games/imaginators/docs/status.md) and [Trap Team's status](../../games/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
 | `--share-pickups N` | 0, 1 | 1 | `[ssa] share_pickups` (or `ARKEYAN_SHARE_PICKUPS`) [SSA]: the gold, experience and food one player picks up go to every player, the full amount each, as from Swap Force on; 0: only the player who picks them up, as the original game. Always on in online play |
 | `--four-players N` | 0, 1 | 0 | `[ssa] four_players`, `[trapteam] four_players` (or `ARKEYAN_FOUR_PLAYERS`) [SSA] [TrapTeam]: Players 3 and 4 on this computer, each with their own controller and figure (the launcher's Extras > Mods; Trap Team: [players.md](../../games/trapteam/docs/players.md)). Off in online play |
 | `--hud-edge N` | 0-100 | 0 | `[ssa] hud_edge` (or `ARKEYAN_HUD_EDGE`) [SSA]: the players' panels from their own place (0) toward their corners of the 16:9 frame, flush at 100 (the launcher's Extras > Mods, F3's Extras "HUD position", at once). 0 in online play: the panels' matrices are in the state both computers check |
@@ -130,8 +130,8 @@ Example:
   It costs about 43 % more scene pixels.
 - **`edge_smoothing`** (<a id="edge-smoothing"></a>[SwapForce] [TrapTeam]): both games run FXAA over the picture, which also softens fine texture detail
   (grass, ground, cliffs) that a higher resolution scale would show. One frame each at scale 2 against Game (`tools/regress/analyze.py sharpness`): Trap Team Light +30 %, Off +34 %; Swap Force Light +24 %, Off +27 %
-  ([games/trapteam/docs/status.md](../../games/trapteam/docs/status.md), "The constant blur"). SSA and Giants have no known FXAA pass: the same frames differ by 0 to 5 % (the scene moves), the setting does nothing. Off keeps the stair-stepping of silhouettes (little at scale 2, more at 1). Applies at once from the F3 menu (Trap Team's title, scale 1: Gentle +24 %, None +36 % of detail against Game, 2026-11-02). **The title and menus keep Game under auto** (2026-11-02): their art (Trap Team's logo) has hard cut-out edges that only the game's pass smooths; under Light at scale 2 the logo's outline was stair-stepped (the owner's "jagged logo"). The log says the mode in force at each change: `[gpu] edge smoothing game (setting auto)`. Swap Force's title does not change with it (+0.1 %, -0.5 %). The Wii U
-  editions of SuperChargers and Imaginators have the game's pass too: Off shows 12 % more fine detail at scale 2 (Imaginators, `level_504`, 2026-12-28).
+  ([games/trapteam/docs/status.md](../../games/trapteam/docs/status.md), "The constant blur"). SSA and Giants have no known FXAA pass: the same frames differ by 0 to 5 % (the scene moves), the setting does nothing. Off keeps the stair-stepping of silhouettes (little at scale 2, more at 1). Applies at once from the F3 menu (Trap Team's title, scale 1: Gentle +24 %, None +36 % of detail against Game, 2026-11-02). **The title and menus keep Game under auto** (2026-11-02): their art (Trap Team's logo) has hard cut-out edges that only the game's pass smooths; under Light at scale 2 the logo's outline was stair-stepped (the owner's "jagged logo"). The log says the mode in force at each change: `[gpu] edge smoothing game (setting auto)`. Swap Force's title does not change with it (+0.1 %, -0.5 %). Every Wii U
+  edition has the game's pass too: Off shows 12 % more fine detail at scale 2 (Imaginators, `level_504`, 2026-12-28).
 - **`anisotropy`**: `maxAnisotropy` of samplers whose min and mag filters are linear, for textures with mipmaps only
   (`SamplerFor`; render targets and colour tables keep 1: [textures_formats.md](../runtime/gpu/textures_formats.md)). The first such sampler is logged once: `[gpu] sampler <n>: anisotropy 16 (the first anisotropic one)`.
 - **`fps_auto_fallback`**: `[<game>.video]`, `1` or `0`; unset (0.9.6): on for integrated and Apple GPUs, off for
@@ -209,6 +209,9 @@ or triggers on the keyboard.)
   player's Skylander (both halves of a swapper) and leaves every other figure. Saved keys apply on startup and immediately after
   rebinding in F3 > Commands; they are shared by every game, so a game's Reset leaves them. Files without these lines keep
   the defaults.
+- **A console's second screen** (3DS and Wii U games): `[<game>.video] screens`, `inset_corner`, `inset_size` and
+  `screens_window`, with the shortcuts `[input] key_screens` and `pad_screens` (Wii U games; none by default):
+  [../runtime/host/second_screen.md](../runtime/host/second_screen.md).
 - **Toy Box and menu pad shortcuts**: shared `[input] pad_wheel=back`, `pad_toybox=back+y`,
   `pad_menu=back+start` by default. The wheel takes one physical button; the Toy Box and F3 menu take one alone
   (`y`) or two, first held and then second pressed. Choose any of `a b x y lb rb lt rt start back ls rs dpad_up
@@ -393,12 +396,21 @@ The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`
   version, the SoC, the Vulkan driver's name, the memory
 
 The previous session's log is kept next to it as `Arkeyan.prev.log`. Every line is in the file as soon as it is
-printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs; a terminal
-still sees the lines too. `ARKEYAN_LOG=<file>` writes that file instead (test runs: never the player's); an empty
-`ARKEYAN_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
-build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`.
+printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs.
 
-The first lines say what the game runs on (an integrated-GPU PC; the numbers are an example):
+A thread makes the **clear log** from it: the time since the start on each line, lines of one shape folded ("x94 more"),
+one short `[perf]` line a period, `ERROR:` or `WARNING:` on the problems, and a count of the lines left only in the raw
+file. The terminal gets it, and so does the launcher; a game started without either keeps it as `Arkeyan.clear.log`
+(the run before: `Arkeyan.prev.clear.log`).
+
+`ARKEYAN_LOG=<file>` writes that file instead (test runs: never the player's) and the terminal gets the raw lines;
+`ARKEYAN_LOG_CLEAR=1` asks for the clear ones. An empty `ARKEYAN_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
+build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`
+(files, thread, header), `log_text.cpp` (the clear lines, the summary; the launcher has the same file), `log_problem.h`
+(`LogError`, `LogWarning`).
+
+The first lines are the same for every console: what the game runs on, the game, the settings that are not the default
+and the extras (an integrated-GPU PC; the numbers are an example):
 
 ```
 [log] C:\Users\...\AppData\Roaming\Arkeyan\SSA\Arkeyan.log
@@ -414,8 +426,16 @@ The first lines say what the game runs on (an integrated-GPU PC; the numbers are
 [gpu] resolution scale 1: the 3D renders at 1120x704
 ```
 
-A fault or a fatal error adds, after the `Fault (...)` line, `[crash] where: guest thread N, lr 0x..., r1 0x..., r3 0x...` and, at the end of
-the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`; the F3 menu's "Report a problem" collects the log, the
+An `[end]` line says how the run ended: closed by the player, ended by the game itself, `ERROR: stopped on an error` or
+a crash, with the time since the start. A log without it was cut off (the process was killed, the
+machine stopped). A text made for a report starts with a summary: the game, the end and its reason, the versions, the
+system, the speed, the extras and the problems.
+
+A fault or a fatal error adds, after the `Fault (...)` line (the address, and whether it was read, written or executed),
+`[crash] where: guest thread N, lr 0x..., r1 0x..., r3 0x...`, the guest's last arguments, the processor's registers and,
+at the end of the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`. Each pipeline the graphics driver
+refuses is named with its shaders (`[gpu] pipeline failed: ...`). A game that shows no new picture for 15 s is told too,
+with what each of its threads waits for (`[stall]`; the 360 and Wii U games). The F3 menu's "Report a problem" collects the log, the
 previous log and that block into one file ([gamemenu.md](../runtime/host/gamemenu.md)).
 
 (`build` is the commit the runtime was configured from, `-dirty` with local changes; Wine adds `(Wine <version>)` to

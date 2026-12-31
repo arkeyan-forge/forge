@@ -6,6 +6,14 @@
 // [<game>] cheats' Alchemy rules (docs/runtime/host/cheats.md): which calls a cheat changes, without game data.
 namespace alchemy
 {
+    // "Invincible": the game's own god mode, which keeps the whole heroes' team from a hit, for a player's Skylander or
+    // vehicle only. A hero's minions are in that team, and the game kills the oldest to make room for the next: kept
+    // alive, they fill the hero's memory until the game stops.
+    inline bool GodMode(bool invincible, bool hasPlayer, bool playerVehicle)
+    {
+        return invincible && (hasPlayer || playerVehicle);
+    }
+
     // The player stat change every gain and every purchase goes through (GAME_HOOK_PlayerStatChange): `stat` the stat's
     // index, `mode` 0 adds `amount`, 1 sets it (a figure's gold loaded), 2 and 3 clamp. "Infinite gold" zeroes a
     // negative add to the gold stat (a purchase), then sets the gold stat to the game's cap after any change of it.

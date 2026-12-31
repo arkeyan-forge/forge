@@ -114,7 +114,7 @@ right, 8 not found, none wrong; Swap Force's in Trap Team's, 19 of 29; in SuperC
 checked on two real editions of one game: only one SuperChargers disc is at hand [?].
 
 ## 6. Wii U: another region or version
-A Wii U executable keeps its symbols and the hooks go by name, so a version nobody here owns can work as it is. The game is known by the product code of
+Swap Force aside, whose executables have no names (only the two of its `game.txt` work), a Wii U executable keeps its symbols and the hooks go by name, so a version nobody here owns can work as it is. The game is known by the product code of
 its `meta/meta.xml` (`WUP-P-BL6P`: `BL6` is Imaginators, the last letter the region), `wiiu_product=` in `game.txt`, once its title ID and hash are not:
 - the launcher says the version "never tested" and offers both **Install** and **Ask for this version**;
 - Arkeyan-Builder links it: with every name of `hooks.txt` it builds the game, with one missing it stops and names them. A language or a menu of that

@@ -11,10 +11,13 @@
 #include "host/collection/save_backup.h"
 #include "host/display.h"
 #include "host/env.h"
+#include "host/freeze_watch.h"
 #include "host/input.h"
 #include "host/launcher.h"
 #include "host/log.h"
 #include "host/pause.h"
+#include "host/portal.h"
+#include "host/second_screen.h"
 #include "host/settings.h"
 #include "host/shader_wait.h"
 #include "host/texture_pack.h"
@@ -39,14 +42,24 @@
 namespace
 {
     std::atomic<int64_t> g_exitCode{ -1 }; // set by the guest's exit; the main thread ends the process
+    std::atomic<bool> g_closing{ false };  // the player closed the window
+    std::thread::id g_mainThread;
 
     void OnFault(const char* description, const void* address)
     {
+        // The game frees what its other threads still use as it ends: no crash for the player, who asked for the end. The
+        // thread stops here and the main one ends the process, once no save is being written.
+        if (g_closing && std::this_thread::get_id() != g_mainThread)
+        {
+            fprintf(stderr, "[wiiu] a thread stopped while the game closes (%s)\n", description);
+            for (;;)
+                std::this_thread::sleep_for(std::chrono::hours(1));
+        }
         const auto* at = static_cast<const uint8_t*>(address);
         if (g_memory.base != nullptr && at >= g_memory.base && at < g_memory.base + 0x100000000ull)
-            fprintf(stderr, "\n[wiiu] %s at guest address 0x%08X\n", description, uint32_t(at - g_memory.base));
+            fprintf(stderr, "\n[wiiu] Fault (%s) at guest address 0x%08X\n", description, uint32_t(at - g_memory.base));
         else
-            fprintf(stderr, "\n[wiiu] %s at host address %p\n", description, address);
+            fprintf(stderr, "\n[wiiu] Fault (%s) at host address %p\n", description, address);
         wiiu::coreinit::PrintCurrentThread("crash");
     }
 
@@ -98,13 +111,13 @@ namespace
 
     void Refuse(const std::string& message)
     {
-        fprintf(stderr, "[wiiu] %s\n", message.c_str());
+        LogError("wiiu", "%s", message.c_str());
         const char* driver = arkeyanenv::Get("SDL_VIDEO_DRIVER");
         if (driver == nullptr || std::string_view(driver) != "offscreen")
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ARKEYAN_WINDOW_TITLE, message.c_str(), nullptr);
     }
 
-    [[noreturn]] void Quit(int code)
+    [[noreturn]] void Quit(int code, logtext::Reason reason)
     {
         // A save that another of the game's threads is writing, 5 s at most.
         for (int i = 0; i < 500 && wiiu::system::WritingSaves(); i++)
@@ -114,8 +127,8 @@ namespace
         texpack::Flush();
         texpack::LogUse("at exit");
         // The guest's threads still run: destroying the statics under them would crash.
-        fflush(nullptr);
-        std::_Exit(code);
+        LogEnd(reason, code);
+        PlatformExitProcess(code);
     }
 } // namespace
 
@@ -135,6 +148,8 @@ extern "C" void ppc_spin_hint() { std::this_thread::yield(); }
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--portal-probe")
+        return PortalProbeMain();
     if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // before any of the player's files is touched
         return gpu::PrepareShaders();
     datadir::MigrateOnce();
@@ -150,11 +165,12 @@ int main(int argc, char** argv)
         return 2;
     }
     LogInit();
-    LogHeader(settings);
+    LogHeader(settings, { ARKEYAN_WINDOW_TITLE, "", "Wii U" });
     for (const std::string& warning : warnings)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault);
+    g_mainThread = std::this_thread::get_id();
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
 
     std::filesystem::path baseFolder, updateFolder;
     if (!TitleFolders(config, settings.arguments, baseFolder, updateFolder))
@@ -171,6 +187,7 @@ int main(int argc, char** argv)
     }
     fprintf(stderr, "[wiiu] title %016llX, version %u%s\n", (unsigned long long)title.TitleId(), title.Version(),
         title.HasUpdate() ? " (updated)" : "");
+    LogGameFile("", baseFolder);
     g_memory.Reserve();
     uint32_t entry = 0;
     // The saves after the game: the update's start as a copy of the base's, which a refused start must not make.
@@ -192,7 +209,7 @@ int main(int argc, char** argv)
 
     if (!SDL_Init(SDL_INIT_AUDIO))
         fprintf(stderr, "[audio] %s\n", SDL_GetError());
-    HostAudioInit(settings.speakers);
+    HostAudioInit(settings.speakers, PortalGameHasSpeaker() ? settings.portalSoundDevice : std::string());
     gpu::g_settings = { .resolutionScale = settings.resolutionScale,
         .anisotropy = settings.anisotropy,
         .vsync = settings.vsync,
@@ -228,17 +245,24 @@ int main(int argc, char** argv)
     std::chrono::steady_clock::time_point closed{};
     while (g_exitCode < 0)
     {
-        bool close = PressFileQuit();
+        bool close = PressFileQuit() || wiiu::system::Exiting();
         for (SDL_Event event; SDL_PollEvent(&event);)
         {
             HostAudioCheckOutput(&event);
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+            if (event.type == SDL_EVENT_QUIT ||
+                (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && !secondscreen::IsFor(event)))
                 close = true;
             else
                 wiiu::input::OnEvent(event);
         }
         HostAudioCheckOutput(nullptr);
+        if (gpu::Lost())
+        {
+            nogpu::ReportLost(ARKEYAN_WINDOW_TITLE, window);
+            Quit(1, logtext::Reason::Error);
+        }
         wiiu::input::Pump();
+        secondscreen::Update();
         int width = 0, height = 0;
         if (SDL_GetWindowSizeInPixels(window, &width, &height) &&
             (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) == 0)
@@ -248,14 +272,16 @@ int main(int argc, char** argv)
             PresentPausedGameFrame();
         else
             PresentDisplayFrame();
+        WatchFreeze(window, hostpause::Paused(), wiiu::coreinit::PrintThreads);
         const auto now = std::chrono::steady_clock::now();
         if (close && closed == std::chrono::steady_clock::time_point{})
         {
             closed = now;
+            g_closing = true;
             wiiu::system::RequestExit();
         }
         if (closed != std::chrono::steady_clock::time_point{} && now - closed > std::chrono::seconds(3))
-            Quit(0);
+            Quit(0, logtext::Reason::Player);
         if (reportEvery.count() > 0 && now - reported >= reportEvery)
         {
             reported = now;
@@ -263,5 +289,7 @@ int main(int argc, char** argv)
         }
     }
     // Asked to end, a game may still end with an error's code.
-    Quit(closed != std::chrono::steady_clock::time_point{} ? 0 : int(g_exitCode));
+    const bool asked = closed != std::chrono::steady_clock::time_point{};
+    Quit(asked || wiiu::system::Exiting() ? 0 : int(g_exitCode),
+        asked ? logtext::Reason::Player : logtext::Reason::Game);
 }

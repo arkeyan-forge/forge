@@ -1,6 +1,7 @@
 #include "wiiu/loader/link.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <unordered_map>
 
@@ -20,6 +21,7 @@ namespace wiiu::loader
             RelocHighAdjusted16 = 6,
             RelocBranch24 = 10,
             RelocBranch14 = 11,
+            RelocSmallData = 109, // an offset from r2 or r13
         };
 
         std::string Hex(uint32_t value)
@@ -172,10 +174,17 @@ namespace wiiu::loader
                    });
         }
 
-        // Each name, and whether every version of the game must have it.
-        std::map<std::string, bool> HookNames(std::string_view text)
+        // hooks.txt: each name, and whether every version of the game must have it; then, for an executable that lost its
+        // names, a `[<fingerprint>]` line and what it lacks, `<name> <address>` a line.
+        struct Hooks
         {
             std::map<std::string, bool> names;
+            std::map<std::string, uint32_t> addresses; // this executable's
+        };
+        Hooks ParseHooks(std::string_view text, uint64_t fingerprint)
+        {
+            Hooks hooks;
+            bool common = true, ours = false;
             while (!text.empty())
             {
                 const size_t end = text.find('\n');
@@ -186,10 +195,24 @@ namespace wiiu::loader
                 if (first == std::string_view::npos)
                     continue;
                 line = line.substr(first, last - first + 1);
+                if (line.front() == '[')
+                {
+                    common = false;
+                    ours = std::strtoull(std::string(line.substr(1)).c_str(), nullptr, 16) == fingerprint;
+                    continue;
+                }
+                if (!common)
+                {
+                    const size_t space = line.find(' ');
+                    if (ours && space != std::string_view::npos)
+                        hooks.addresses[std::string(line.substr(0, space))] =
+                            uint32_t(std::strtoul(std::string(line.substr(space + 1)).c_str(), nullptr, 16));
+                    continue;
+                }
                 const bool needed = line.front() != '?';
-                names[std::string(line.substr(needed ? 0 : 1))] |= needed;
+                hooks.names[std::string(line.substr(needed ? 0 : 1))] |= needed;
             }
-            return names;
+            return hooks;
         }
 
         // The ELF XenonRecomp reads: one executable section over the whole code window, and the functions' symbols.
@@ -362,6 +385,11 @@ namespace wiiu::loader
                     Write32(at, (Read32(at) & 0xFC000003) | (distance & 0x03FFFFFC));
                 break;
             }
+            case RelocSmallData: // the image keeps its addresses, and so its offsets; a library's data is out of reach
+                if (import == bySymbol.end())
+                    break;
+                error = "a small-data relocation of an import at " + Hex(relocation.address);
+                return false;
             case RelocBranch14: Write32(at, (Read32(at) & 0xFFFF0003) | ((value - relocation.address) & 0xFFFC)); break;
             default:
                 error = "a relocation of type " + std::to_string(relocation.type) + " at " + Hex(relocation.address);
@@ -416,6 +444,10 @@ namespace wiiu::loader
         for (const FunctionName& function : FunctionNames(rpx))
             if (function.name == "setjmp" || function.name == "longjmp")
                 text += std::string(function.name) + "_address = " + Hex(function.address) + "\n";
+        const Hooks given = ParseHooks(hooks, image.fingerprint);
+        for (const char* name : { "setjmp", "longjmp" })
+            if (const auto it = given.addresses.find(name); it != given.addresses.end())
+                text += std::string(name) + "_address = " + Hex(it->second) + "\n";
         out.files.emplace_back("recomp.toml", std::move(text));
 
         text = "# Written by the RPX link step.\n";
@@ -434,7 +466,7 @@ namespace wiiu::loader
             uint32_t address = 0;
             bool function = false, global = false, ambiguous = false;
         };
-        const std::map<std::string, bool> hookNames = HookNames(hooks);
+        const std::map<std::string, bool>& hookNames = given.names;
         std::map<std::string, Found, std::less<>> found;
         for (const auto& [name, needed] : hookNames)
         {
@@ -460,6 +492,12 @@ namespace wiiu::loader
                 if (entry.address == 0 || (global && !entry.global))
                     entry = { symbol.value, (rpx.sections[symbol.section].flags & FlagCode) != 0, global, false };
             }
+        for (auto& [name, entry] : found)
+            if (const auto it = given.addresses.find(name); it != given.addresses.end())
+                for (const Segment& segment : image.segments)
+                    if (it->second - segment.address < segment.size &&
+                        (!segment.code || functions.count(it->second) != 0))
+                        entry = { it->second, segment.code, true, false };
 
         text =
             "// Written by the RPX link step: the names of the console's libraries and of the game, bound to this\n"
@@ -502,10 +540,12 @@ namespace wiiu::loader
                 text += original + " {}\n";
                 continue;
             }
+            // NOLINTBEGIN(performance-inefficient-string-concatenation)
             text += "extern \"C\" PPC_FUNC(__imp__sub_" + address + ");\n" + original + " { __imp__sub_" + address +
                     "(ctx, base); }\n";
             text += "extern \"C\" PPC_WEAK_FUNC(wiiu_hook_" + name + ") { __imp__sub_" + address + "(ctx, base); }\n";
             text += "PPC_FUNC(sub_" + address + ") { wiiu_hook_" + name + "(ctx, base); }\n";
+            // NOLINTEND(performance-inefficient-string-concatenation)
         }
         text +=
             "\nnamespace wiiu::loader\n{\n    struct GlueEntry\n    {\n        const char* name;\n        uint32_t "

@@ -69,5 +69,6 @@ int main(int argc, char** argv)
         return Fail("no frame presented");
     fprintf(
         stderr, "[check] PASS %llu frames presented in %d s\n", static_cast<unsigned long long>(presented), seconds);
+    LogEnd(logtext::Reason::Game);
     return 0;
 }

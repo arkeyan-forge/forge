@@ -17,7 +17,9 @@
 #include "host/launcher.h"
 #include "host/log.h"
 #include "host/machine_state.h"
+#include "host/portal.h"
 #include "host/portal_backend.h"
+#include "host/second_screen.h"
 #include "host/settings.h"
 #include "host/texture_pack.h"
 #include "host/window_size.h"
@@ -54,18 +56,27 @@ namespace
     {
         const auto* at = static_cast<const uint8_t*>(address);
         const ctr::Thread* thread = ctr::Kernel::Current();
-        fprintf(stderr, "\n[3ds] %s at %s 0x%llX, thread %u\n", description,
+        fprintf(stderr, "\n[3ds] Fault (%s) at %s 0x%llX, thread %u\n", description,
             g_base != nullptr && at >= g_base && at < g_base + AddressSpace ? "guest address" : "host address",
             static_cast<unsigned long long>(g_base != nullptr && at >= g_base && at < g_base + AddressSpace
                                                 ? uint64_t(at - g_base)
                                                 : reinterpret_cast<uintptr_t>(at)),
             thread != nullptr ? thread->id : 0);
+        if (thread == nullptr)
+            return;
+        fprintf(stderr, "[crash] guest registers:");
+        for (int i = 0; i < 15; i++)
+            fprintf(stderr, " r%d %08X", i, thread->ctx.r[i]);
+        fprintf(stderr, "\n");
     }
 
     // The game stops: its thread waits here for the process to end.
     [[noreturn]] void StopGame(int code, const std::string& why)
     {
-        fprintf(stderr, "[3ds] %s\n", why.c_str());
+        if (code == 0)
+            fprintf(stderr, "[3ds] %s\n", why.c_str());
+        else
+            LogError("3ds", "%s", why.c_str());
         int running = -1;
         g_exitCode.compare_exchange_strong(running, code);
         for (;;)
@@ -74,13 +85,13 @@ namespace
 
     void Refuse(const std::string& message)
     {
-        fprintf(stderr, "[3ds] %s\n", message.c_str());
+        LogError("3ds", "%s", message.c_str());
         const char* driver = arkeyanenv::Get("SDL_VIDEO_DRIVER");
         if (driver == nullptr || std::string_view(driver) != "offscreen")
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ARKEYAN_WINDOW_TITLE, message.c_str(), nullptr);
     }
 
-    [[noreturn]] void Quit(int code)
+    [[noreturn]] void Quit(int code, logtext::Reason reason)
     {
         // A save that one of the game's threads is writing, 5 s at most.
         for (int i = 0; i < 500 && g_host.writingSaves > 0; i++)
@@ -90,8 +101,8 @@ namespace
         texpack::LogUse("at exit");
         savebackup::SetGameRunning(false, savebackup::Root(ARKEYAN_GAME_ID));
         // The game's threads still run: destroying the statics under them would crash.
-        fflush(nullptr);
-        std::_Exit(code);
+        LogEnd(reason, code);
+        PlatformExitProcess(code);
     }
 
     // launcher.ini's line of this game, empty when there is none.
@@ -110,32 +121,6 @@ namespace
             "tw" };
         const auto* found = std::find(std::begin(Codes), std::end(Codes), code.substr(0, 2)); // "es-419", "pt-BR"
         return found != std::end(Codes) ? uint32_t(found - std::begin(Codes)) : 1;
-    }
-
-    ctr::display::Options DisplayOptions(const LauncherConfig& config, const RuntimeSettings& settings)
-    {
-        ctr::display::Options options;
-        options.wide = settings.aspectAuto;
-        ctr::screens::SetCorner(options.screens, Setting(config, ".video", "inset_corner"));
-        if (const int size = atoi(Setting(config, ".video", "inset_size").c_str()); size > 0)
-            options.screens.size = uint32_t(size);
-        const std::string view = Setting(config, ".video", "screens");
-        for (size_t i = 0; i < std::size(ctr::screens::ViewNames); i++)
-            if (view == ctr::screens::ViewNames[i])
-                options.screens.view = ctr::screens::View(i);
-        return options;
-    }
-
-    // The view the player left the game with, for the next time.
-    void KeepView(ctr::screens::View started)
-    {
-        const ctr::screens::View now = ctr::display::CurrentView();
-        if (now == started)
-            return;
-        const std::string path = LauncherConfigPath();
-        LauncherConfig config = LoadLauncherConfig(path);
-        config[ARKEYAN_GAME_ID ".video"]["screens"] = ctr::screens::ViewNames[uint32_t(now)];
-        SaveLauncherConfig(path, config);
     }
 }
 
@@ -162,6 +147,8 @@ portalprompt::Prompt ctr::ReadPortalPrompt()
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--portal-probe")
+        return PortalProbeMain();
     if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // these games' own are in the program, compiled
         return 0;
     datadir::MigrateOnce();
@@ -177,11 +164,12 @@ int main(int argc, char** argv)
         return 2;
     }
     LogInit();
-    LogHeader(settings);
+    LogHeader(settings, { ARKEYAN_WINDOW_TITLE, "", "Nintendo 3DS" });
     for (const std::string& warning : warnings)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault);
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<g_armFunctions>);
 
     const std::string file = settings.arguments.empty() ? Setting(config, "", "iso") : settings.arguments[0];
     if (file.empty())
@@ -206,6 +194,7 @@ int main(int argc, char** argv)
     }
     fprintf(stderr, "[3ds] %s, title %016llX\n", title.ProductCode().c_str(),
         static_cast<unsigned long long>(title.ProgramId()));
+    LogGameFile("", datadir::FromText(file));
 
     g_base = PlatformReserveMemory(AddressSpace);
     if (g_base == nullptr)
@@ -234,7 +223,13 @@ int main(int argc, char** argv)
     // Apart from the host's own files there, and each region's from the others'.
     char id[17];
     snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(title.ProgramId()));
-    g_host.save.Load(saves, saves / id);
+    if (!g_host.save.Load(saves, saves / id))
+    {
+        savebackup::SetGameRunning(false, saves);
+        Refuse(
+            "The saved game could not be read. Another program may be using it: close it, then start the game again.");
+        return 1;
+    }
 
     texpack::ConfigureForGame(ARKEYAN_GAME_ID, settings.textureDump, settings.texturePacks, settings.hdTextures);
     if (!SDL_Init(SDL_INIT_AUDIO))
@@ -272,12 +267,15 @@ int main(int argc, char** argv)
         .textures = [] { return engines.renderer.Textures(); },
         .sceneWidth = 1200,
         .sceneHeight = 720 });
+    static constexpr secondscreen::Screen BottomScreen{
+        .aspect = ctr::screens::BottomAspect, .title = "Bottom screen", .french = "Écran du bas"
+    };
     consoleinput::Start(window, { .players = "the keyboard, the mouse and the first gamepad are the console's buttons",
                                     .createUsbPortal = CreateUsbPortal,
                                     .portal = [](PortalBackend* portal) { g_host.portal = portal; },
-                                    .touch = ctr::display::Touch });
-    const ctr::display::Options options = DisplayOptions(config, settings);
-    ctr::display::Start(g_host, engines, window, options);
+                                    .touch = ctr::display::Touch,
+                                    .screen = &BottomScreen });
+    ctr::display::Start(g_host, engines, window, { .wide = settings.aspectAuto });
     PlatformStartThread(16u << 20, [] {
         gpu::framestats::RegisterThread(gpu::framestats::Thread::Game, PlatformThreadCpuClock());
         kernel.RunMain(ctr::CodeBase);
@@ -296,17 +294,23 @@ int main(int argc, char** argv)
         for (SDL_Event event; SDL_PollEvent(&event);)
         {
             HostAudioCheckOutput(&event);
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+            if (event.type == SDL_EVENT_QUIT ||
+                (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && !secondscreen::IsFor(event)))
                 close = true;
             else
                 consoleinput::OnEvent(event);
         }
         HostAudioCheckOutput(nullptr);
+        if (gpu::Lost())
+        {
+            nogpu::ReportLost(ARKEYAN_WINDOW_TITLE, window);
+            Quit(1, logtext::Reason::Error);
+        }
         consoleinput::Pump();
         ctr::display::UpdateInputs();
+        secondscreen::Update(); // the inputs first: the game reads them in a moment
     }
-    KeepView(options.screens.view);
-    Quit(std::max(int(g_exitCode), 0));
+    Quit(std::max(int(g_exitCode), 0), close && g_exitCode < 0 ? logtext::Reason::Player : logtext::Reason::Game);
 }
 
 GuestMemoryUse ReadGuestMemoryUse() { return { g_kernel->LinearUsed(), ctr::LinearSize }; }

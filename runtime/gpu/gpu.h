@@ -59,6 +59,10 @@ namespace gpu
     // pixel size, or is width x height without a window.
     bool Init(SDL_Window* window, uint32_t width = 0, uint32_t height = 0);
 
+    // The graphics card or its driver stopped answering: nothing more is drawn. The host says so and closes the game
+    // (gpu/no_gpu.h). False while the watch on D3D12's first frames may still switch the game to Vulkan.
+    bool Lost();
+
     // The automatic drop to 30's default for a player who never set fps_auto_fallback, from Init's adapter: off on
     // discrete GPUs (the auto scale's "discrete GPU" cases), where 60 is rarely out of reach and each switch stutters;
     // on for integrated, virtual and Apple GPUs, and before Init. `why` names the case.
@@ -165,6 +169,10 @@ namespace gpu
     bool ReadDebugSnapshot(DebugSnapshot& snapshot, bool wait);
     bool ReadbackOutput(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height);
 
+    // The next image the game presents, without the overlay, once: `done` gets it (RGBA8) on the GPU thread, whose frame
+    // waits for the readback. Any output, on screen too.
+    void RequestPicture(std::function<void(std::vector<uint32_t> rgba, uint32_t width, uint32_t height)> done);
+
     // Reads back a colour texture's base level as RGBA8 (finishes the frame's GPU work first); with `raw`, the bits of
     // one channel instead (0 red to 3 alpha; float targets such as R32_FLOAT). For debugging.
     bool ReadbackTexture(const Texture* texture, std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height,
@@ -175,10 +183,11 @@ namespace gpu
     // CollectReadback returns the latest one the GPU has finished (two frames after its request, once the GPU thread's
     // frame end has waited for it), false when there is none new. `convert` runs on the GPU thread when it finishes:
     // it turns the pixels (width x height, row-major) into what CollectReadback returns. One request per frame.
+    // `rgba`: whole RGBA8 pixels instead, at step 1 (a console's second screen, host/second_screen.h).
     using ReadbackConvert =
         std::function<void(const uint32_t* pixels, uint32_t width, uint32_t height, std::vector<uint32_t>& out)>;
     // Returns the request's number, for TakeReadback.
-    uint64_t RequestReadback(const Texture* texture, uint32_t step, ReadbackConvert convert);
+    uint64_t RequestReadback(const Texture* texture, uint32_t step, ReadbackConvert convert, bool rgba = false);
     bool CollectReadback(std::vector<uint32_t>& data);
     // Online play (docs/runtime/host/netplay.md, step 0d): finished read-backs are kept by request instead, and
     // TakeReadback waits for the one asked (at most a GPU frame), so the guest reads the same frame's depth on both

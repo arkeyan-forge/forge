@@ -1,4 +1,5 @@
 // Checks that 16-bit vertex component pairs come back in order. usage: ArkeyanVertexPairsTest
+#include "d3d/triangle_fan.h"
 #include "d3d/vertex_pairs.h"
 #include <cstdio>
 #include <vector>
@@ -71,6 +72,23 @@ int main()
         CHECK(converted[0] == guest[3] && converted[2] == guest[1] && converted[48] == guest[48]);
     }
     CHECK(d3d::PairWords(2, 4) == 0 && d3d::PairWords(252, 8) == 0 && d3d::PairWords(248, 8) == 0xC0ull << 56);
+
+    // A fan's triangles all share its first vertex, from its indices or from its place in the stream.
+    {
+        const auto words = [](const std::vector<uint8_t>& bytes) {
+            std::vector<uint32_t> out(bytes.size() / 4);
+            memcpy(out.data(), bytes.data(), out.size() * 4);
+            return out;
+        };
+        std::vector<uint8_t> list{ 1, 2, 3 };
+        CHECK(d3d::FanTriangles(list, 0, 5) == 9);
+        CHECK(words(list) == std::vector<uint32_t>({ 0, 1, 2, 0, 2, 3, 0, 3, 4 }));
+        const uint16_t shorts[] = { 7, 9, 300, 4 };
+        list.assign(reinterpret_cast<const uint8_t*>(shorts), reinterpret_cast<const uint8_t*>(shorts + 4));
+        CHECK(d3d::FanTriangles(list, 2, 4) == 6);
+        CHECK(words(list) == std::vector<uint32_t>({ 7, 9, 300, 7, 300, 4 }));
+        CHECK(d3d::FanTriangles(list, 4, 2) == 0 && list.empty());
+    }
 
     printf("vertex pairs test: %d failures\n", g_failures);
     return g_failures ? 1 : 0;

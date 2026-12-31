@@ -1,6 +1,7 @@
 #include "wiiu/system/system.h"
 #include "disc/wiiu_title.h"
 #include "host/collection/save_backup.h"
+#include "host/profiles.h"
 #include "platform/platform.h"
 #include "wiiu/guest.h"
 #include "wiiu/system/fs.h"
@@ -28,6 +29,19 @@ WIIU_EXPORT(FSWriteFile);
 WIIU_EXPORT(FSCloseFile);
 WIIU_EXPORT(SAVEGetStat);
 WIIU_EXPORT(inet_aton);
+WIIU_EXPORT(MICInit);
+WIIU_EXPORT(MICOpen);
+WIIU_EXPORT(MICGetStatus);
+WIIU_EXPORT(MICGetState);
+WIIU_EXPORT(MICSetDataConsumed);
+WIIU_EXPORT(SYSLaunchSettings);
+
+// The players, which the account calls read (kernel/xam_user.cpp): none here.
+const std::array<profiles::Profile, 2>& profiles::Current()
+{
+    static const std::array<Profile, 2> none{};
+    return none;
+}
 
 namespace
 {
@@ -153,7 +167,8 @@ namespace
         CHECK(fs::Write(handle, "second", 6) == 6 && fs::Write(handle, "S", 1, 0) == 1);
         CHECK(ReadAll(slot + "a.sav") == "one");
         CHECK(fs::GetStat(slot + "a.sav", stat) == fs::Ok && stat.size == 6);
-        wiiu::system::RequestExit();
+        PPCContext ctx{};
+        wiiu_export_SYSLaunchSettings(ctx, g_memory.base); // the console closes the game for its settings
         CHECK(!wiiu::system::Exiting());
         CHECK(fs::Close(handle) == fs::Ok && wiiu::system::Exiting());
         CHECK(ReadAll(slot + "a.sav") == "Second");
@@ -194,6 +209,7 @@ namespace
         g_memory.Reserve();
         uint8_t* base = g_memory.base;
         constexpr uint32_t Path = 0x11000, Mode = 0x11100, Out = 0x11200, Buffer = 0x12000, Stack = 0x18000;
+        // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.strcpy)
         auto text = [&](uint32_t at, const char* value) { strcpy(reinterpret_cast<char*>(base + at), value); };
         auto call = [&](auto function, std::initializer_list<uint32_t> arguments) {
             PPCContext ctx{};
@@ -235,6 +251,17 @@ namespace
         CHECK(call(wiiu_export_FSWriteFile, { 0, 0, Buffer, 5, 1, g_memory.Read<uint32_t>(Out), 0, ~0u }) == 1);
         CHECK(call(wiiu_export_FSCloseFile, { 0, 0, g_memory.Read<uint32_t>(Out), 0 }) == 0);
         CHECK(call(wiiu_export_SAVEGetStat, { 0, 0, 1, Path, Buffer, ~0u }) == 0);
+
+        // A recording starts, as the sound library does it, and has one silent sample for ever (a start that fails leaks).
+        CHECK(call(wiiu_export_MICInit, { 0, 0, Buffer, Out }) == 0 && g_memory.Read<uint32_t>(Out) == 0);
+        CHECK(call(wiiu_export_MICOpen, { 0 }) == 0);
+        for (int i = 0; i < 2; i++)
+        {
+            CHECK(call(wiiu_export_MICGetStatus, { 0, Out }) == 0);
+            CHECK(g_memory.Read<uint32_t>(Out + 4) == 1 && g_memory.Read<uint32_t>(Out + 8) == 0);
+            CHECK(call(wiiu_export_MICGetState, { 0, 3, Out }) == 0);
+            CHECK(call(wiiu_export_MICSetDataConsumed, { 0, 1 }) == 0);
+        }
         CHECK(g_memory.Read<uint32_t>(Buffer + 0x10) == 5);
         CHECK(call(wiiu_export_SAVEGetStat, { 0, 0, 0xFF, Path, Buffer, ~0u }) == fs::NotFound);
 
@@ -344,6 +371,7 @@ int main(int argc, char** argv)
     CHECK(fs::Open(save, "w", handle) == fs::Ok);
     stdfs::remove_all(saves / "v97/80000001", ignored);
     CHECK(fs::Close(handle) == fs::StorageFull);
+    // NOLINTNEXTLINE(misc-redundant-expression)
     CHECK(fs::Flush() == fs::StorageFull && fs::Flush() == fs::Ok && !fs::WritingSaves());
     wiiu::system::Shutdown();
 

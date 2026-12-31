@@ -98,7 +98,7 @@ int main()
     SDL_Window* window = SDL_CreateWindow("toybox", 1280, 960, 0);
     CHECK(window != nullptr);
 
-    localportal::Start();
+    localportal::Start(nullptr);
     CHECK(PortalIsEmulated());
     ToyboxInit(window);
 

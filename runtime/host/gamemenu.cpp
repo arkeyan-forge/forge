@@ -210,6 +210,10 @@ bool gamemenu::SetVsync(bool on)
     return SaveForNextStart("vsync", on ? "1" : "0");
 }
 
+// The console has one screen: their row and shortcut are hidden.
+bool gamemenu::SetScreens(uint32_t) { return false; }
+void gamemenu::ChangeScreens() {}
+
 bool gamemenu::SetSkipIntroMovies(bool on)
 {
     if (netplay::Online())
@@ -349,9 +353,9 @@ namespace
         sources.gameVersion = g_version;
         sources.log = datadir::FromText(LogPath());
         sources.previousLog = datadir::FromText(PreviousLogPath());
-        sources.launcherLog = datadir::Logs() / "skylauncher-game.log";
+        sources.launcherLog = datadir::Logs() / "arkeyan-game.log";
         if (const char* chosen = arkeyanenv::Get("ARKEYAN_LAUNCHER_LOG_DIR"))
-            sources.launcherLog = datadir::FromText(chosen) / "skylauncher-game.log";
+            sources.launcherLog = datadir::FromText(chosen) / "arkeyan-game.log";
         sources.settingsFile = datadir::FromText(LauncherConfigPath());
         return sources;
     }

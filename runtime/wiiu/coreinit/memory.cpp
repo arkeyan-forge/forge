@@ -146,10 +146,17 @@ namespace wiiu
     {
         const uint32_t address = ctx.r3.u32;
         std::shared_lock lock(g_lock);
-        uint32_t size = 0;
+        // The widest heap's answer: one made in a block that the game freed since, without destroying it, may still
+        // know a block where the outer heap has another now.
+        uint32_t size = 0, widest = 0;
         for (const auto& [handle, heap] : g_heaps)
-            if (size == 0 && heap.expanded != nullptr && address >= heap.begin && address < heap.end)
-                size = heap.expanded->SizeOf(address);
+            if (heap.expanded != nullptr && address >= heap.begin && address < heap.end &&
+                heap.end - heap.begin > widest)
+                if (const uint32_t found = heap.expanded->SizeOf(address); found != 0)
+                {
+                    size = found;
+                    widest = heap.end - heap.begin;
+                }
         Return(ctx, size);
     }
 

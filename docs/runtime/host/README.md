@@ -56,6 +56,7 @@ runtime's own first-run window. The window, input and audio output are covered i
 | [collection.md](collection.md) | The shared collection: one folder for every game (format, locks, backups, migration) |
 | [collection_api.md](collection_api.md) | The collection library's API for a UI (launcher, Toy Box) |
 | [toybox_ux.md](toybox_ux.md) | The Toy Box and figure management UX design (screens 1 to 12, what is built, what is design) |
+| [second_screen.md](second_screen.md) | The 3DS's bottom screen and the GamePad's: in a corner, swapped, hidden or in a window of their own |
 | [ingame_ui.md](ingame_ui.md) | The in-game interface's one design: type, spacing, palette, motion, focus, TV safe area; the toast and achievement card, the F3 sheet |
 | [profiles.md](profiles.md) | The player profiles a game shows: `ARKEYAN_PLAYER_*` / `ARKEYAN_PLAYER2_*` (name, picture, XUID), the names the fonts draw, the gamer picture, where each game shows them |
 | [gamemenu.md](gamemenu.md) | The F3 menu (volume, FPS counter, live settings), the problem report file, and how a crash names the guest function |

@@ -244,8 +244,8 @@ namespace
             RenderComputePipelineDesc(s.inputsLayout.get(), s.inputsShader.get(), 8, 8, 1));
         for (uint32_t i = 0; i < 3; i++)
         {
-            s.objectBuffers[i] = g_context->device->createBuffer(
-                RenderBufferDesc::UploadBuffer(ObjectBufferSize, RenderBufferFlag::CONSTANT));
+            s.objectBuffers[i] =
+                MakeBuffer(RenderBufferDesc::UploadBuffer(ObjectBufferSize, RenderBufferFlag::CONSTANT));
             s.objectRows[i] = s.objectBuffers[i] != nullptr ? static_cast<float*>(s.objectBuffers[i]->map()) : nullptr;
             if (s.objectRows[i] == nullptr)
                 return false;

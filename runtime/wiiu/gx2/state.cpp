@@ -257,6 +257,10 @@ namespace wiiu::gx2
             state.scissor[2] = w[1] & 0xFFFF;
             state.scissor[3] = w[1] >> 16;
             break;
+        case Op::DepthRange:
+            state.viewport[4] = Float(w[1]) - Float(w[0]);
+            state.viewport[5] = Float(w[1]) + Float(w[0]);
+            break;
         case Op::ClipControl: state.clipControl = w[0]; break;
         case Op::AlphaTest:
             state.alphaTest = w[0];

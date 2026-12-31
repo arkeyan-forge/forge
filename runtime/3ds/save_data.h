@@ -17,8 +17,8 @@ namespace ctr
     {
     public:
         // Reads `folder`, inside the game's saves (whose backups its files go to); an empty or a missing one is a new
-        // save.
-        void Load(std::filesystem::path saves, std::filesystem::path folder);
+        // save. False when one is there and cannot be read: the program would start a new game over it.
+        bool Load(std::filesystem::path saves, std::filesystem::path folder);
 
         // Paths are relative, "/" between their parts ("a/b.bin"); "" is the root.
         bool IsFile(const std::string& path) const;

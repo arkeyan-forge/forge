@@ -41,6 +41,9 @@ namespace netplay
     {
         EndReason reason = EndReason::None;
         uint64_t frame = 0, localHash = 0, remoteHash = 0;
+        // For the log: the other game said it first, the frame this one was at, and how long the other had been silent.
+        bool fromPeer = false, established = false;
+        uint64_t atFrame = 0, silentMs = 0;
     };
     // From this round trip on the link itself is slow (the game shows it in a corner chip).
     inline constexpr uint64_t SlowRoundTripMs = 120;
@@ -145,7 +148,7 @@ namespace netplay
         void Stop();
 
     private:
-        void Run(std::stop_token stop);
+        void Run(const std::stop_token& stop);
         void Receive(const Packet& packet, bool bootstrap);
         bool AcceptSequence(uint64_t sequence);
         void Send(Packet packet, bool bootstrap = false);
@@ -188,6 +191,7 @@ namespace netplay
         Second& Counters();
         void CountInputWait(uint64_t waited);
         void ReportLink();
+        void ReportTotals();
         bool Wait(std::unique_lock<std::mutex>& lock, const std::function<bool()>& ready, uint64_t* waited = nullptr);
         SessionConfig m_config;
         std::unique_ptr<Transport> m_transport;
@@ -229,6 +233,13 @@ namespace netplay
         std::chrono::steady_clock::time_point m_lastFramesSent{}, m_lastReadySent{}, m_lastHelloSent{}, m_ackMoved{};
         std::chrono::steady_clock::time_point m_lastReport{};
         uint64_t m_reportedLost = 0;
+        // The whole session's, for the log's totals: a count of each round trip (the last one: that or more).
+        struct Totals
+        {
+            uint64_t since = 0, waitMs = 0, slowHere = 0, slowThere = 0, longestCut = 0;
+            uint32_t lowDelay = 0, highDelay = 0;
+            std::array<uint32_t, 1001> roundTrips{};
+        } m_totals;
         uint64_t m_sentLatest = UINT64_MAX - 1, m_sentHashFrame = 0, m_sentEventSequence = 0, m_ackSeen = 0;
         bool m_sentMenuOpen = false, m_peerStarted = false;
         uint64_t m_hashFrame = 0, m_hash = 0, m_peerHashFrame = 0, m_peerHash = 0, m_digest = 0, m_peerDigest = 0;

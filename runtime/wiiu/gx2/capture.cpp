@@ -41,10 +41,10 @@ namespace wiiu::gx2
         constexpr const char* Names[] = { "nop", "call list", "context", "setup context", "default state",
             "vertex uniforms", "pixel uniforms", "vertex uniform block", "pixel uniform block", "attribute buffer",
             "fetch shader", "vertex shader", "pixel shader", "vertex texture", "pixel texture", "vertex sampler",
-            "pixel sampler", "colour buffer", "depth buffer", "viewport", "scissor", "clip control", "alpha test",
-            "blend", "colour control", "channel masks", "depth stencil", "stencil mask", "polygon", "polygon offset",
-            "draw", "draw indexed", "clear colour", "clear depth", "copy to scan", "depth to texture", "copy surface",
-            "copy rectangles", "invalidate", "sample clock" };
+            "pixel sampler", "colour buffer", "depth buffer", "viewport", "depth range", "scissor", "clip control",
+            "alpha test", "blend", "colour control", "channel masks", "depth stencil", "stencil mask", "polygon",
+            "polygon offset", "draw", "draw indexed", "clear colour", "clear depth", "copy to scan", "depth to texture",
+            "copy surface", "copy rectangles", "invalidate", "sample clock" };
         static_assert(std::size(Names) == size_t(Op::Count));
 
         void Picture(Capture& c, HostTarget& target, const char* why)
@@ -71,7 +71,7 @@ namespace wiiu::gx2
                 for (uint32_t channel = 0; channel < 3; channel++)
                     rgb[i * 3 + channel] = uint8_t(pixel >> (channel * 8));
             }
-            fwrite(rgb.data(), 1, rgb.size(), file);
+            fwrite(rgb.data(), 1, rgb.size(), file); // NOLINT(bugprone-unused-return-value)
             fclose(file);
         }
     }

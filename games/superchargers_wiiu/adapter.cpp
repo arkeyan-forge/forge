@@ -49,7 +49,7 @@ namespace
         .menuLevels = MenuLevels,
         .storyMovieSkipButton = SkipButtonY,
         .MenuOpen = nova::MenuOpen,
-        .cheats = cheats::Gold | cheats::Invincible | cheats::Gates,
+        .cheats = cheats::Gold | cheats::Invincible | cheats::Gates | cheats::Revive | cheats::Multiplier,
         .playOnline = false };
 }
 

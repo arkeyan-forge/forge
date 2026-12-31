@@ -16,8 +16,8 @@ Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../
   `PPC_CODE_SIZE 0x8EBAAC`; these constants come from `private/<id>/ppc/ppc_config.h`, generated per game). The **function lookup
   table** for indirect calls sits right after the image in the same block:
   `PPC_LOOKUP_FUNC(base, a) = *(PPCFunc**)(base + IMAGE_BASE + IMAGE_SIZE + (a - CODE_BASE) * 2)`, i.e. 8 bytes (one host
-  pointer) per 4-byte instruction slot, starting at guest `0x82D40000` for SSA (~18 MB). `LoadXex` fills every slot with
-  `UnmappedFunction` then the `PPCFuncMappings` of `private/<id>/ppc/ppc_func_mapping.cpp`, then makes the table
+  pointer) per 4-byte instruction slot, starting at guest `0x82D40000` for SSA (~18 MB). `LoadXex` fills it with
+  the `PPCFuncMappings` of `private/<id>/ppc/ppc_func_mapping.cpp`, then makes the table
   **read-only** (`PlatformProtectReadOnly`, in 64 KB granules inside it): a stray guest write there faults where it happens
   instead of making a later call jump anywhere. `CreateHostThunk` opens one granule for its write.
 
@@ -108,7 +108,8 @@ implemented from observed calls:
 `VirtualAlloc(MEM_RESERVE | MEM_COMMIT)` of 4 GB counts against the commit limit immediately. If it fails (no page file, or an
 Xbox One title budget of about 5 GB), the runtime **reserves only** and installs a vectored exception handler that commits
 **64 KB granules on first access** (`OnFirstAccess`, retry if another thread committed it meanwhile); kernel-mode writes into
-a reserved page *fail* instead of faulting, so `PlatformReadFile` commits the destination before reading. A message
+a reserved page *fail* instead of faulting, so `PlatformCommitMemory` commits the memory before every
+file read or write of the guest. Several ranges can be in that state (guest memory, the tables over it). A message
 `[platform] cannot commit N MB up front: guest memory is committed on first access` marks the fallback. Faults are reported
 through an *unhandled-exception filter* (VEH is desktop-only and also sees GPU drivers' first-chance faults).
 POSIX: `mmap` with lazy commit.

@@ -77,6 +77,7 @@ namespace android
         settings.fullscreen = fullscreen == "1" || fullscreen == "true";
         if (value(game + ".video", "fps_limit") == "60")
             settings.frameRate = 60;
+        settings.keepRealCopies = value("portal", "keep_real_copies") == "1";
         const std::string wanted = !language.empty() ? language : value(game, "language");
         if (std::find(languages.begin(), languages.end(), wanted) != languages.end())
             settings.language = wanted;

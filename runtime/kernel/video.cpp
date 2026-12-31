@@ -214,8 +214,9 @@ namespace
     }
 }
 
-// ARKEYAN_CRASH_TEST=fault|abort (test aid, docs/porting/debugging.md): after the 400th flip the guest's render thread faults on a
-// null host pointer, or aborts as the runtime's own fatal errors do, to check the crash report's "[crash]" lines.
+// ARKEYAN_CRASH_TEST=fault|abort|hang (test aid, docs/porting/debugging.md): after the 400th flip the guest's render thread
+// faults on a null host pointer, aborts as the runtime's own fatal errors do, or stops for good, to check what the log
+// says of it ("[crash]", "[stall]").
 static void CrashTest()
 {
     static const char* mode = arkeyanenv::Get("ARKEYAN_CRASH_TEST");
@@ -225,6 +226,8 @@ static void CrashTest()
     fprintf(stderr, "[crash-test] %s now\n", mode);
     if (std::string_view(mode) == "abort")
         abort();
+    while (std::string_view(mode) == "hang")
+        std::this_thread::sleep_for(std::chrono::hours(1));
     *static_cast<volatile int*>(nullptr) = 1;
 }
 

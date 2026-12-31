@@ -40,7 +40,7 @@ jobs=${JOBS:-6}
 platforms=${*:-windows macos}
 cd "$root"
 
-games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds}
+games=${KIT_GAMES:-ssa giants swapforce swapforce_wiiu trapteam trapteam_wiiu superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds}
 # The code layout record (#72, docs/release/launcher/kits_without_disc.md, steps 3 and 4): off by default, the kit as
 # before. On: the runtimes' headers from public sources (headers=public), unless KIT_HEADERS_FROM_PRIVATE=1.
 case ${KIT_LAYOUT_RECORD:-0} in

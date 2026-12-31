@@ -160,6 +160,7 @@
 // whose +92 has bit 0x20000 (the heroes), unless the attack's +100 byte says to ignore god mode. Its string: "Damage
 // reduced when in God-Mode".
 #define GAME_HOOK_GodModeDamageFilter sub_829E7300
+#define GAME_ACTOR_PLAYER 0xF8
 // The player stat change (stats r3, stat r4, player r5, amount f1, cap f2, mode r7: 0 add, 1 set) and its variant with
 // an explicit cap: every gain and purchase. Gold is spent with a negative add: sub_829E88A0 (upgrades), sub_82E28B08 (the script native spendCoin).
 #define GAME_HOOK_PlayerStatChange sub_829D2438

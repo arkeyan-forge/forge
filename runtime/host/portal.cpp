@@ -1,6 +1,7 @@
 #include "host/portal.h"
 #include "host/portal_async.h"
 #include "host/portal_backend.h"
+#include "host/portal_copies.h"
 #include "host/portal_identity.h"
 #include "host/portal_online_toys.h"
 #include "host/portal_speaker.h"
@@ -267,158 +268,6 @@ namespace
     // else <user data>/Skylanders/Collection.
     std::string FigureFolder() { return collection::Folder(); }
 
-    // [portal] keep_real_copies: the collection's side of a mixed portal's copies (collection.h, "Copies of real toys").
-    // Called under the mixed portal's lock; the Toy Box's choices come from its own thread.
-    class CollectionCopies final : public RealCopies
-    {
-    public:
-        bool Unchanged(const FigureData& head) override
-        {
-            std::lock_guard lock(m_mutex);
-            const bool waiting = std::any_of(m_choices.begin(), m_choices.end(),
-                [&](const Choice& choice) { return ToyKey(choice.toy) == ToyKey(head); });
-            return !waiting && collection::RealCopyUnchanged(head);
-        }
-        Plan Placed(const FigureData& toy) override
-        {
-            std::lock_guard lock(m_mutex);
-            std::string error;
-            collection::RealCopy copy;
-            auto waiting = std::find_if(m_choices.begin(), m_choices.end(),
-                [&](const Choice& choice) { return ToyKey(choice.toy) == ToyKey(toy); });
-            if (waiting != m_choices.end())
-            {
-                if (!waiting->chosen)
-                    return Wait();
-                copy = collection::ChooseRealCopy(waiting->path, toy, waiting->keepToy, &error);
-                fprintf(stderr, "[portal] real toy copy: %s, the player kept the %s\n", waiting->path.c_str(),
-                    waiting->keepToy ? "toy's progress" : "copy's progress");
-                m_choices.erase(waiting);
-            }
-            else
-            {
-                copy = collection::SyncRealCopy(toy, &error);
-                if (copy.side == collection::RealSide::Both)
-                {
-                    fprintf(stderr, "[portal] real toy copy: %s and its toy both changed, waiting for the player\n",
-                        copy.path.c_str());
-                    m_choices.push_back({ copy.path, toy });
-                    return Wait();
-                }
-            }
-            if (copy.path.empty() || !collection::Lock(copy.path, GameId))
-            {
-                fprintf(stderr, "[portal] real toy copy: none (%s), the toy is played directly\n",
-                    error.empty() ? "in use" : error.c_str());
-                return {};
-            }
-            collection::Touch(copy.path, GameId);
-            m_onPortal[ToyKey(toy)] = copy.path;
-            std::vector<std::string> inPlay;
-            inPlay.reserve(m_onPortal.size());
-            for (const auto& [key, path] : m_onPortal)
-                inPlay.push_back(path);
-            if (const std::string other = collection::PairRealHalves(copy.path, inPlay); !other.empty())
-                fprintf(
-                    stderr, "[portal] real toy copy: %s and %s are one swapper\n", copy.path.c_str(), other.c_str());
-            static constexpr const char* Sides[] = { "made", "in sync", "updated from the toy", "ahead of the toy",
-                "both changed" };
-            fprintf(stderr, "[portal] real toy copy: %s, %s (%d block(s) to write to the toy)\n", copy.path.c_str(),
-                Sides[int(copy.side)], int(std::popcount(copy.write)));
-            Plan plan;
-            plan.kind = Plan::Kind::Play;
-            plan.image = copy.image;
-            plan.write = copy.write;
-            return plan;
-        }
-        void Saved(const FigureData& image) override
-        {
-            const std::string path = PathOf(image);
-            if (!path.empty() && !collection::WriteRealCopy(path, image))
-                fprintf(stderr, "[portal] cannot save the real toy copy %s\n", path.c_str());
-        }
-        void ToyWrote(const FigureData& image, int block, bool confirmed) override
-        {
-            if (!confirmed)
-                m_failures++;
-            if (const std::string path = PathOf(image); !path.empty())
-                collection::RealCopyWritten(path, image, block, confirmed);
-        }
-        void Lifted(const FigureData& image) override
-        {
-            std::lock_guard lock(m_mutex);
-            if (auto found = m_onPortal.find(ToyKey(image)); found != m_onPortal.end())
-            {
-                collection::Unlock(found->second);
-                m_onPortal.erase(found);
-            }
-        }
-        void UnlockAll()
-        {
-            std::lock_guard lock(m_mutex);
-            for (const auto& [key, path] : m_onPortal)
-                collection::Unlock(path);
-        }
-        std::vector<PortalRealChoice> Choices()
-        {
-            std::lock_guard lock(m_mutex);
-            std::vector<PortalRealChoice> choices;
-            for (const Choice& choice : m_choices)
-            {
-                if (!choice.chosen)
-                    choices.push_back({ choice.path, choice.toy });
-            }
-            return choices;
-        }
-        void Choose(const std::string& path, bool keepToy)
-        {
-            std::lock_guard lock(m_mutex);
-            for (Choice& choice : m_choices)
-            {
-                if (choice.path == path)
-                {
-                    choice.chosen = true;
-                    choice.keepToy = keepToy;
-                }
-            }
-        }
-        uint64_t Failures() const { return m_failures; }
-        // Under Placed's mutex, so a real toy and an emulated slot never both take the file: one writer each.
-        bool LockForSlot(const std::string& path)
-        {
-            std::lock_guard lock(m_mutex);
-            for (const auto& [key, held] : m_onPortal)
-            {
-                if (held == path)
-                    return false;
-            }
-            return collection::Lock(path, GameId);
-        }
-
-    private:
-        struct Choice
-        {
-            std::string path;
-            FigureData toy;
-            bool chosen = false, keepToy = false;
-        };
-        static Plan Wait()
-        {
-            Plan plan;
-            plan.kind = Plan::Kind::Wait;
-            return plan;
-        }
-        std::string PathOf(const FigureData& image)
-        {
-            std::lock_guard lock(m_mutex);
-            auto found = m_onPortal.find(ToyKey(image));
-            return found != m_onPortal.end() ? found->second : std::string();
-        }
-        std::mutex m_mutex;
-        std::map<uint64_t, std::string> m_onPortal; // the copies in play, locked
-        std::vector<Choice> m_choices;
-        std::atomic<uint64_t> m_failures{ 0 };
-    };
     bool g_keepRealCopies = false;
     CollectionCopies* g_copies; // with a mixed portal and the setting on; kept until exit
 
@@ -590,7 +439,8 @@ namespace
     int Place(const std::string& name, int wanted)
     {
         // A name alone is a figure of the folder (the scripts' "place=<name>"), as for ARKEYAN_PORTAL_PLACE.
-        const std::string path = std::filesystem::exists(name) ? name : FigurePath(name);
+        std::error_code ignored; // a name no file can have, or a folder it may not look into: not a file
+        const std::string path = std::filesystem::exists(name, ignored) ? name : FigurePath(name);
         if (netplay::Online())
         {
             std::lock_guard lock(g_onlineMutex);
@@ -784,7 +634,8 @@ namespace
         if (mode == "fake-real") // tests: a fake real portal (portal_backend.h)
             backend = CreateFakeRealPortal(arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL") != nullptr
                                                ? arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL")
-                                               : "");
+                                               : "",
+                EmulatedPortalModel(GameId));
         if (mode == "auto" || mode == "real" || mode == "hid")
         {
             backend = CreateHidPortal();
@@ -800,7 +651,7 @@ namespace
             backend = CreateUsbPortal();
             if (backend == nullptr)
 #ifdef _WIN32
-                fprintf(stderr, "[portal] usb: neither winusb.dll nor Windows.Gaming.Input.Custom: no Xbox portal\n");
+                fprintf(stderr, "[portal] usb: neither winusb.dll nor Windows' Xbox driver: no Xbox portal\n");
 #else
                 fprintf(stderr, "[portal] usb: libusb-1.0 not found, no Xbox 360 or Xbox One portal (install the "
                                 "libusb-1.0 package; ARKEYAN_LIBUSB=<path> names another copy)\n");
@@ -827,7 +678,7 @@ namespace
         RealCopies* copies = nullptr;
         if (g_keepRealCopies)
         {
-            g_copies = new CollectionCopies;
+            g_copies = new CollectionCopies(GameId);
             copies = new SessionCopies(*g_copies);
         }
         const std::string folder = datadir::Text(datadir::FromText(OnlinePath(netplay::Hosting(), 0)).parent_path());
@@ -948,7 +799,7 @@ void PortalInit()
             backend.reset(g_mixed);
             if (g_keepRealCopies)
             {
-                g_copies = new CollectionCopies;
+                g_copies = new CollectionCopies(GameId);
                 g_mixed->SetCopies(g_copies);
             }
         }
@@ -1456,70 +1307,6 @@ std::string PortalSlotFigure(int slot)
 }
 
 bool PortalLogEnabled() { return g_log; }
-
-int PortalProbeMain()
-{
-    std::vector<PortalProbe> portals;
-    std::pair<const char*, std::string> transports[] = { { "hid", ProbeHidPortals(portals) },
-        { "usb", ProbeUsbPortals(portals) } };
-    for (const auto& [kind, error] : transports)
-    {
-        if (!error.empty())
-            printf("{\"transport\":\"%s\",\"available\":false,\"status\":%s}\n", kind,
-                PortalJsonString("error: " + error).c_str());
-    }
-    const std::vector<std::string> notes = ProbeNotes();
-    for (const std::string& note : notes)
-        printf("{\"note\":%s}\n", PortalJsonString(note).c_str());
-    // For a person: one block on stderr. For the launcher: the JSON lines on stdout.
-    fprintf(stderr, "portal probe: %zu portal(s) found\n", portals.size());
-    for (const std::string& note : notes)
-        fprintf(stderr, "  %s\n", note.c_str());
-    for (const auto& [kind, error] : transports)
-    {
-        if (!error.empty())
-            fprintf(stderr, "  %s: unavailable (%s)\n", kind, error.c_str());
-    }
-    for (const PortalProbe& probe : portals)
-    {
-        fprintf(stderr, "  %s %04x:%04x \"%s\": %s%s%s\n", probe.kind, probe.vendor, probe.product, probe.name.c_str(),
-            probe.opened ? "opened" : "not opened", probe.details.empty() ? "" : ", ", probe.details.c_str());
-        if (!probe.id.empty())
-            fprintf(stderr, "    model: %s %s; Spyro's Adventure: %s%s%s%s\n", probe.id.c_str(), probe.model.c_str(),
-                probe.verdict.c_str(), probe.verdictReason.empty() ? "" : " (", probe.verdictReason.c_str(),
-                probe.verdictReason.empty() ? "" : ")");
-        for (const auto& [method, result] : probe.methods)
-            fprintf(stderr, "    %-14s %s\n", method.c_str(), result.c_str());
-        fprintf(stderr, "    => %s%s\n", probe.status.c_str(),
-            probe.write.empty() ? "" : (", the game writes with " + probe.write).c_str());
-    }
-    fflush(stderr);
-
-    for (const PortalProbe& probe : portals)
-    {
-        std::string extra;
-        if (!probe.methods.empty())
-        {
-            extra = ",\"write\":" + PortalJsonString(probe.write) + ",\"methods\":{";
-            for (size_t i = 0; i < probe.methods.size(); i++)
-                extra += (i > 0 ? "," : "") + PortalJsonString(probe.methods[i].first) + ":" +
-                         PortalJsonString(probe.methods[i].second);
-            extra += "}";
-        }
-        if (!probe.details.empty())
-            extra += ",\"details\":" + PortalJsonString(probe.details);
-        if (!probe.id.empty())
-            extra += ",\"id\":" + PortalJsonString(probe.id) + ",\"model\":" + PortalJsonString(probe.model) +
-                     ",\"verdict\":" + PortalJsonString(probe.verdict) +
-                     ",\"verdict_reason\":" + PortalJsonString(probe.verdictReason);
-        printf("{\"kind\":\"%s\",\"vid\":\"%04x\",\"pid\":\"%04x\",\"product\":%s,\"opened\":%s,\"status\":%s%s}\n",
-            probe.kind, probe.vendor, probe.product, PortalJsonString(probe.name).c_str(),
-            probe.opened ? "true" : "false", PortalJsonString(probe.status).c_str(), extra.c_str());
-    }
-    printf("{\"done\":true,\"count\":%zu}\n", portals.size());
-    fflush(stdout);
-    return 0;
-}
 
 void PortalSetHotkeys(int addScancode, int clearScancode)
 {

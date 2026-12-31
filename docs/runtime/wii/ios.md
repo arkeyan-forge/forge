@@ -37,43 +37,46 @@ OpenPartition (the ioctlv 0x8B: the game partition only; its title metadata back
 (0x8A), ClosePartition (0x8C), SetMaximumRotation (0xE3); any other command is logged once and answered as done.
 
 **`/dev/usb/hid`** (`wii::hid::HidDevice`): IOS's USB HID, version 4, as the SDK's HID library asks it (read from the
-game's code): one device, the portal (`SetHidPortal`, `localportal::Start`). `ARKEYAN_PORTAL=auto` (the default) takes a
-HID portal plugged in at start, else the emulated portal; `real` or `hid` waits for a HID portal, `emulated` uses the
-emulated portal with the SuperChargers portal's id, and `none` leaves no device. The HID backend uses SDL's hidapi
-(IOKit for control reports on macOS), with device I/O on its own thread. The emulated portal restores the slots of
-`portal.txt` in `ARKEYAN_SAVE_DIR`, else `datadir::PlayerGame` for the Wii title (including `ARKEYAN_PROFILE_DIR`), else the
-working folder. Each place or remove rewrites its `<slot> <path>` lines for the launcher. `ARKEYAN_PORTAL_PLACE`, even
-empty, overrides that state: comma-separated paths or names in `ARKEYAN_COLLECTION` (else `ARKEYAN_FIGURES`, else the data
-root's `Collection`). `new:<toy>[:<variant>]` creates a never-played figure there once and places it; the toy type is
-decimal, the variant hexadecimal, and an existing `new_<toy>[_<VARIANT>].sky` keeps its progress. While the game
-runs, the emulated portal's figures change through the Xbox host's portal functions (`host/portal.h`, in
-`host/local_portal.cpp`): place in a slot, swap several slots together, remove, clear, and F7 / F8 (`[input] key_toybox_add`,
-`key_toybox_clear`), the collection's next figure and every figure off, from `wii::video::Pump`. What the title sent and
-read is noted on the way (`PortalTraffic`, `host/portal_traffic.h`, shared with the Xbox host) for `PortalSeen`,
-`PortalLight` and `PortalResets`. No online play, mixed portal or copies of real toys on this host: those functions
-answer "none", and a real portal's seats are never changed. `ArkeyanWiiPortalSessionTest` checks restoration, slots,
-malformed files, startup overrides, creation, rewrites, the portal functions, the traffic and the keys in a scratch
-folder. The Toy Box (`host/toybox.h`, the library `ArkeyanToybox` with `ArkeyanToyboxHost`'s defaults) runs over these
-functions: `ToyboxInit` after `localportal::Start` and the window, its keys and pad shortcuts from the launcher's
-`[input]` (`key_toybox*`, `pad_toybox*`, read by `ParseSettings`; the pad's buttons are not remapped on this host).
+game's code): one device, the portal (`SetHidPortal`, `localportal::Start`). `ARKEYAN_PORTAL=auto` (the default) takes
+a HID portal plugged in at start, else the emulated portal; `real` or `hid` waits for a HID portal, `emulated` uses
+the emulated portal with the SuperChargers portal's id, and `none` leaves no device. The Toy Box's virtual seats sit
+beside a real portal's toys, each toy with its copy when `keep_real_copies` is on
+([portal.md](../host/portal.md#mixed-portal-a-real-portal-and-virtual-seats)); those seats start empty and are not
+kept. The HID backend uses SDL's hidapi (IOKit for control reports on macOS), with device I/O on its own thread. The
+emulated portal restores the slots of `portal.txt` in `ARKEYAN_SAVE_DIR`, else `datadir::PlayerGame` for the Wii title
+(including `ARKEYAN_PROFILE_DIR`), else the working folder. Each place or remove rewrites its `<slot> <path>` lines
+for the launcher. `ARKEYAN_PORTAL_PLACE`, even empty, overrides that state: comma-separated paths or names in
+`ARKEYAN_COLLECTION` (else `ARKEYAN_FIGURES`, else the data root's `Collection`). `new:<toy>[:<variant>]` creates a
+never-played figure there once and places it; the toy type is decimal, the variant hexadecimal, and an existing
+`new_<toy>[_<VARIANT>].sky` keeps its progress. While the game runs, the emulated portal's figures change through the
+Xbox host's portal functions (`host/portal.h`, in `host/local_portal.cpp`): place in a slot, swap several slots
+together, remove, clear, and F7 / F8 (`[input] key_toybox_add`, `key_toybox_clear`), the collection's next figure and
+every figure off, from `wii::video::Pump`. What the title sent and read is noted on the way (`PortalTraffic`,
+`host/portal_traffic.h`, shared with the Xbox host) for `PortalSeen`, `PortalLight` and `PortalResets`. A figure of
+the collection on the portal is locked, as on the Xbox host, until it is taken off or the game ends. No online play on
+this host. `ArkeyanWiiPortalSessionTest` checks restoration, slots, malformed files, startup overrides, creation,
+rewrites, the portal functions, the traffic, the keys, the locks and a real portal's toys in a scratch folder. The Toy
+Box (`host/toybox.h`, the library `ArkeyanToybox` with `ArkeyanToyboxHost`'s defaults) runs over these functions:
+`ToyboxInit` after `localportal::Start` and the window, its keys and pad shortcuts from the launcher's `[input]`
+(`key_toybox*`, `pad_toybox*`, read by `ParseSettings`; the pad's buttons are not remapped on this host).
 `wii::video::Pump` gives it each event first (an event it used reaches nothing else), its pad shortcuts the first pad
-(`ToyboxFilterGamepad`), and calls `ToyboxUpdate`, which draws it with `gpu::SetOverlay` over either renderer; while it
-is open remote 1 and the Classic Controller get nothing from the keyboard or the pad. A real portal's seats are
-read-only; the launcher's Collection reaches it through `toybox.link`. No F3 menu and no opening by itself on the game's
-prompt. `ArkeyanWiiToyboxTest` sends its key through the pump and checks it opens, masks the game's input and places a
-figure into the session and `portal.txt`. The ioctls: 6 GetVersion
-(`0x00040001`, the only version the library takes); 0 GetDeviceChange (1536 bytes: for an attached portal one entry of
-68 bytes, its size, the device number 0, then the USB device, configuration, interface and two endpoint descriptors,
-each padded to 4 bytes, vendor `0x1430`, product `0x0150`, endpoints `0x81` in and `0x02` out; then `0xFFFFFFFF`): the
-first answer at once, the next ones wait for the portal to come or go; 1 SetSuspend, 5 (a string), 7 Shutdown: done;
-2 Control, 3 Interrupt in, 4 Interrupt out: a 32-byte block whose first 16 bytes are the caller's (the SDK keeps its
-callback there), then the device number, the request (Control: the USB setup packet, SET_REPORT to the portal's `Write`,
-SET_IDLE and SET_PROTOCOL done, the result `8 +` the length; an interrupt: the endpoint and the length) and the data's
-address (a physical one turned cached); an interrupt read with no report waits; 8 CancelInterrupt: every waiting read
-answered -7022 (the library's "device gone"), as when the portal goes. A request that waits keeps its reply
-(`ios::Later`, handed to the device with the call); while one waits, a host timer polls the open devices every
-millisecond on the processor (`Ios::Poll`). `ArkeyanWiiHidTest`: the descriptors' bytes, the transfers at once and later, the portal coming
-and going, the cancel, physical addresses, bad requests, over a fake portal.
+(`ToyboxFilterGamepad`), and calls `ToyboxUpdate`, which draws it with `gpu::SetOverlay` over either renderer; while
+it is open remote 1 and the Classic Controller get nothing from the keyboard or the pad. A real toy's seat is
+read-only; the launcher's Collection reaches it through `toybox.link`. No F3 menu and no opening by itself on the
+game's prompt. `ArkeyanWiiToyboxTest` sends its key through the pump and checks it opens, masks the game's input and
+places a figure into the session and `portal.txt`. The ioctls: 6 GetVersion (`0x00040001`, the only version the
+library takes); 0 GetDeviceChange (1536 bytes: for an attached portal one entry of 68 bytes, its size, the device
+number 0, then the USB device, configuration, interface and two endpoint descriptors, each padded to 4 bytes, vendor
+`0x1430`, product `0x0150`, endpoints `0x81` in and `0x02` out; then `0xFFFFFFFF`): the first answer at once, the next
+ones wait for the portal to come or go; 1 SetSuspend, 5 (a string), 7 Shutdown: done; 2 Control, 3 Interrupt in, 4
+Interrupt out: a 32-byte block whose first 16 bytes are the caller's (the SDK keeps its callback there), then the
+device number, the request (Control: the USB setup packet, SET_REPORT to the portal's `Write`, SET_IDLE and
+SET_PROTOCOL done, the result `8 +` the length; an interrupt: the endpoint and the length) and the data's address (a
+physical one turned cached); an interrupt read with no report waits; 8 CancelInterrupt: every waiting read answered
+-7022 (the library's "device gone"), as when the portal goes. A request that waits keeps its reply (`ios::Later`,
+handed to the device with the call); while one waits, a host timer polls the open devices every millisecond on the
+processor (`Ios::Poll`). `ArkeyanWiiHidTest`: the descriptors' bytes, the transfers at once and later, the portal
+coming and going, the cancel, physical addresses, bad requests, over a fake portal.
 
 **The NAND** (`wii::nand::FileSystem`): the console's flash, as IOS's file system (ISFS) serves it, in the folder
 `ArkeyanWiiRuntime` is given: one host folder for each NAND folder, one host file for each file. A path is absolute,

@@ -22,7 +22,8 @@ nice "./build/ArkeyanRuntime/Skylanders Spyro's Adventure" "$ISO" > "$R/log" 2>&
   keeps the log out of it. Any of them also **skips the data-folder migration**
   ([platforms/data_folders.md](platforms/data_folders.md)).
 - `SDL_VIDEO_DRIVER=offscreen` and the disk audio driver: no window, no sound, and `ARKEYAN_GPU_SNAPSHOT` can read frames
-  back.
+  back. `ARKEYAN_SECOND_SCREEN_SNAPSHOT=<prefix>` lets a 3DS or Wii U game open its second screen's window there and saves
+  what it shows ([../runtime/host/second_screen.md](../runtime/host/second_screen.md)).
 - Launcher runs (the runtime's `--launcher` or Arkeyan Launcher): `ARKEYAN_LAUNCHER_INI` and `ARKEYAN_COLLECTION` scratch paths and
   `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1`.
 - **A kit-built game is not isolated by these variables alone** (2026-10-27): Arkeyan-Builder links the game and runs it once

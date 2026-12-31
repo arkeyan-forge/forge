@@ -1,7 +1,7 @@
 # Skylanders SuperChargers, the Wii U edition (tools/arkeyan-builder/game_config.h). It is read from the player's
 # decrypted folders: the game's, and the update's when they have it. hooks.txt: the game's functions the port replaces.
 id=superchargers_wiiu
-version=0.1.0
+version=0.1.1
 name=Skylanders SuperChargers (Wii U)
 runtime=Skylanders SuperChargers Wii U
 platform=wiiu

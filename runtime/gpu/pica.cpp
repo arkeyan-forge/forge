@@ -185,8 +185,7 @@ namespace
         if (which == ring.buffers.size())
         {
             auto made = std::make_unique<MappedBuffer>();
-            made->buffer = g_context->device->createBuffer(
-                RenderBufferDesc::UploadBuffer(uint64_t(each) * size, RenderBufferFlag::STORAGE));
+            made->buffer = MakeBuffer(RenderBufferDesc::UploadBuffer(uint64_t(each) * size, RenderBufferFlag::STORAGE));
             if (made->buffer == nullptr)
                 return nullptr;
             made->memory = static_cast<uint8_t*>(made->buffer->map());
@@ -202,7 +201,8 @@ namespace
     RenderPipeline* Pipeline(const PipelineKey& key)
     {
         const uint64_t hash = XXH3_64bits(&key, sizeof(key));
-        auto& pipeline = g_pica->pipelines[hash];
+        auto [made, first] = g_pica->pipelines.try_emplace(hash);
+        auto& pipeline = made->second;
         if (pipeline != nullptr)
             return pipeline.get();
         RenderGraphicsPipelineDesc desc;
@@ -260,7 +260,13 @@ namespace
         }
         pipeline = g_context->device->createGraphicsPipeline(desc);
         if (pipeline == nullptr)
+        {
             CheckDeviceLost();
+            if (first)
+                fprintf(stderr, "[gpu] pipeline failed: pixel shader %u, copy %u, blended %u, state %016llX\n",
+                    unsigned(key.pixels), unsigned(key.copy), unsigned(key.blended),
+                    static_cast<unsigned long long>(hash));
+        }
         return pipeline.get();
     }
 

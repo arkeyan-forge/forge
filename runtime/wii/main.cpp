@@ -6,14 +6,18 @@
 #include "platform/platform.h"
 #include "ppc_recomp_shared.h"
 #include "wii/translated_bounds.h"
+#include "gpu/gpu.h"
+#include "gpu/no_gpu.h"
 #include "vfs.h"
 #include "disc/wii_disc.h"
 #include "wii/audio_out.h"
 #include "wii/boot_info.h"
 #include "wii/glyphs.h"
 #include "host/launcher.h"
+#include "host/log.h"
 #include "host/local_portal.h"
 #include "host/portal.h"
+#include "host/portal_backend.h"
 #include "host/settings.h"
 #include "host/toybox.h"
 #include "wii/executable.h"
@@ -50,12 +54,12 @@ namespace
         const auto* at = static_cast<const uint8_t*>(address);
         const uint64_t guest = g_base != nullptr ? uint64_t(at - g_base) : 0;
         if (g_base != nullptr && at >= g_base + FunctionTable + PPC_CODE_SIZE * 2 && at < g_base + 0x100000000ull)
-            fprintf(stderr, "[wii] %s: an indirect call to 0x%08X, outside the translated code\n", description,
+            fprintf(stderr, "[wii] Fault (%s): an indirect call to 0x%08X, outside the translated code\n", description,
                 uint32_t(PPC_CODE_BASE + (guest - FunctionTable) / 2));
         else if (g_base != nullptr && at >= g_base && at < g_base + 0x100000000ull)
-            fprintf(stderr, "[wii] %s at guest address 0x%08X\n", description, uint32_t(guest));
+            fprintf(stderr, "[wii] Fault (%s) at guest address 0x%08X\n", description, uint32_t(guest));
         else
-            fprintf(stderr, "[wii] %s at host address %p\n", description, address);
+            fprintf(stderr, "[wii] Fault (%s) at host address %p\n", description, address);
     }
 
     std::mutex g_stopMutex;
@@ -65,8 +69,8 @@ namespace
 
     void Unmapped(PPCContext& ctx, uint8_t* base)
     {
-        fprintf(stderr, "[wii] a call to 0x%08X, which is not a translated function (lr=0x%08X)\n", ctx.ctr.u32,
-            uint32_t(ctx.lr));
+        LogError(
+            "wii", "a call to 0x%08X, which is not a translated function (lr=0x%08X)", ctx.ctr.u32, uint32_t(ctx.lr));
         wii::StopBoot(1);
     }
 
@@ -89,7 +93,7 @@ namespace
         const disc::WiiDisc* wii = disc.Open(path) ? disc.Wii() : nullptr;
         if (wii == nullptr)
         {
-            fprintf(stderr, "[wii] %s: not a Wii disc's RVZ image\n", path);
+            LogError("wii", "%s: not a Wii disc's RVZ image", path);
             return false;
         }
         const disc::WiiDisc::File* dol = nullptr;
@@ -170,6 +174,7 @@ namespace
         entry = loaded.entry;
         fprintf(stderr, "[wii] %s, IOS %u: %zu sections, entry 0x%08X\n", wii->GameId().c_str(), info.ios,
             loaded.sections.size(), entry);
+        LogGameFile("", datadir::FromText(path));
         return true;
     }
 } // namespace
@@ -200,14 +205,31 @@ extern "C" void ppc_spin_hint() {}
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--portal-probe")
+        return PortalProbeMain();
     if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // these games' own are in the program, compiled
         return 0;
-    wii::LaunchPaths paths;
+    const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+    // The Toy Box's keys and pad shortcuts every game shares ([input] key_toybox, key_toybox_add, key_toybox_clear,
+    // pad_toybox...), as the Xbox host reads them. The pad's buttons are not remapped on the Wii host.
+    static RuntimeSettings settings;
+    std::vector<std::string> warnings;
     std::string error;
+    char* program[] = { argv[0], nullptr };
+    if (!ParseSettings(
+            config, ARKEYAN_GAME_ID, [](const char* name) { return arkeyanenv::Get(name); }, 1, program, settings,
+            warnings, error))
+        warnings.push_back(error);
+    LogInit();
+    LogHeader(settings, { ARKEYAN_WINDOW_TITLE, "", "Wii" });
+    for (const std::string& warning : warnings)
+        fprintf(stderr, "[settings] %s\n", warning.c_str());
+    settings.padMap = {};
+    wii::LaunchPaths paths;
     const int result = wii::ResolveLaunchPaths(argc, argv, ARKEYAN_GAME_ID, paths, error);
     if (result != 0)
     {
-        fprintf(stderr, "%s\n", error.c_str());
+        LogError("wii", "%s", error.c_str());
         return result;
     }
     // One copy of the game at a time, its marker taken at once: two copies would write the same saves, and the launcher
@@ -228,8 +250,8 @@ int main(int argc, char** argv)
         return 1;
     };
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault);
-    const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<PPCFuncMappings>);
     // The game's language as the launcher passes it, else as its settings keep it (the Xbox host reads the same two).
     wii::ConsoleSettings console;
     const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");
@@ -240,22 +262,8 @@ int main(int argc, char** argv)
     if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, paths.saves, console, base, entry))
         return stopEarly();
     g_base = base;
-    wii::SetHidPortal(localportal::Start());
-    // The Toy Box's keys and pad shortcuts every game shares ([input] key_toybox, key_toybox_add, key_toybox_clear,
-    // pad_toybox...), as the Xbox host reads them. The pad's buttons are not remapped on the Wii host.
-    static RuntimeSettings settings;
-    {
-        std::vector<std::string> warnings;
-        std::string settingsError;
-        char* program[] = { argv[0], nullptr };
-        if (!ParseSettings(
-                config, ARKEYAN_GAME_ID, [](const char* name) { return arkeyanenv::Get(name); }, 1, program, settings,
-                warnings, settingsError))
-            fprintf(stderr, "[settings] %s\n", settingsError.c_str());
-        for (const std::string& warning : warnings)
-            fprintf(stderr, "[settings] %s\n", warning.c_str());
-        settings.padMap = {};
-    }
+    PortalSetKeepRealCopies(GameSetting(config, "portal", "keep_real_copies") == "1");
+    wii::SetHidPortal(localportal::Start(CreateUsbPortal));
     ToyboxSetKeys(settings.toyboxKeys, settings.toyboxTab);
     wii::video::SetInputSettings(&settings);
     // The launcher's volume for this game, as the Xbox host reads it ([<game>.audio] volume).
@@ -280,21 +288,26 @@ int main(int argc, char** argv)
         wii::StopBoot(1);
     });
     // The main thread keeps the window's events (SDL wants them there) until the game stops or the window closes.
+    bool lost = false;
     std::unique_lock lock(g_stopMutex);
     while (!g_stopped.wait_for(lock, std::chrono::milliseconds(10), [] { return g_stop; }))
     {
         lock.unlock();
         const bool open = wii::video::Pump();
+        lost = gpu::Lost();
+        if (lost)
+            nogpu::ReportLost(ARKEYAN_WINDOW_TITLE, wii::video::Window());
         lock.lock();
-        if (!open)
+        if (!open || lost)
             break;
     }
     // The guest's threads are still running: returning would destroy the statics they use under them (a closed window
     // ended in an abort). The NAND's files are written as the game writes them; only the logs need flushing.
-    const int code = g_stop ? g_stopCode : 0;
+    const int code = lost ? 1 : g_stop ? g_stopCode : 0;
     wii::gx::Queue().Shutdown();
+    PortalShutdown();
     if (!paths.saves.empty())
         savebackup::SetGameRunning(false, paths.saves);
-    fflush(nullptr);
-    std::_Exit(code);
+    LogEnd(lost ? logtext::Reason::Error : g_stop ? logtext::Reason::Game : logtext::Reason::Player, code);
+    PlatformExitProcess(code);
 }

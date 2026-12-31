@@ -40,7 +40,7 @@ namespace wiiu::snd
             else
                 sample = float(int8_t(base[uint32_t(voice.data + voice.current)])) * 256;
 
-            if (voice.current != voice.end)
+            if (voice.current < voice.end) // a game may move the end behind the cursor
                 voice.current++;
             else if (!voice.loops)
             {

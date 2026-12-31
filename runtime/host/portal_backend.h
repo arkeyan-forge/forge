@@ -37,7 +37,7 @@ public:
 // Wii, Wii U, PS3, PS4 and PC portals: USB HID (1430:0150), through SDL's hidapi.
 std::unique_ptr<PortalBackend> CreateHidPortal();
 // Xbox 360 and Xbox One portals: vendor-specific USB, through libusb loaded at run time (Linux), IOKit (macOS), WinUSB
-// and Windows.Gaming.Input.Custom (Windows).
+// and Windows' Xbox driver (Windows).
 std::unique_ptr<PortalBackend> CreateUsbPortal();
 namespace portal_usb
 {
@@ -242,6 +242,7 @@ private:
         bool known = false, held = false, arrived = false; // arrived: report its arrival in the next status
         uint8_t serial[4] = {};
         bool copy = false; // the game plays `image`, the toy's copy
+        bool unread = false; // held while it was played and read (Reading::InPlay): read again once it is back
         FigureData image{};
     };
     Toy m_toys[Slots];
@@ -291,7 +292,16 @@ private:
         Clock::time_point asked{};
     };
     Operation m_operation;
-    std::vector<uint8_t> m_heldLight; // the game's light command, held while m_operation waits for its answer
+    // When the block command waiting for the real portal's answer was sent, ours (m_operation, Identify's query) and the
+    // game's; the game's commands that came while ours waited, sent after it.
+    Clock::time_point m_oursAsked{}, m_gameAsked{};
+    std::vector<std::vector<uint8_t>> m_held;
+    static bool Waiting(Clock::time_point asked, Clock::time_point now); // sent, not answered, not given up yet
+    bool Asked(Clock::time_point now)
+    {
+        return Waiting(m_oursAsked, now) || Waiting(m_gameAsked, now) || !m_held.empty();
+    }
+    bool WriteReal(const uint8_t* command, size_t size); // the game's Q, W or C
     struct ToyWrite
     {
         int game, block;
@@ -301,5 +311,7 @@ private:
 
 // Tests (ARKEYAN_PORTAL=fake-real): a "real" portal that is an emulated one holding the dumps of ARKEYAN_PORTAL_FAKE_REAL (comma
 // separated), with a real portal's pace, run behind AsyncPortal as a HID portal is. It stands for the hardware in the mixed
-// portal's checks (ArkeyanPortalTest, tools/regress/toybox_window.sh); the dumps are never written.
-std::unique_ptr<PortalBackend> CreateFakeRealPortal(const std::string& dumps);
+// portal's checks (ArkeyanPortalTest, tools/regress/toybox_window.sh); the dumps are never written. `model`: the portal it
+// says it is.
+std::unique_ptr<PortalBackend> CreateFakeRealPortal(
+    const std::string& dumps, const PortalModel& model = EmulatedPortalModel("ssa"));

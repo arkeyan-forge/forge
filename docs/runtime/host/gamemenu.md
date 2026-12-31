@@ -90,6 +90,7 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 |---|---|---|---|
 | Game | Commands | opens the Controls page, below: **at once** | `[<game>.input]` `key_<action>`, `pad_<button>` |
 | Video | Fullscreen | at once (`SDL_SetWindowFullscreen`) | `[<game>.video] fullscreen` |
+| Video | GamePad screen, or Bottom screen (Wii U and 3DS games) | at once | `[<game>.video] screens` ([second_screen.md](second_screen.md)) |
 | Video | Frame rate (30, 60; 0.9.4: no limit above 60, an older one shows as 60, `gamemenu::NormalFrameRate`) | at once (`SetFrameRateLimit`) | `[<game>.video] fps_limit` |
 | Video | Drop to 30 FPS when needed (only at 60) | at once (`SetFpsAutoFallback`) | `[<game>.video] fps_auto_fallback` |
 | Video | Resolution scale *, Texture filtering * | at the next start | `resolution_scale`, `anisotropy` of `[<game>.video]` |
@@ -169,8 +170,8 @@ the mouse, and keyboard/pad navigation reveals the selected row. A notice reserv
 | Pad of a stick direction (the moves, Spyro's Adventure's right stick) | nothing to choose: it says the stick stays | |
 | Mouse (only with the switch on, else it says so) | waits for the next mouse button or wheel tick ("Click or scroll"; Escape cancels); that click does nothing else (`Model::Waiting::MouseButton`) | `mouse_<action>=<mouse name>` (`host/mouse.h`); the action that had the button gets `none` |
 | Mouse row | flips the switch | `mouse=1` / `0` |
-| A pad shortcut | waits for one physical button for the wheel, or two buttons in order for a combination, the same one twice to use it alone (release between presses; Escape cancels); X removes Add, Clear or Take off | `[input] pad_wheel=back`, `pad_toybox=back+y`, `pad_menu=back+start` by default, `pad_toybox_add`, `pad_toybox_clear` `none` (shown as "-"); shared by every game |
-| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`, `key_toybox_takeoff` (F6, F7, F8, F9 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6) |
+| A pad shortcut | waits for one physical button for the wheel, or two buttons in order for a combination, the same one twice to use it alone (release between presses; Escape cancels); X removes Add, Clear or Take off | `[input] pad_wheel=back`, `pad_toybox=back+y`, `pad_menu=back+start` by default, `pad_toybox_add`, `pad_toybox_clear`, `pad_screens` (Change screens, Wii U games only) `none` (shown as "-"); shared by every game |
+| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`, `key_toybox_takeoff` (F6, F7, F8, F9 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6); in the Wii U games `key_screens` too (Change screens, `none` when not set) |
 
 - **Same file and rules as Arkeyan Launcher** (`host/commands.cpp`). `[input]` is the global layout every game inherits; a change
   here is the running game's own line in `[<game>.input]` (a key equal to the global one removes the line, so the game follows the
@@ -211,10 +212,13 @@ The panel's row and the rail's open a dialog (`Model::OpenReport`): "Open GitHub
 with the report or the log.", the short addresses `github.com/mflr0/Arkeyan-Launcher` and `discord.gg/ZUvxZyydnp` (to type on
 a phone), and four buttons:
 - **Save the report**: the file below.
-- **Copy game log** (`gamemenu::CopyGameLog`, `report::ClipboardLog`): the game and its version, the log's header lines, the last
-  crash's fault block (this run's, else the previous run's, at most half), then the end of `Arkeyan.log` from a line's start,
-  at most 60 KB in all (a GitHub issue holds about 65,000 characters), redacted as the report. The dialog comes back on Open
+- **Copy game log** (`gamemenu::CopyGameLog`, `report::ClipboardLog`): a summary (the game, how the run ended, the
+  versions, the system, the extras, the problems), then the clear log with its middle cut when it is too long, and the
+  previous run's crash when this run had none (`logtext::Report`), at most 60 KB in all (a GitHub issue holds about 65,000 characters), redacted as the report. The dialog comes back on Open
   GitHub. The Xbox (UWP) host has no clipboard and no browser: the toast says the copy failed.
+  When either is pressed, the log gets one line for that moment (`gamemenu::LogMoment`): the time since the
+  start, the level, the toys on the portal by the catalogue's names (never a name the player gave), the FPS limit, the
+  scale, the cheats. The console edition and the other settings are in the summary.
 - **Open GitHub**: the launcher's bug form (`issues/new?template=bug_report.yml`); **Join the Discord**: the server's invite.
   Both in the browser (`SDL_OpenURL`), which opens behind a fullscreen game.
 
@@ -223,17 +227,33 @@ logs folder (`<data root>/logs`) when the Desktop cannot be written. The folder 
 and the menu says where the file is. Nothing is uploaded. `ARKEYAN_REPORT_DIR=<folder>` writes there alone and opens nothing
 (tests); `ARKEYAN_LAUNCHER_LOG_DIR` replaces the logs folder as in Arkeyan Launcher.
 
-The format is Arkeyan Launcher's ([launcher integration](../../release/launcher/README.md)): a header, then each part under
-`===== name =====`:
+The **picture** of that moment goes beside the report, under the same name in `.png`: the game's own image, without the
+menu, never the desktop (`gpu::RequestPicture`: the next presented image is read back once, saved off the GPU thread, at
+most 1920 wide). The Xbox (UWP) host writes no report, and the Android games that draw themselves have no such picture.
 
-1. **Header**: game, version and build, the OS, the CPU, memory, the GPU adapter, backend and window, the settings line, and
-   whether there was a crash. (The log's own `[version]`, `[system]`, `[gpu]` and `[settings]` lines, so what the report says is what the game logged.)
-2. **last crash**: the last `Fault (` block of the log, from this run's log or else the previous run's (a crash ends the run,
-   the next start moves its log to `Arkeyan.prev.log`): the fault, the `[crash]` lines, the host stack.
-3. **launcher.ini** (the settings the game started with, and the ones the menu saved), with the values of `password`,
-   `address`, `room`, `token` and `secret` shown as `<hidden>`, as in Arkeyan Launcher's report.
-4. **Arkeyan.log** and **Arkeyan.prev.log** (the last 600 KB of each).
-5. **skylauncher-game.log**: the launcher's capture of the game's output, when the game was started from it.
+The text is `logtext::Report` (`runtime/host/log_text.cpp`), the same as **Copy game log** here and in Arkeyan Launcher
+([launcher integration](../../release/launcher/README.md)), each thing said once:
+
+```text
+---- Arkeyan Crash Report ----          "Arkeyan Report" when nothing crashed
+Description: Crash: exception 0xC0000005 (a bad memory access) writing at host address 0x0
+Started: 2026-12-31 18:04:01
+Level: title
+
+-- Crash --                             the last `Fault (` block of the log, whole
+-- System Details --                    game, versions, OS, CPU, GPU, screen, settings that are not the default, speed
+-- Log: <game> --
+[18:04:03] [gpu/WARN]: ...              the time of day, the part of the game, INFO, WARN or ERROR
+-- The run before: <file> --            when that one crashed and this one did not: its crash and its log
+-- launcher.ini --                      the report only
+```
+
+- The lines come from the launcher's copy of the run (`arkeyan-game.log`), else from `Arkeyan.clear.log`, which have the
+  times; else from `Arkeyan.log`, without them. The files on disk keep the game's own form (`[gpu] ERROR: ...`): only what
+  is copied or sent is styled, and `ArkeyanReadLog` reads both.
+- A line of the log that System Details already says is left out, and so is the crash.
+- A log that does not fit loses its middle, and its errors and warnings are then listed once each above it.
+- `launcher.ini`: the values of `password`, `address`, `room`, `token` and `secret` show as `<hidden>`.
 
 **Redaction** (`report::Redact`; `ArkeyanReportTest`): every absolute folder `launcher.ini` names (the disc image's folder,
 the Games folder, often on another drive named after the player; never a bare drive) becomes `<folder>`, the home folder `~` (every spelling of its path, and
@@ -241,9 +261,23 @@ the Games folder, often on another drive named after the player; never a bare dr
 case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails if the report holds the real home path, the account
 name or the host name.
 
+### The verdict
+**Description** is what the log says of the problem (`runtime/host/log_verdict.cpp`, the same file in the launcher): one
+short technical line, with "(likely)" when it is the known cause of such lines rather than what a line says. **Also**: a
+second problem of another kind. **Reported**: the moment above, with the frame rate over the last 30 s. **Run before**: the
+crash of the run before this one; it comes first when the player reported nothing from the game.
+
+Each rule is one function of the `Rules` table, in the order they win, with a made-up log in `log_verdict_test.cpp`
+(`ArkeyanLogVerdictTest`). Add one only from lines seen in real logs, and never say `sure` of a cause the log does not
+name. The kits' commits in `Kits` say which version a log comes from: add each release there. A version before 0.10.3
+writes no end: its log that stops says so instead of "killed".
+
+`ArkeyanReadLog <file>...` (`tools/read_log.cpp`) prints the summary of what a player sent and what to do next (never in
+the report itself): a log, a report, or an issue's comments saved as they are, the parts of one log given in order.
+
 Arkeyan Launcher writes the same file from Settings > Help > Report a problem (**Save the report**) and from the "The game stopped
 unexpectedly" dialog (**Report**: the file is written, shown in the file manager, and the GitHub issue page opens to attach it).
-It has the same sections (header with CPU, **last crash**, files) and the same `~`.
+It starts with the same text, then has the launcher's own files, and the same `~`.
 
 ## Where a crash happened
 
@@ -273,7 +307,7 @@ pc 0x102720fa0 _Z11WaitForFlipj + 164 (...)
   `ENABLE_EXPORTS` for this (`ArkeyanCrashSymbolsTest`); before 0.9.10 every Linux report said "none named". The host stack
   is the platform's own (`atos -o <executable> -l <base>`, or `addr2line -f -e <executable>` with the offsets, for raw
   addresses).
-- **Fatal errors**: `SIGABRT` is handled too, so `abort()` (a call into unrecompiled guest code, a full system heap) gives the same
+- **Fatal errors**: `SIGABRT` is handled too, so `abort()` (a full system heap) gives the same
   block. Windows: the same `Fault (` block and `[crash] where:` from the unhandled-exception filter and `SIGABRT`; its frames are
   offsets in the executable, not symbol names, so there is no `guest function` line there (not run on Windows) [?].
 - **Test aid** `ARKEYAN_CRASH_TEST=fault|abort`: after the 400th flip the guest's render thread faults on a null pointer (or aborts).

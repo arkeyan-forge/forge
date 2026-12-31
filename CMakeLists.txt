@@ -217,6 +217,8 @@ function(arkeyan_installed_name target id)
     endif()
 endfunction()
 
+arkeyan_build_id(${CMAKE_SOURCE_DIR}/runtime/host/log.cpp) # the Wii, Android and 3DS programs, made in this folder
+
 # The Wii host (docs/runtime/wii/), built when a Wii game's translation is given: SuperChargers Racing's for now
 # (games/racing/README.md), not one of ARKEYAN_GAME's yet.
 set(ARKEYAN_WII_PPC_DIR "" CACHE PATH "XenonRecomp output of the Wii game (private/racing/ppc): builds ArkeyanWiiRuntime")
@@ -232,20 +234,19 @@ if(ARKEYAN_WII_PPC_DIR)
         runtime/wii/ios_calls.cpp runtime/wii/ios_devices.cpp runtime/wii/ios_disc.cpp runtime/wii/ios_nand.cpp
         runtime/wii/timers.cpp runtime/wii/audio.cpp runtime/host/local_portal.cpp
         runtime/host/figures/figure_data.cpp runtime/host/collection/datadir.cpp runtime/write_watch.cpp
-        runtime/kernel/guest_format.cpp
+        runtime/kernel/guest_format.cpp runtime/host/log.cpp
         games/racing/hooks.cpp games/racing/glyphs.cpp)
-    target_compile_definitions(ArkeyanWiiRuntime PRIVATE ARKEYAN_GAME_ID="racing")
     target_include_directories(ArkeyanWiiRuntime PRIVATE runtime games/racing)
     # The game's ppc_context.h first: XenonUtils (byteswap.h, for memory.h) has its own.
     target_include_directories(ArkeyanWiiRuntime SYSTEM BEFORE PRIVATE ${ARKEYAN_WII_PPC_DIR})
     target_include_directories(ArkeyanWiiRuntime SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/XenonUtils)
-    target_compile_definitions(ArkeyanWiiRuntime PRIVATE ARKEYAN_GAME_ID="racing")
+    target_compile_definitions(ArkeyanWiiRuntime PRIVATE ARKEYAN_GAME_ID="racing" ARKEYAN_VERSION="${PROJECT_VERSION}")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # memory.h needs XenonUtils' byteswap.h before the C library's header with the same name.
         target_compile_options(ArkeyanWiiRuntime PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
     endif()
     # The Toy Box (ArkeyanToybox, through ArkeyanWiiGpu) then its offline defaults (ArkeyanToyboxHost), in that order.
-    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanWiiPortalHid ArkeyanWii ArkeyanWiiRecompLib ArkeyanRecompGpu
+    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanLocalPortal ArkeyanWii ArkeyanWiiRecompLib ArkeyanRecompGpu
         ArkeyanToybox ArkeyanToyboxHost ArkeyanHostFiles)
     # Its window's title, as an Xbox game's: the name and the version of games/racing/game.txt.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/racing/game.txt)
@@ -257,6 +258,9 @@ if(ARKEYAN_WII_PPC_DIR)
         COMPILE_DEFINITIONS "ARKEYAN_WINDOW_TITLE=\"${wii_name} Wii-${wii_title_version}\"")
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiRuntime racing)
+    endif()
+    if(WIN32) # UTF-8 paths: without it a folder with an accent or Cyrillic in its name is not found
+        target_sources(ArkeyanWiiRuntime PRIVATE runtime/platform/win32/SSARecomp.rc)
     endif()
     arkeyan_quality(ArkeyanWiiRuntime)
 endif()
@@ -326,7 +330,7 @@ function(arkeyan_android_game target id)
         runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
         runtime/android_guest/overlay.cpp runtime/android_guest/portal.cpp runtime/host/local_portal.cpp
         runtime/android_guest/portal_controller.cpp runtime/android_guest/portal_controller_library.cpp
-        runtime/write_watch.cpp runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
+        runtime/write_watch.cpp runtime/host/launcher_config.cpp runtime/host/log.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
     # Android: the game's APK loads it as libgame.so, SDL's activity calls its SDL_main (main.cpp).
     if(ANDROID)
@@ -347,7 +351,7 @@ function(arkeyan_android_game target id)
     file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt version REGEX "^version=")
     string(REPLACE "version=" "" version "${version}")
     target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}" ARKEYAN_GAME_VERSION="${version}"
-        SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
+        ARKEYAN_VERSION="${PROJECT_VERSION}" SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(${target})
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(${target} ${id})
@@ -396,7 +400,7 @@ endforeach()
 # The tests that build by default and need no argument (the others run from tools/test_all.sh with a disc or a scratch folder).
 arkeyan_add_tests(ArkeyanRvzTest ArkeyanPlaceSwapTest ArkeyanCtrTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanWiiPortalSessionTest ArkeyanWiiToyboxTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanTraceTest ArkeyanSchedulerTest ArkeyanNetplayTest ArkeyanFloatRulesTest ArkeyanInflateSplitTest ArkeyanSettingsTest ArkeyanSharedCollectionTest ArkeyanUwpSettingsTest ArkeyanGameOptionsTest ArkeyanAudioDeviceTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanAudioReserveTest ArkeyanPortalAsyncTest ArkeyanPortalToysTest ArkeyanFigureTest ArkeyanArtTest ArkeyanUnityAssetsTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanDatadirTest
     ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanRenderScaleTest ArkeyanPackSamplingTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanNoGpuTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanFreeVirtualTest ArkeyanPageStatesTest ArkeyanGuestHeapTest ArkeyanGuestHeapModelTest ArkeyanMemoryGuardTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanContentAsideTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanPipelineWaitTest ArkeyanClockTest ArkeyanCrashSymbolsTest ArkeyanHeapViewTest ArkeyanVulkanSupportTest ArkeyanShaderGroupTest ArkeyanBlockTexturesTest ArkeyanConstantOffsetsTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanAutoScaleTest ArkeyanFirstFrameTest
-    ArkeyanThunkSlotTest ArkeyanGuestLayoutTest ArkeyanVertexPairsTest ArkeyanFrameAnchorTest ArkeyanMrtAliasTest ArkeyanTargetWritesTest ArkeyanFloatScanTest ArkeyanStepPacerTest ArkeyanRingCursorTest ArkeyanSpinWaitTest ArkeyanRingRegistersTest ArkeyanUltrawideTest ArkeyanCommandsTest ArkeyanInputTest ArkeyanMouseTest ArkeyanTouchTest ArkeyanSsaMenuTest ArkeyanSsaPlayerTextTest ArkeyanSsaPlayerRingTest ArkeyanSsaCoopPullTest ArkeyanSsaHudEdgeTest ArkeyanAlchemyMenuTest ArkeyanJuiceMenuTest ArkeyanGuiMenuTest ArkeyanWindowSizeTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxRealCopyTest ArkeyanToyboxPutOnTest ArkeyanPauseTest ArkeyanToyboxSplitIconTest ArkeyanToyboxOnlineBannerTest ArkeyanToyboxStripTest ArkeyanToyboxNameRowTest ArkeyanToyboxStatsRowsTest ArkeyanToyboxCreationRowsTest ArkeyanToyboxSheetTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxOwnerTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxPadBindingsTest ArkeyanPlayerDevicesTest ArkeyanActiveDeviceTest
+    ArkeyanThunkSlotTest ArkeyanGuestLayoutTest ArkeyanVertexPairsTest ArkeyanFrameAnchorTest ArkeyanMrtAliasTest ArkeyanTargetWritesTest ArkeyanFloatScanTest ArkeyanStepPacerTest ArkeyanRingCursorTest ArkeyanSpinWaitTest ArkeyanRingRegistersTest ArkeyanUltrawideTest ArkeyanCommandsTest ArkeyanInputTest ArkeyanMouseTest ArkeyanTouchTest ArkeyanSsaMenuTest ArkeyanSsaPlayerTextTest ArkeyanSsaPlayerRingTest ArkeyanSsaCoopPullTest ArkeyanSsaHudEdgeTest ArkeyanAlchemyMenuTest ArkeyanJuiceMenuTest ArkeyanGuiMenuTest ArkeyanWindowSizeTest ArkeyanSecondScreenTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxRealCopyTest ArkeyanToyboxPutOnTest ArkeyanPauseTest ArkeyanToyboxSplitIconTest ArkeyanToyboxOnlineBannerTest ArkeyanToyboxStripTest ArkeyanToyboxNameRowTest ArkeyanToyboxStatsRowsTest ArkeyanToyboxCreationRowsTest ArkeyanToyboxSheetTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxOwnerTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxPadBindingsTest ArkeyanPlayerDevicesTest ArkeyanActiveDeviceTest
     ArkeyanToyboxSwapTest ArkeyanToyboxGridTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanToyboxAddListTest ArkeyanToyboxSwapHalvesTest ArkeyanGlyphModelsTest ArkeyanProfilesTest ArkeyanXamNotifyTest ArkeyanPromptTextTest ArkeyanToyboxLinkTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanCheatRulesTest ArkeyanDialogueSkipTest ArkeyanLevelCompleteTest ArkeyanFrameDrawnTest ArkeyanCompleteSaveTest ArkeyanAlchemyCompleteSaveTest ArkeyanAlchemyDialogueSkipTest ArkeyanToyTrackersTest ArkeyanAlchemyLanguageTest_swapforce ArkeyanAlchemyLanguageTest_superchargers
     ArkeyanBinkFrameTest ArkeyanBinkDisplayTest ArkeyanPresenceTest ArkeyanChestsTest ArkeyanSdlHintsTest ArkeyanPadKeyTest ArkeyanPadTwinTest ArkeyanAndroidDeviceTest ArkeyanReportTest)
 # The rasteriser test draws every case at one and several threads: minutes under the sanitizers in an emulated job.

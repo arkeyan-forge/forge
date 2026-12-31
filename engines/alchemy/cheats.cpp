@@ -1,7 +1,9 @@
 // [<game>] cheats [Alchemy] (docs/runtime/host/cheats.md): hooks that change what the game reads while a cheat is on,
 // never what it saves. Each is compiled in only for a game whose addresses.h names its function.
 // - Invincible: the damage filter of the game's debug god mode (GAME_HOOK_GodModeDamageFilter) zeroes a hit on a player
-//   hero when its flag byte (game::GodModeFlag) is set; the hook sets the byte from the cheat before each hit.
+//   hero when its flag byte (game::GodModeFlag) is set; the hook sets the byte from the cheat before each hit, for a
+//   player's Skylander or vehicle only (cheat_rules.h, GodMode; GAME_ACTOR_PLAYER: the offset of an actor's player, 0
+//   for a minion, and the next word has bit 8 for a vehicle).
 // - Infinite gold: the player stat change (GAME_HOOK_PlayerStatChange: r4 the stat, r7 the mode, f1 the amount) adds 0
 //   instead of a negative amount to the gold stat, then sets the gold stat to game::GoldCap through the same function,
 //   so the HUD and the figure's next save see it (cheat_rules.h); its variant with an explicit cap
@@ -34,7 +36,13 @@
 PPC_FUNC_IMPL(GAME_IMP(GodModeDamageFilter));
 PPC_FUNC(GAME_HOOK(GodModeDamageFilter))
 {
-    PPC_STORE_U8(game::GodModeFlag, cheats::On(cheats::Invincible) ? 1 : 0);
+    bool on = cheats::On(cheats::Invincible);
+#ifdef GAME_ACTOR_PLAYER
+    if (const uint32_t victim = PPC_LOAD_U32(ctx.r3.u32); victim != 0)
+        on = alchemy::GodMode(
+            on, PPC_LOAD_U32(victim + GAME_ACTOR_PLAYER) != 0, (PPC_LOAD_U32(victim + GAME_ACTOR_PLAYER + 4) & 8) != 0);
+#endif
+    PPC_STORE_U8(game::GodModeFlag, on ? 1 : 0);
     GAME_IMP(GodModeDamageFilter)(ctx, base);
 }
 #endif

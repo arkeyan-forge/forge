@@ -3,6 +3,7 @@
 #include "wiiu/latte/linked_hash.h"
 #include "wiiu/latte/translate.h"
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstdio>
 #include <cstring>
@@ -51,6 +52,26 @@ namespace
         words[1] = first;
         memcpy(words + 2, g_memory.Translate(address), size_t(count) * 4);
         EmitWords(words);
+    }
+
+    // A list in the console's own format, as commands of ours; false when the list is not one.
+    bool EmitHardwareList(uint32_t address, uint32_t bytes)
+    {
+        uint32_t depthScale = 0;
+        return ForEachRegister(
+            static_cast<const uint8_t*>(g_memory.Translate(address)), bytes, [&](uint32_t number, uint32_t value) {
+                static std::atomic_flag logged;
+                switch (number)
+                {
+                case hardware::DepthScale: depthScale = value; break;
+                case hardware::DepthOffset: Emit(Op::DepthRange, 0, depthScale, value); break;
+                case hardware::ClipControl: Emit(Op::ClipControl, 0, hardware::ClipBits(value)); break;
+                default:
+                    if (!logged.test_and_set())
+                        fprintf(
+                            stderr, "[wiiu] gx2: the GPU register %03X, written directly, is not supported\n", number);
+                }
+            });
     }
 
     uint32_t TargetNumber(uint32_t address, bool depth)
@@ -139,9 +160,15 @@ WIIU_EXPORT(GX2BeginDisplayListEx)
 }
 WIIU_EXPORT(GX2EndDisplayList) { Return(ctx, t_recorder.Active() ? t_recorder.End() : 0); }
 WIIU_EXPORT(GX2GetDisplayListWriteStatus) { Return(ctx, t_recorder.Active()); }
-WIIU_EXPORT(GX2DirectCallDisplayList) { Emit(Op::CallList, 0, ctx.r3.u32, ctx.r4.u32); }
+WIIU_EXPORT(GX2DirectCallDisplayList)
+{
+    if (!EmitHardwareList(ctx.r3.u32, ctx.r4.u32))
+        Emit(Op::CallList, 0, ctx.r3.u32, ctx.r4.u32);
+}
 WIIU_EXPORT(GX2CopyDisplayList)
 {
+    if (EmitHardwareList(ctx.r3.u32, ctx.r4.u32))
+        return;
     if (t_recorder.Active())
         t_recorder.Write(static_cast<const uint32_t*>(g_memory.Translate(ctx.r3.u32)), ctx.r4.u32 / 4);
     else
@@ -419,9 +446,11 @@ WIIU_EXPORT(GX2DrawIndexedEx)
 
 WIIU_EXPORT(GX2SampleTopGPUCycle) { Emit(Op::SampleClock, 0, ctx.r3.u32); }
 WIIU_EXPORT(GX2SampleBottomGPUCycle) { Emit(Op::SampleClock, 0, ctx.r3.u32); }
+WIIU_EXPORT(GX2QueryBegin) {}
+WIIU_EXPORT(GX2QueryEnd) {}
 WIIU_EXPORT(GX2QueryGetOcclusionResult)
 {
-    // The console's library has the calls that begin and end a query; this game imports none of them: always seen.
+    // shortcut: always seen, nothing is counted; a game that hides what it cannot see draws it all the same.
     if (ctx.r4.u32 != 0)
         g_memory.Write<uint64_t>(ctx.r4.u32, 0xFFFF);
     Return(ctx, 1);

@@ -25,6 +25,7 @@
 #include "host/profiles.h"
 #include "host/secure_random.h"
 #include "host/log.h"
+#include "host/log_problem.h"
 #include "platform/platform.h"
 #include "memory.h"
 #include "thread.h"
@@ -207,10 +208,8 @@ namespace netplay
             if (std::filesystem::copy_file(
                     SessionInputs(), kept, std::filesystem::copy_options::overwrite_existing, error))
                 fprintf(stderr,
-                    "[netplay] desync report: the session's inputs are in %s (replay alone with "
-                    "ARKEYAN_NETPLAY_REPLAY; "
-                    "figure changes made during the session are not in it)\n",
-                    kept.string().c_str());
+                    "[netplay] desync report: the session's inputs are in netplay-desync.rec beside this log (replay "
+                    "alone with ARKEYAN_NETPLAY_REPLAY; figure changes made during the session are not in it)\n");
             else
                 fprintf(
                     stderr, "[netplay] desync report: cannot copy the session's inputs: %s\n", error.message().c_str());
@@ -235,9 +234,16 @@ namespace netplay
                 fprintf(
                     stderr, "[netplay] session %s: %s\n", refused ? "refused" : "ended", ReasonText(failure.reason));
             }
+            auto* session = g_activeSession.load(std::memory_order_acquire);
+            // A game that closes knows the reason only: the session knows whose it was.
+            SessionFailure known = session ? session->Failure() : failure;
+            if (known.reason != failure.reason)
+                known = failure;
+            fprintf(stderr, "[netplay] end: %s (frame %llu)\n",
+                EndText(known.reason, known.fromPeer, known.established, known.silentMs).c_str(),
+                static_cast<unsigned long long>(known.atFrame));
             PlatformSetProcessAhead(false);
             fflush(stderr);
-            auto* session = g_activeSession.load(std::memory_order_acquire);
             const bool continues = session && session->ContinuingSolo() && !g_leftLocally.load();
             if (continues)
             {
@@ -307,8 +313,7 @@ namespace netplay
         {
             // Not exit(): the guest's threads are running (as at the runtime's other exits).
             fprintf(stderr, "[netplay] refused: %s\n", message);
-            fflush(stderr);
-            std::_Exit(1);
+            LogExit(1);
         }
 
         FILE* Open(const char* path, const char* mode)
@@ -521,6 +526,11 @@ namespace netplay
                         g_probe.store(this, std::memory_order_release);
                         return;
                     }
+                    fprintf(stderr, "[netplay] start: %s, %s\n", Network().host ? "host" : "guest",
+                        DescribeHello(config.hello).c_str());
+                    const char* room = arkeyanenv::Get("ARKEYAN_NETPLAY_ROOM");
+                    if (const std::string text = RoomText(room ? room : ""); !text.empty())
+                        fprintf(stderr, "[netplay] %s\n", text.c_str());
                     config.password = Network().password;
                     config.delay = Network().delay;
                     // A lost connection holds both games and resumes on its own; after a minute the player decides.

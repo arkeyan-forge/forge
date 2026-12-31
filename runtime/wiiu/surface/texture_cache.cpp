@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -32,8 +33,6 @@ namespace wiiu::surface
 
         // Frames between two checks of a texture whose pages cannot be watched and that the game did not invalidate.
         constexpr uint64_t UnwatchedCheckFrames = 16;
-        // Frames after which a texture nothing sampled gives its video memory back.
-        constexpr uint64_t UnusedFrames = 1800;
         // Uploads in a row, a frame or two apart, after which a texture is a movie's or the game's own drawing: no pack.
         constexpr uint32_t DynamicStreak = 4;
 
@@ -49,7 +48,7 @@ namespace wiiu::surface
                 return;
             va_list args;
             va_start(args, format);
-            vfprintf(stderr, format, args);
+            vfprintf(stderr, format, args); // NOLINT(clang-analyzer-valist.Uninitialized)
             va_end(args);
         }
 
@@ -470,11 +469,17 @@ namespace wiiu::surface
         // --- Copies ---
 
         // Host textures that hold copies of targets, by destination address, size and format.
-        std::map<std::array<uint32_t, 4>, gpu::Texture*> g_copies;
+        struct CopyTexture
+        {
+            gpu::Texture* texture = nullptr;
+            uint64_t used = 0;
+        };
+        std::map<std::array<uint32_t, 4>, CopyTexture> g_copies;
 
         gpu::Texture* CopyTextureFor(uint32_t address, uint32_t width, uint32_t height, gpu::Format format)
         {
-            gpu::Texture*& texture = g_copies[{ address, width, height, uint32_t(format) }];
+            auto& [texture, used] = g_copies[{ address, width, height, uint32_t(format) }];
+            used = g_frame;
             if (texture == nullptr)
             {
                 texture = gpu::CreateTexture({ .width = width,
@@ -500,8 +505,8 @@ namespace wiiu::surface
                            height = std::max(destination.height >> mip, 1u);
             const float scaleX = float(source.width) / float(from.width),
                         scaleY = float(source.height) / float(from.height);
-            auto x = [scaleX](uint32_t texel) { return uint32_t(float(texel) * scaleX + 0.5f); };
-            auto y = [scaleY](uint32_t texel) { return uint32_t(float(texel) * scaleY + 0.5f); };
+            auto x = [scaleX](uint32_t texel) { return uint32_t(std::lround(float(texel) * scaleX)); };
+            auto y = [scaleY](uint32_t texel) { return uint32_t(std::lround(float(texel) * scaleY)); };
             const gpu::Format format = from.depth ? gpu::Format::R32_FLOAT : source.format;
             const uint32_t address = SliceAddress(destination, mip, slice);
 
@@ -715,6 +720,12 @@ namespace wiiu::surface
             g_targetEpoch++;
     }
 
+    bool TargetLives(const gpu::Texture* texture)
+    {
+        return std::ranges::any_of(
+            g_targets, [&](auto& item) { return item.second.texture == texture && Holds(item.second, item.first); });
+    }
+
     gpu::Texture* TargetAt(uint32_t address)
     {
         const Target* target = LiveTarget(address);
@@ -752,6 +763,14 @@ namespace wiiu::surface
                 entry->hostHash = 0;
                 entry->packLevels = entry->packScale = 0;
             }
+        std::erase_if(g_copies, [](const auto& item) {
+            const CopyTexture& copy = item.second;
+            if (g_frame - copy.used <= UnusedFrames || TargetLives(copy.texture))
+                return false;
+            UnregisterTarget(copy.texture);
+            gpu::DestroyTexture(copy.texture);
+            return true;
+        });
     }
 
     void CopySurface(const Surface& source, uint32_t sourceMip, uint32_t sourceSlice, const Surface& destination,

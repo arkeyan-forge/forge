@@ -3,6 +3,7 @@
 #include <bit>
 #include <chrono>
 #include <cstdio>
+#include <utility>
 
 namespace netplay
 {
@@ -50,7 +51,7 @@ namespace netplay
             m_config.now = Now;
         m_lastReceive = m_config.now();
         m_started = m_pingStart = m_lastReceive;
-        m_thread = std::jthread([this](std::stop_token stop) { Run(std::move(stop)); });
+        m_thread = std::jthread([this](const std::stop_token& stop) { Run(stop); });
     }
     Session::~Session()
     {
@@ -136,14 +137,18 @@ namespace netplay
         m_localPace = m_failure.reason == EndReason::None
                           ? JudgePace(frames, waitMs, std::max<uint32_t>(m_config.hello.fps, 1), clean)
                           : SlowPc::None;
-        if (!m_pace.Next(m_localPace, m_peerPace))
+        const bool changed = m_pace.Next(m_localPace, m_peerPace);
+        m_totals.slowHere += m_pace.shown == SlowPc::ThisPc;
+        m_totals.slowThere += m_pace.shown == SlowPc::OtherPc;
+        if (!changed)
             return;
         const SlowPc verdict = m_pace.shown;
         static constexpr const char* Verdicts[] = { "no PC named", "this PC is slowing the game down",
             "the other player's PC is slowing the game down" };
-        fprintf(stderr, "[netplay] %llu FPS of %u, waited %llu %% of the time: %s\n",
+        fprintf(stderr, "[netplay] %llu FPS of %u, waited %llu %% of the time: %s (frame %llu)\n",
             static_cast<unsigned long long>((frames[0] + frames[1] + frames[2]) / 3), m_config.hello.fps,
-            static_cast<unsigned long long>(std::min<uint64_t>(waitMs / 30, 100)), Verdicts[size_t(verdict)]);
+            static_cast<unsigned long long>(std::min<uint64_t>(waitMs / 30, 100)), Verdicts[size_t(verdict)],
+            static_cast<unsigned long long>(m_next));
     }
     // Every 30 s of a session, one line of how the link went, in words and counts (players share their logs): a
     // report of a slow online game then shows whether the network, the loss or the other PC held it.
@@ -169,14 +174,52 @@ namespace netplay
         fprintf(stderr,
             "[netplay] link: round trip %llu ms (%llu to %llu), input delay %u, sent %llu packets and %llu KB, "
             "received "
-            "%llu and %llu KB, lost %llu, waited %llu ms in %llu frames (30 s)\n",
+            "%llu and %llu KB, lost %llu, waited %llu ms in %llu frames (30 s, to frame %llu)\n",
             static_cast<unsigned long long>(m_rtt == UINT64_MAX ? 0 : m_rtt),
             static_cast<unsigned long long>(minPing == UINT64_MAX ? 0 : minPing),
             static_cast<unsigned long long>(maxPing), m_localDelay ? m_localDelay : m_delay,
             static_cast<unsigned long long>(sent), static_cast<unsigned long long>(sentBytes / 1024),
             static_cast<unsigned long long>(received), static_cast<unsigned long long>(receivedBytes / 1024),
             static_cast<unsigned long long>(lost), static_cast<unsigned long long>(waitMs),
-            static_cast<unsigned long long>(frames));
+            static_cast<unsigned long long>(frames), static_cast<unsigned long long>(m_next));
+        ReportTotals();
+    }
+    // The whole session until now, each 30 s and at its end: a report's summary shows the last one (host/log_text.cpp),
+    // so a game that was killed has it too.
+    void Session::ReportTotals()
+    {
+        const auto count = [](uint64_t value) { return static_cast<unsigned long long>(value); };
+        const uint64_t now = m_config.now(), played = std::max<uint64_t>(now - m_totals.since, 1);
+        const uint64_t cut = std::max(m_totals.longestCut, m_connectionLost ? now - m_lostSince : 0);
+        const uint64_t cuts = m_reconnects + m_connectionLost;
+        uint64_t pings = 0, seen = 0, typical = 0, worst = 0;
+        for (const uint32_t times : m_totals.roundTrips)
+            pings += times;
+        for (size_t ms = 0; ms < m_totals.roundTrips.size(); ++ms)
+            if (const uint32_t times = m_totals.roundTrips[ms])
+            {
+                if (seen * 2 < pings)
+                    typical = ms;
+                seen += times;
+                worst = ms;
+            }
+        char slow[96] = "", lost[96] = "", repairs[48] = "";
+        if (m_totals.slowHere || m_totals.slowThere)
+            snprintf(slow, sizeof slow, "; slowed down by this PC for %llu s, by the other PC for %llu s",
+                count(m_totals.slowHere), count(m_totals.slowThere));
+        if (cuts)
+            snprintf(lost, sizeof lost, "; connection cut %llu time%s, %llu.%llu s at the longest", count(cuts),
+                cuts == 1 ? "" : "s", count(cut / 1000), count(cut / 100 % 10));
+        if (m_resyncs)
+            snprintf(repairs, sizeof repairs, "; %llu desync%s repaired", count(m_resyncs), m_resyncs == 1 ? "" : "s");
+        fprintf(stderr,
+            "[netplay] totals: %llu min %llu s, %llu frames; round trip %llu ms, %llu%s at worst; input delay %u "
+            "frames "
+            "(%u to %u, %llu changes); waited %llu %% of the time for the other player; %llu packets lost%s%s%s\n",
+            count(played / 60000), count(played / 1000 % 60), count(m_next), count(typical), count(worst),
+            worst + 1 == m_totals.roundTrips.size() ? " or more" : "", m_localDelay, m_totals.lowDelay,
+            m_totals.highDelay, count(m_delayChanges), count(std::min<uint64_t>(m_totals.waitMs * 100 / played, 100)),
+            count(m_lost), slow, lost, repairs);
     }
     void Session::CountInputWait(uint64_t waited)
     {
@@ -184,6 +227,7 @@ namespace netplay
         ++counters.frames;
         counters.loading = counters.loading || (m_config.loading && m_config.loading());
         counters.waitMs += waited;
+        m_totals.waitMs += waited;
         counters.waited += waited > 0;
     }
     SessionStats Session::Stats() const
@@ -284,8 +328,9 @@ namespace netplay
         {
             m_connectionLost = true;
             m_lostSince = m_lastReceive;
-            fprintf(stderr, "[netplay] connection lost: nothing received for %llu ms; trying to reconnect\n",
-                static_cast<unsigned long long>(silent));
+            fprintf(stderr,
+                "[netplay] connection lost: nothing received for %llu ms; trying to reconnect (frame %llu)\n",
+                static_cast<unsigned long long>(silent), static_cast<unsigned long long>(m_next));
             m_changed.notify_all();
         }
         if (m_connectionLost && !m_askContinue && now - m_lostSince >= m_config.timeoutMs)
@@ -328,7 +373,9 @@ namespace netplay
     {
         if (m_failure.reason == EndReason::None)
         {
-            m_failure = { reason, frame, local, remote };
+            m_failure = { reason, frame, local, remote, false, m_established, m_next, m_config.now() - m_lastReceive };
+            if (m_established)
+                ReportTotals();
             m_changed.notify_all();
         }
     }
@@ -364,7 +411,8 @@ namespace netplay
                 End(repairing ? EndReason::Desync : EndReason::Timeout, m_hashFrame, m_hash, m_peerHash);
             if (!warned && m_failure.reason == EndReason::None && elapsed >= m_config.waitingMs)
             {
-                fprintf(stderr, "[netplay] waiting for the other player\n");
+                fprintf(stderr, "[netplay] waiting for the other player (frame %llu)\n",
+                    static_cast<unsigned long long>(m_next));
                 warned = true;
                 m_waiting = true;
                 m_waitSince = start;
@@ -380,6 +428,14 @@ namespace netplay
         std::unique_lock lock(m_mutex);
         if (!Wait(lock, [&] { return m_ready && (!m_config.hello.host || m_peerReady); }))
             return false;
+        if (!m_established)
+        {
+            m_totals.since = m_config.now();
+            m_totals.lowDelay = m_totals.highDelay = m_localDelay;
+            fprintf(stderr, "[netplay] connected after %.1f s: round trip %llu ms, input delay %u frames\n",
+                double(m_totals.since - m_started) / 1000.0,
+                static_cast<unsigned long long>(m_rtt == UINT64_MAX ? 0 : m_rtt), m_localDelay);
+        }
         m_established = true;
         return true;
     }
@@ -423,17 +479,24 @@ namespace netplay
         else
             m_calmChecks = 0;
         // A lower delay that holds for 40 checks: the waits are gone, the next drop needs five calm checks again.
-        if (m_checksSinceDrop && m_localDelay == before && ++m_checksSinceDrop > 40)
+        if (m_checksSinceDrop && m_localDelay == before)
         {
-            m_calmNeeded = 5;
-            m_checksSinceDrop = 0;
+            m_checksSinceDrop++;
+            if (m_checksSinceDrop > 40)
+            {
+                m_calmNeeded = 5;
+                m_checksSinceDrop = 0;
+            }
         }
         if (m_localDelay != before)
         {
             ++m_delayChanges;
-            fprintf(stderr, "[netplay] input delay %u -> %u frames (round trip %llu ms, waited %llu ms in 30 frames)\n",
+            m_totals.lowDelay = std::min(m_totals.lowDelay, m_localDelay);
+            m_totals.highDelay = std::max(m_totals.highDelay, m_localDelay);
+            fprintf(stderr,
+                "[netplay] input delay %u -> %u frames (round trip %llu ms, waited %llu ms in 30 frames, frame %llu)\n",
                 before, m_localDelay, static_cast<unsigned long long>(worst),
-                static_cast<unsigned long long>(m_recentWaitMs));
+                static_cast<unsigned long long>(m_recentWaitMs), static_cast<unsigned long long>(frame));
         }
         m_recentWaitMs = 0;
     }
@@ -1011,9 +1074,15 @@ namespace netplay
                 return;
             m_transport->AcceptPeer();
             m_peer = packet.hello;
-            m_havePeer = true;
+            const bool known = std::exchange(m_havePeer, true);
             m_key = m_config.hello.host ? SessionKey(m_password, m_config.hello.nonce, m_peer.nonce)
                                         : SessionKey(m_password, m_peer.nonce, m_config.hello.nonce);
+            if (!known)
+                fprintf(stderr, "[netplay] mark %s: the other game answered after %.1f s: %s\n",
+                    (m_config.hello.host ? LogMark(m_config.hello.nonce, m_peer.nonce)
+                                         : LogMark(m_peer.nonce, m_config.hello.nonce))
+                        .c_str(),
+                    double(m_config.now() - m_started) / 1000.0, DescribeHello(m_peer).c_str());
             const auto problem =
                 m_config.hello.host == m_peer.host ? EndReason::Seats : CompareHello(m_config.hello, m_peer);
             if (problem != EndReason::None)
@@ -1031,7 +1100,9 @@ namespace netplay
         m_lastReceive = m_config.now();
         if (m_connectionLost)
         {
-            fprintf(stderr, "[netplay] reconnected after %.1f s\n", double(m_lastReceive - m_lostSince) / 1000.0);
+            fprintf(stderr, "[netplay] reconnected after %.1f s (frame %llu)\n",
+                double(m_lastReceive - m_lostSince) / 1000.0, static_cast<unsigned long long>(m_next));
+            m_totals.longestCut = std::max(m_totals.longestCut, m_lastReceive - m_lostSince);
             m_connectionLost = m_askContinue = false;
             ++m_reconnects;
             m_changed.notify_all();
@@ -1059,6 +1130,7 @@ namespace netplay
                 auto& counters = Counters();
                 counters.minPing = std::min(counters.minPing, m_rtt);
                 counters.maxPing = std::max(counters.maxPing, m_rtt);
+                ++m_totals.roundTrips[size_t(std::min<uint64_t>(m_rtt, m_totals.roundTrips.size() - 1))];
                 m_pingSamples[m_pingSamplesCount++ % m_pingSamples.size()] = { m_config.now(), m_rtt };
                 ++m_pings;
                 ++m_ping;
@@ -1152,13 +1224,16 @@ namespace netplay
             // Kept only for a checkpoint still to come: one already passed is never posted again.
             if (packet.reason == EndReason::Desync && packet.hashFrame > m_hashFrame)
                 m_peerEnd = { packet.reason, packet.hashFrame, packet.value, packet.hash };
-            else
+            else if (m_failure.reason == EndReason::None)
+            {
                 End(packet.reason, packet.hashFrame, packet.value, packet.hash);
+                m_failure.fromPeer = true;
+            }
             break;
         }
         m_changed.notify_all();
     }
-    void Session::Run(std::stop_token stop)
+    void Session::Run(const std::stop_token& stop)
     {
         std::unique_lock lock(m_mutex);
         while (!stop.stop_requested())

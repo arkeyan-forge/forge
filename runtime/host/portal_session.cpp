@@ -1,4 +1,5 @@
 #include "host/portal_session.h"
+#include "host/collection/collection.h"
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include "host/figures/figure_tag.h"
@@ -30,6 +31,11 @@ namespace localportal
                 fprintf(stderr, "[portal] %s: the 2016 sector keys of a virtual toy set\n", path.c_str());
             return true;
         }
+
+        bool InCollection(const std::string& path)
+        {
+            return datadir::FromText(path).parent_path() == datadir::FromText(collection::Folder());
+        }
     }
 
     std::filesystem::path SessionFolder(std::string_view gameId)
@@ -47,10 +53,11 @@ namespace localportal
         return datadir::Root() / "Collection";
     }
 
-    Session::Session(const std::filesystem::path& folder, std::filesystem::path collection)
-        : m_state(folder / "portal.txt"), m_collection(std::move(collection))
+    Session::Session(const std::filesystem::path& folder, std::filesystem::path collection, const PortalModel& model,
+        std::string game)
+        : m_state(folder / "portal.txt"), m_collection(std::move(collection)), m_game(std::move(game))
     {
-        m_portal.SetModel(*FindPortalModel(reinterpret_cast<const uint8_t*>("\x02\x0A\x03\x02"), 4));
+        m_portal.SetModel(model);
         m_portal.SetStatusInterval(std::chrono::milliseconds(20));
     }
 
@@ -59,6 +66,36 @@ namespace localportal
         const std::filesystem::path path = datadir::FromText(entry);
         std::error_code error;
         return path.is_absolute() || std::filesystem::exists(path, error) ? entry : datadir::Text(m_collection / path);
+    }
+
+    bool Session::Holds(const std::string& path)
+    {
+        for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)
+            if (datadir::FromText(m_portal.SlotPath(slot)) == datadir::FromText(path)) // either separator on Windows
+                return true;
+        return false;
+    }
+
+    // As host/portal.cpp: a figure on the portal is the game's alone, the launcher and the other games leave it.
+    bool Session::Lock(const std::string& path)
+    {
+        if (!InCollection(path) || (m_copies != nullptr ? m_copies->LockForSlot(path) : collection::Lock(path, m_game)))
+            return true;
+        fprintf(stderr, "[portal] %s is in use by %s\n", path.c_str(), collection::GetLock(path).game.c_str());
+        return false;
+    }
+
+    void Session::Unlock(const std::string& path)
+    {
+        if (!path.empty() && InCollection(path) && !Holds(path))
+            collection::Unlock(path);
+    }
+
+    void Session::Unlock()
+    {
+        for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)
+            if (const std::string path = m_portal.SlotPath(slot); !path.empty() && InCollection(path))
+                collection::Unlock(path);
     }
 
     int Session::Place(const std::string& entry, int wanted)
@@ -106,42 +143,65 @@ namespace localportal
             fprintf(stderr, "[portal] %s is not a figure dump (1 KB tag image)\n", path.c_str());
             return -1;
         }
+        if (!Lock(path))
+            return -1;
         const int slot = m_portal.Place(data, path, wanted);
-        if (slot >= 0)
-            Save();
+        if (slot < 0)
+        {
+            Unlock(path);
+            return -1;
+        }
+        if (InCollection(path))
+            collection::Touch(path, m_game);
+        Save();
         return slot;
     }
 
     void Session::Remove(int slot)
     {
+        const std::string path = m_portal.SlotPath(slot);
         m_portal.Remove(slot);
+        Unlock(path);
         Save();
     }
 
     bool Session::Replace(const std::vector<PortalFigureChange>& changes)
     {
         std::vector<PortalSlots::Replacement> replacements;
+        std::vector<std::string> before;
+        const auto refuse = [&] {
+            for (const PortalSlots::Replacement& replacement : replacements)
+                Unlock(replacement.path);
+            return false;
+        };
         for (const PortalFigureChange& change : changes)
         {
+            before.push_back(m_portal.SlotPath(change.slot));
             PortalSlots::Replacement replacement{ change.slot, std::nullopt, {} };
             if (!change.path.empty())
             {
                 replacement.path = FigurePath(change.path);
                 FigureData data;
-                if (!Load(replacement.path, data))
-                    return false;
+                if (!Load(replacement.path, data) || !Lock(replacement.path))
+                    return refuse();
                 replacement.data = data;
             }
             replacements.push_back(std::move(replacement));
         }
         if (!m_portal.Replace(replacements))
-            return false;
+            return refuse();
+        for (const std::string& path : before)
+            Unlock(path);
+        for (const PortalSlots::Replacement& replacement : replacements)
+            if (replacement.data && InCollection(replacement.path))
+                collection::Touch(replacement.path, m_game);
         Save();
         return true;
     }
 
     void Session::RemoveAll()
     {
+        Unlock();
         for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)
             m_portal.Remove(slot);
         Save();
@@ -150,27 +210,31 @@ namespace localportal
     std::vector<std::string> Session::Figures() const
     {
         std::vector<std::string> figures;
-        std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(m_collection, error))
+        std::error_code error, status;
+        for (std::filesystem::directory_iterator entry(m_collection, error), end; !error && entry != end;
+            entry.increment(error))
         {
-            std::string extension = datadir::Text(entry.path().extension());
+            std::string extension = datadir::Text(entry->path().extension());
             std::transform(extension.begin(), extension.end(), extension.begin(),
                 [](char c) { return char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
-            if (entry.is_regular_file(error) && (extension == ".sky" || extension == ".bin" || extension == ".dmp"))
-                figures.push_back(datadir::Text(entry.path()));
+            if (entry->is_regular_file(status) && (extension == ".sky" || extension == ".bin" || extension == ".dmp"))
+                figures.push_back(datadir::Text(entry->path()));
         }
         std::sort(figures.begin(), figures.end());
         return figures;
     }
 
-    void Session::Start(const char* entries)
+    void Session::Start(const char* entries, bool lasting)
     {
+        m_lasting = lasting;
         if (entries == nullptr)
         {
-            Restore();
+            if (lasting)
+                Restore();
             return;
         }
         m_restoring = true;
+        Unlock();
         for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)
             m_portal.Remove(slot);
         const std::string list(entries);
@@ -206,7 +270,7 @@ namespace localportal
 
     void Session::Save()
     {
-        if (m_restoring)
+        if (m_restoring || !m_lasting)
             return;
         std::string text;
         for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)

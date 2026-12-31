@@ -1,15 +1,23 @@
 #include "host/local_portal.h"
+#include "host/collection/collection.h"
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include "host/portal.h"
 #include "host/portal_async.h"
+#include "host/portal_identity.h"
 #include "host/portal_session.h"
+#include "host/portal_speaker.h"
 #include "host/portal_traffic.h"
 #include "host/toybox_host.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
+#include <cstring>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -21,34 +29,74 @@ namespace
     class ObservedPortal final : public PortalBackend
     {
     public:
-        void Attach(PortalBackend* inner)
+        void Attach(PortalBackend* inner, bool real)
         {
             std::lock_guard lock(m_mutex);
             m_inner = inner;
+            m_real = real;
+            m_idLength = 0;
+            m_answers.clear();
             m_traffic = {};
         }
-        const char* Name() const override { return m_inner != nullptr ? m_inner->Name() : "none"; }
-        bool IsConnected() override { return m_inner != nullptr && m_inner->IsConnected(); }
-        bool IsOpen() override { return m_inner != nullptr && m_inner->IsOpen(); }
+        const char* Name() const override { return m_inner != nullptr ? m_inner.load()->Name() : "none"; }
+        bool IsConnected() override
+        {
+            PortalBackend* const inner = m_inner; // the game's threads still ask while PortalShutdown takes it away
+            return inner != nullptr && inner->IsConnected();
+        }
+        bool IsOpen() override
+        {
+            PortalBackend* const inner = m_inner;
+            return inner != nullptr && inner->IsOpen();
+        }
         bool Write(const uint8_t* command, size_t size) override
         {
+            std::lock_guard lock(m_mutex);
+            if (m_inner == nullptr)
+                return false;
+            m_traffic.Command(command, size, SDL_GetTicksNS());
+            if (size >= 2 && command[0] == 'M')
             {
-                std::lock_guard lock(m_mutex);
-                m_traffic.Command(command, size, SDL_GetTicksNS());
+                if (command[1] != 0)
+                    HostSpeakerStream().Start();
+                else
+                    HostSpeakerStream().Stop();
+                // As host/portal.cpp: a real portal without a speaker may never answer, and Trap Team reads no figure
+                // until it has.
+                if (m_real && m_idLength != 0 && !PortalModelHasSpeaker(m_id, m_idLength))
+                {
+                    m_answers.push_back({ 'M', command[1], 0, 0x19 });
+                    return true;
+                }
             }
-            return m_inner != nullptr && m_inner->Write(command, size);
+            return m_inner.load()->Write(command, size);
         }
         size_t Read(uint8_t* report, size_t capacity) override
         {
-            const size_t size = m_inner != nullptr ? m_inner->Read(report, capacity) : 0;
             std::lock_guard lock(m_mutex);
-            m_traffic.Report(report, size, SDL_GetTicksNS());
+            if (!m_answers.empty() && capacity >= 4)
+            {
+                const size_t size = std::min(capacity, m_answers.front().size());
+                memcpy(report, m_answers.front().data(), size);
+                m_answers.pop_front();
+                return size;
+            }
+            const size_t size = m_inner != nullptr ? m_inner.load()->Read(report, capacity) : 0;
+            if (m_real && size > 0 && report[0] == 'R')
+                ReadId(report, size);
+            if (m_traffic.Report(report, size, SDL_GetTicksNS()) != 0)
+                HostSpeakerStream().Flush();
             return size;
         }
-        bool TakesSound() override { return m_inner != nullptr && m_inner->TakesSound(); }
+        bool TakesSound() override
+        {
+            PortalBackend* const inner = m_inner;
+            return inner != nullptr && inner->TakesSound();
+        }
         bool WriteSound(const uint8_t* block, size_t size) override
         {
-            return m_inner != nullptr && m_inner->WriteSound(block, size);
+            PortalBackend* const inner = m_inner;
+            return inner != nullptr && inner->WriteSound(block, size);
         }
 
         PortalSlotSeen Seen(int slot)
@@ -68,20 +116,67 @@ namespace
         }
 
     private:
+        // A real portal's answer to 'R': its model, logged once per distinct id.
+        void ReadId(const uint8_t* report, size_t size)
+        {
+            uint8_t id[4];
+            size_t length;
+            if (!PortalIdFromReset(report, size, id, length) || (length == m_idLength && memcmp(m_id, id, length) == 0))
+                return;
+            memcpy(m_id, id, length);
+            m_idLength = length;
+            fprintf(stderr, "[portal] model: %s\n", DescribePortal(nullptr, id, length).c_str());
+        }
+
         std::mutex m_mutex;
-        PortalBackend* m_inner = nullptr;
+        std::atomic<PortalBackend*> m_inner{ nullptr }; // changed under m_mutex
+        bool m_real = false;
+        uint8_t m_id[4] = {};
+        size_t m_idLength = 0;
+        std::deque<std::array<uint8_t, PortalReportSize>> m_answers; // given in place of a real portal, read first
         PortalTraffic m_traffic;
     };
 
     ObservedPortal g_observed;
-    std::unique_ptr<PortalBackend> g_real;
-    // The emulated portal's session; the Toy Box's thread and the main thread change it, under g_sessionMutex.
+    std::atomic<bool> g_sound{ true };
+    bool g_keepRealCopies = false;
+    // The Toy Box's seats: the emulated portal's session, or the virtual seats beside a real portal's toys. The Toy Box's
+    // thread and the main thread change them, under g_sessionMutex.
     std::mutex g_sessionMutex;
+    std::unique_ptr<CollectionCopies> g_copies; // with a mixed portal and the setting on
     std::unique_ptr<localportal::Session> g_session;
+    std::unique_ptr<PortalBackend> g_real; // the mixed portal, or the real one alone; it uses the two above
+    MixedPortal* g_mixed = nullptr;        // g_real
+    AsyncPortal* g_async = nullptr;        // the real portal's device: behind g_mixed, or alone
     int g_hotkeyFigure = -1, g_hotkeySlot = -1;
     std::atomic<int> g_addKey{ SDL_SCANCODE_F7 }, g_clearKey{ SDL_SCANCODE_F8 };
 
-    void Attach(PortalBackend* backend) { g_observed.Attach(backend); }
+    std::unique_ptr<localportal::Session> OpenSession()
+    {
+        return std::make_unique<localportal::Session>(localportal::SessionFolder(ARKEYAN_GAME_ID),
+            localportal::CollectionFolder(), LocalPortalModel(ARKEYAN_GAME_ID), ARKEYAN_GAME_ID);
+    }
+
+    // The real portal `mode` asks for, plugged in or not; null: this computer has no way to one.
+    std::unique_ptr<PortalBackend> OpenPortal(
+        const std::string& mode, std::unique_ptr<PortalBackend> (*createUsb)(), const char*& kind)
+    {
+        kind = "fake-real";
+        if (mode == "fake-real") // tests (portal_backend.h)
+        {
+            const char* dumps = arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL");
+            return CreateFakeRealPortal(dumps != nullptr ? dumps : "", LocalPortalModel(ARKEYAN_GAME_ID));
+        }
+        kind = "hid";
+        auto device = mode != "usb" ? CreateHidPortal() : nullptr;
+        if (createUsb != nullptr && mode != "hid" && (device == nullptr || !device->IsConnected()))
+            if (auto usb = createUsb(); usb != nullptr && (device == nullptr || usb->IsConnected()))
+            {
+                device = std::move(usb);
+                kind = "usb";
+            }
+        return device;
+    }
 }
 
 namespace localportal
@@ -89,9 +184,16 @@ namespace localportal
     PortalBackend* Start(std::unique_ptr<PortalBackend> (*createUsb)())
     {
         std::lock_guard lock(g_sessionMutex);
-        Attach(nullptr);
-        g_session.reset();
+        g_observed.Attach(nullptr, false);
+        g_mixed = nullptr;
+        g_async = nullptr;
         g_real.reset();
+        if (g_session != nullptr)
+            g_session->Unlock();
+        g_session.reset();
+        if (g_copies != nullptr)
+            g_copies->UnlockAll();
+        g_copies.reset();
         g_hotkeyFigure = g_hotkeySlot = -1;
         const char* choice = arkeyanenv::Get("ARKEYAN_PORTAL");
         const std::string mode = choice != nullptr ? choice : "auto";
@@ -100,22 +202,39 @@ namespace localportal
             fprintf(stderr, "[portal] disabled\n");
             return nullptr;
         }
-        if (mode == "auto" || mode == "real" || mode == "hid" || (mode == "usb" && createUsb != nullptr))
+        const char* place = arkeyanenv::Get("ARKEYAN_PORTAL_PLACE");
+        if (const int cleared = collection::ClearStaleLocks())
+            fprintf(stderr, "[portal] %d lock(s) left by programs that are gone removed\n", cleared);
+        if (mode == "auto" || mode == "real" || mode == "hid" || mode == "fake-real" ||
+            (mode == "usb" && createUsb != nullptr))
         {
-            auto device = mode != "usb" ? CreateHidPortal() : nullptr;
-            const char* kind = "hid";
-            if (createUsb != nullptr && mode != "hid" && (device == nullptr || !device->IsConnected()))
-                if (auto usb = createUsb(); usb != nullptr && (device == nullptr || usb->IsConnected()))
-                {
-                    device = std::move(usb);
-                    kind = "usb";
-                }
+            const char* kind;
+            auto device = OpenPortal(mode, createUsb, kind);
             const bool connected = device != nullptr && device->IsConnected();
             if (device != nullptr && (connected || mode != "auto"))
             {
-                g_real = std::make_unique<AsyncPortal>(std::move(device), connected);
-                Attach(g_real.get());
+                auto async = std::make_unique<AsyncPortal>(std::move(device), connected);
+                g_async = async.get();
+                g_real = std::move(async);
                 fprintf(stderr, "[portal] %s%s\n", kind, connected ? "" : " (waiting for a portal)");
+                if (const char* seats = arkeyanenv::Get("ARKEYAN_PORTAL_VIRTUAL");
+                    seats == nullptr || std::string(seats) != "0")
+                {
+                    g_session = OpenSession();
+                    auto mixed = std::make_unique<MixedPortal>(std::move(g_real), g_session->Backend());
+                    g_mixed = mixed.get();
+                    if (g_keepRealCopies)
+                    {
+                        g_copies = std::make_unique<CollectionCopies>(ARKEYAN_GAME_ID);
+                        g_mixed->SetCopies(g_copies.get());
+                        g_session->SetCopies(g_copies.get());
+                    }
+                    g_session->Start(place, false);
+                    g_real = std::move(mixed);
+                    fprintf(stderr, "[portal] mixed: the real portal's toys and the Toy Box's virtual seats%s\n",
+                        g_copies != nullptr ? ", with a copy of each real toy" : "");
+                }
+                g_observed.Attach(g_real.get(), true);
                 return &g_observed;
             }
             if (mode != "auto")
@@ -124,9 +243,9 @@ namespace localportal
                 return nullptr;
             }
         }
-        g_session = std::make_unique<Session>(SessionFolder(ARKEYAN_GAME_ID), CollectionFolder());
-        g_session->Start(arkeyanenv::Get("ARKEYAN_PORTAL_PLACE"));
-        Attach(&g_session->Backend());
+        g_session = OpenSession();
+        g_session->Start(place);
+        g_observed.Attach(&g_session->Backend(), false);
         fprintf(stderr, "[portal] emulated\n");
         return &g_observed;
     }
@@ -149,8 +268,7 @@ namespace localportal
     }
 }
 
-// The host/portal.h functions the Toy Box calls, over this portal. No online play, mixed portal or
-// copies of real toys: those answer "none".
+// The host/portal.h functions the Toy Box calls, over this portal. No online play.
 
 const char* ToyboxGameId() { return ARKEYAN_GAME_ID; }
 
@@ -162,30 +280,55 @@ bool PortalIsEmulated()
 
 bool PortalIsConnected() { return g_observed.IsConnected(); }
 
-void PortalShutdown() {}
+void PortalShutdown()
+{
+    std::lock_guard lock(g_sessionMutex);
+    g_observed.Attach(nullptr, false); // the title's own commands must not follow the deactivation
+    if (g_session != nullptr)
+        g_session->Unlock();
+    if (g_copies != nullptr)
+        g_copies->UnlockAll();
+    if (g_async == nullptr)
+        return;
+    const uint8_t deactivate[] = { 'A', 0x00 };
+    if (g_async->Write(deactivate, sizeof(deactivate)))
+        fprintf(stderr, "[portal] deactivated at exit%s\n",
+            g_async->Drain(std::chrono::milliseconds(250)) ? "" : " (not sent in time)");
+}
 
-bool PortalIsMixed() { return false; }
+bool PortalIsMixed() { return g_mixed != nullptr; }
 
-bool PortalSlotIsReal(int) { return false; }
+bool PortalSlotIsReal(int slot) { return g_mixed != nullptr && g_mixed->IsRealSlot(slot); }
 
 bool PortalSeatWritable(int) { return true; }
 
 int PortalOnlineSlot(int, int) { return -1; }
 
-bool PortalKeepsRealCopies() { return false; }
+void PortalSetKeepRealCopies(bool on) { g_keepRealCopies = on; }
 
-std::vector<PortalRealChoice> PortalRealChoices() { return {}; }
+bool PortalKeepsRealCopies() { return g_copies != nullptr; }
 
-void PortalChooseReal(const std::string&, bool) {}
+std::vector<PortalRealChoice> PortalRealChoices()
+{
+    return g_copies != nullptr ? g_copies->Choices() : std::vector<PortalRealChoice>{};
+}
 
-uint64_t PortalRealWriteFailures() { return 0; }
+void PortalChooseReal(const std::string& path, bool keepToy)
+{
+    if (g_copies != nullptr)
+        g_copies->Choose(path, keepToy);
+}
+
+uint64_t PortalRealWriteFailures() { return g_copies != nullptr ? g_copies->Failures() : 0; }
 
 std::string PortalSessionFolder() { return datadir::Text(localportal::SessionFolder(ARKEYAN_GAME_ID)); }
 
 std::string PortalSlotFigure(int slot)
 {
     std::lock_guard lock(g_sessionMutex);
-    return g_session != nullptr && slot >= 0 && slot < PortalSlotCount ? g_session->SlotPath(slot) : std::string();
+    return g_session != nullptr && slot >= 0 && slot < PortalSlotCount && !PortalSlotIsReal(slot)
+               ? g_session->SlotPath(slot)
+               : std::string();
 }
 
 int PortalPlaceFigure(const std::string& path) { return PortalPlaceFigureAt(path, -1); }
@@ -204,7 +347,9 @@ int PortalPlaceFigureAt(const std::string& path, int slot)
 bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
 {
     std::lock_guard lock(g_sessionMutex);
-    return g_session != nullptr && g_session->Replace(changes);
+    return g_session != nullptr && std::none_of(changes.begin(), changes.end(), [](const PortalFigureChange& change) {
+        return PortalSlotIsReal(change.slot);
+    }) && g_session->Replace(changes);
 }
 
 void PortalRemoveFigure(int slot)
@@ -260,6 +405,27 @@ PortalSlotSeen PortalSeen(int slot) { return g_observed.Seen(slot); }
 PortalLightState PortalLight() { return g_observed.Light(); }
 
 uint64_t PortalResets() { return g_observed.Resets(); }
+
+// shortcut: always the computer's sound, never a real portal's own speaker; WriteSound takes the Xbox 360's coded
+// blocks, so a real Traptanium portal here needs a way to send it samples.
+void PortalSpeakerSamples(const int16_t* samples, size_t count)
+{
+    if (g_sound)
+        HostSpeakerStream().PushSamples(samples, count);
+}
+
+void PortalSetSound(bool on)
+{
+    g_sound = on;
+    if (!on)
+        HostSpeakerStream().Flush();
+}
+
+bool PortalGameHasSpeaker()
+{
+    const PortalModel& model = LocalPortalModel(ARKEYAN_GAME_ID);
+    return PortalModelHasSpeaker(model.id, model.idLength);
+}
 
 // The host's USB backends (Linux, Windows) log the portal's reports when asked, as on the Xbox host (host/portal.cpp).
 bool PortalLogEnabled()

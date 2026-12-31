@@ -1015,7 +1015,7 @@ namespace
                 printf("  %s: %zu glyph, %zu rim and %zu arc pixels\n", name, glyph, rim, arc);
                 CHECK(!icon.Empty() && glyph > 100 && rim == 0 && arc < 60);
             }
-        if (strcmp(game, "swapforce") == 0)
+        if (strncmp(game, "swapforce", 9) == 0)
             for (const char* name : { "swap_climber", "swap_bouncer", "swap_teleporter" })
             {
                 const collection::Image icon = load(name);
@@ -1125,7 +1125,7 @@ namespace
         // [SwapForce] [SuperChargers] Every hat the game has its icon now, a square picture, which HatIconPath finds.
         const collection::Catalogue& hats = collection::Catalogue::Get();
         const collection::Game* hatGame = hats.FindGame(game);
-        const bool hasHatIcons = strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0;
+        const bool hasHatIcons = strncmp(game, "swapforce", 9) == 0 || strcmp(game, "superchargers") == 0;
         int withIcon = 0;
         for (const auto& [hat, name] : hatGame != nullptr ? hatGame->hats : std::map<uint16_t, std::string>{})
             if (!hats.HatIcon(hat).empty() &&
@@ -1145,7 +1145,7 @@ namespace
         // The upgrades' pictures: every upgrade of Eruptor's has its picture (Swap Force and later: the tree's landscape
         // preview, about 1.4:1; SSA, Giants, Trap Team: the upgrade's pose), which UpgradeIconPath finds; read once.
         const bool imaginators = strncmp(game, "imaginators", 11) == 0; // either edition
-        const bool later = strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || imaginators;
+        const bool later = strncmp(game, "swapforce", 9) == 0 || strcmp(game, "superchargers") == 0 || imaginators;
         const int minimumIcons = later ? 900 : strcmp(game, "ssa") == 0 ? 350 : 600;
         const bool ownUpgrades = strcmp(game, "ssa_wiiu") != 0; // its texts, in Japanese alone, are not read
         if (ownUpgrades)
@@ -1197,7 +1197,7 @@ namespace
         CHECK(imaginators ? (w == 458 && (h == 243 || h == 242)) : (w >= 512 && h >= 200 && w > h));
         // [SwapForce] No picture of the logo on the disc is larger than 872x400: the title screen's lossless 32-bit one
         // (juicestandard_title_00) is the sharpest, the DXT5 copy of it (title_10) the same size.
-        CHECK(strcmp(game, "swapforce") != 0 || (w == 872 && h == 400));
+        CHECK(strncmp(game, "swapforce", 9) != 0 || (w == 872 && h == 400));
         size(art::CachedPath(game, art::Role::Background), w, h);
         printf(", background %dx%d\n", w, h);
         // [Imaginators, SuperChargers] the dashboard's 1920x1080 backdrop (nxeart) or a menu picture.
@@ -1245,7 +1245,7 @@ namespace
         // alternate each): their own game's disc gives them a picture (docs/runtime/host/game_art.md).
         // [SuperChargers] 2: the UFO Hat (only its variant's) and Threat Rocket (a racing villain's vehicle, no badge);
         // [Imaginators] Threat Rocket and its Mystery Chest (no badge); its UFO Hat has one (tools/catalogue_tables.py).
-        CHECK(drawn == (strcmp(game, "trapteam") == 0           ? 28
+        CHECK(drawn == (strncmp(game, "trapteam", 8) == 0       ? 28
                            : strcmp(game, "superchargers") == 0 ? 2
                            : imaginators                        ? 2
                                                                 : 0));
@@ -1268,7 +1268,7 @@ namespace
         CHECK(absent == 0);
         printf("  %d artworks; variants with their own portrait %d, with their own artwork %d\n", got.artworks,
             ownPortraits, ownArtworks);
-        if (strcmp(game, "swapforce") == 0)
+        if (strncmp(game, "swapforce", 9) == 0)
         {
             // [SwapForce] The swap screen's pictures of the swappers' halves (50 named by the catalogue's "halves", and the
             // belt picture that the game names "altdecocowboytop", not mapped). The disc's face-off portraits are cut at the
@@ -1424,11 +1424,14 @@ namespace
         collection::UpgradeTable spyroUp = collection::Upgrades(*spyro, game, "en"),
                                  spyroFr = collection::Upgrades(*spyro, game, "fr");
         bool giants = strcmp(game, "giants") == 0;
-        CHECK(spyroUp.fromDisc && spyroUp.upgrades.size() == (giants ? 12u : 11u));
+        // Trap Team's Wii U edition lists Spyro's as Giants does.
+        const bool asGiants = giants || strcmp(game, "trapteam_wiiu") == 0;
+        CHECK(spyroUp.fromDisc && spyroUp.upgrades.size() == (asGiants ? 12u : 11u));
         if (spyroUp.upgrades.size() >= 11)
         {
             const auto& u = spyroUp.upgrades;
-            CHECK(u[0].bit == 2 && u[0].price == 500 && u[0].name == (giants ? "Long Range Raze" : "Longe Range Raze"));
+            CHECK(
+                u[0].bit == 2 && u[0].price == 500 && u[0].name == (asGiants ? "Long Range Raze" : "Longe Range Raze"));
             CHECK(u[7].bit == 6 && u[7].path == collection::UpgradePath::Second && u[7].name == "Stun Charge" &&
                   u[7].price == 1700);
             CHECK(u[10].bit == 9 && u[10].path == collection::UpgradePath::SoulGem &&
@@ -1863,7 +1866,9 @@ int main(int argc, char** argv)
              DiscCase{ "superchargers", "SUPERCHARGERS_ISO", 469, 17 },
              DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 },
              DiscCase{ "imaginators_wiiu", "IMAGINATORS_WIIU_TITLE", 565, 22 }, // a title's decrypted folder
-             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 } })
+             DiscCase{ "swapforce_wiiu", "SWAPFORCE_WIIU_TITLE", 208, 16 },
+             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 },
+             DiscCase{ "trapteam_wiiu", "TRAPTEAM_WIIU_TITLE", 347, 0 } })
         if (const char* found = getenv(one.variable); found != nullptr && *found) // NOLINT(concurrency-mt-unsafe)
         {
             const std::string iso = found; // setenv below may move the environment getenv pointed into

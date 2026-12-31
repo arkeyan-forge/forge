@@ -194,7 +194,23 @@ int main()
         std::getline(file, line);
         Check(line == std::string("reason=") + netplay::ReasonCode(reason), "stable launcher reason code");
         Check(*netplay::EndMessage(reason), "short end message available");
+        Check(!netplay::EndText(reason, false, true, 0).empty(), "the log says why it ended");
     }
+    using netplay::EndText;
+    Check(EndText(netplay::EndReason::Quit, true, true, 0) == "the other player left the game" &&
+              EndText(netplay::EndReason::Quit, false, true, 0) == "this player left the game",
+        "the log says who left");
+    Check(EndText(netplay::EndReason::Timeout, false, true, 61000) ==
+                  "the connection was lost: nothing from the other player for 61 s" &&
+              EndText(netplay::EndReason::Timeout, false, false, 61000) == "the other player's game never answered",
+        "a lost connection is not a player who never came");
+    Check(netplay::RoomText("0a1b2c3d lan") == "room 0a1b2c3d, same network" &&
+              netplay::RoomText("0a1b2c3d ipv4+router") ==
+                  "room 0a1b2c3d, direct over the internet, IPv4, port opened on the router",
+        "the launcher's room in the log");
+    for (const char* other :
+        { "", "0a1b2c3d", "0a1b2c3d ", "0a1b2c3d 192.0.2.7:4000", "192.0.2.7 lan", "ABCDEFGH lan" })
+        Check(netplay::RoomText(other).empty(), "nothing but a mark and a known path gets in the log");
     Check(netplay::WriteOpenOnlineFile(folder, "test"), "open-online marker written");
     {
         std::ifstream file(folder / "open-online.txt");

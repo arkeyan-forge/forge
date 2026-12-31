@@ -83,6 +83,7 @@ namespace wiiu::coreinit
             return arguments;
         }
 
+        // NOLINTNEXTLINE(bugprone-unused-return-value)
         void Print(const std::string& text) { fwrite(text.data(), 1, text.size(), stderr); }
     } // namespace
 
@@ -177,6 +178,7 @@ namespace wiiu
     // --- messages -----------------------------------------------------------------------------------------------
     WIIU_EXPORT(OSReport) { Print(FormatMessage(ctx, base, 0)); }
     WIIU_EXPORT(COSWarn) { Print("[wiiu] warning: " + FormatMessage(ctx, base, 1)); } // after the module's number
+    // NOLINTNEXTLINE(bugprone-unused-return-value)
     WIIU_EXPORT(OSConsoleWrite) { fwrite(base + ctx.r3.u32, 1, ctx.r4.u32, stderr); }
     // OSPanic(file, line, format, ...)
     WIIU_EXPORT(OSPanic)
@@ -231,6 +233,7 @@ namespace wiiu
 
     // --- the HOME menu and the switch to another program: a PC has neither ----------------------------------------
     WIIU_EXPORT(OSEnableHomeButtonMenu) { Return(ctx, 1); }
+    WIIU_EXPORT(OSIsHomeButtonMenuEnabled) { Return(ctx, 0); }
     WIIU_EXPORT(OSEnableForegroundExit) {}
     WIIU_EXPORT(OSBlockThreadsOnExit) {}
     WIIU_EXPORT(OSSavesDone_ReadyToRelease) {}

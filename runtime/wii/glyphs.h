@@ -28,6 +28,9 @@ namespace wii::glyphs
         bool over = false; // cells drawn over the game's pixels, not in cleared ones (an opaque model's texture)
         // RowsHash of the game's own page, 0: none. Also redraws a page whose other rows changed (an added language's letters).
         uint64_t rows = 0;
+        uint32_t channels = 0xFFFFFFFF; // of a coverage page: the bits of an RGBA texel (red the lowest) that hold it
+        // The letters of a white card, stored mirrored: its cells, given as the card is seen, are blanked, then drawn over.
+        bool card = false;
     };
 
     // The game's atlases, kept by reference (a static initialiser of the game's code may call it). Then once SDL's

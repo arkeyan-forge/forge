@@ -93,12 +93,14 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/perf_log.cpp
     host/report.cpp
     host/portal.cpp
+    host/portal_probe_main.cpp
     host/shared_collection.cpp
     host/portal_adpcm.cpp
     host/portal_async.cpp
     host/portal_emulated.cpp
     host/portal_identity.cpp
     host/portal_mixed.cpp
+    host/portal_copies.cpp
     host/portal_online_toys.cpp
     host/portal_toys.cpp
     host/portal_toys_main.cpp
@@ -172,15 +174,8 @@ if(NOT ARKEYAN_KIT_BUILD)
     endif()
 endif()
 target_compile_definitions(ArkeyanRuntime PRIVATE ARKEYAN_VERSION="${PROJECT_VERSION}")
-# The commit the runtime was configured from, for the log's first lines (host/log.cpp).
-execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE ARKEYAN_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-execute_process(COMMAND git diff --quiet HEAD -- runtime ArkeyanRecompLib WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    RESULT_VARIABLE ARKEYAN_BUILD_DIRTY ERROR_QUIET)
-if(ARKEYAN_BUILD AND ARKEYAN_BUILD_DIRTY)
-    string(APPEND ARKEYAN_BUILD "-dirty")
-endif()
-set_source_files_properties(host/log.cpp PROPERTIES COMPILE_DEFINITIONS "ARKEYAN_BUILD=\"${ARKEYAN_BUILD}\"")
+include(${CMAKE_SOURCE_DIR}/cmake/build_id.cmake)
+arkeyan_build_id(host/log.cpp)
 
 add_subdirectory(gpu)
 
@@ -364,7 +359,7 @@ add_executable(ArkeyanPadTwinTest host/pad_twin_test.cpp)
 target_include_directories(ArkeyanPadTwinTest PRIVATE .)
 target_link_libraries(ArkeyanPadKeyTest PRIVATE SDL3::SDL3-static)
 # The game's "Report a problem" file: launcher.ini's online values and folders hidden (no game data): ./ArkeyanReportTest
-add_executable(ArkeyanReportTest host/report_test.cpp host/report.cpp)
+add_executable(ArkeyanReportTest host/report_test.cpp host/report.cpp host/log_text.cpp host/log_verdict.cpp)
 target_include_directories(ArkeyanReportTest PRIVATE .)
 
 # DDS reader and writer, content hash and texture pack index (no game data needed): ./ArkeyanTexturePackTest
@@ -537,6 +532,28 @@ add_executable(ArkeyanFloatRulesTest netplay/float_rules_test.cpp)
 # The input each inflate call takes, the same on every computer (#347): ./ArkeyanInflateSplitTest
 add_executable(ArkeyanInflateSplitTest netplay/inflate_split_test.cpp)
 target_link_libraries(ArkeyanInflateSplitTest PRIVATE ArkeyanMiniz)
+
+# A crash report reaches the copy of the log too, the one the launcher keeps: ./ArkeyanLogTest
+add_executable(ArkeyanLogTest host/log_test.cpp host/log.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp
+    host/toybox/pad_bindings.cpp host/mouse.cpp host/stb_impl.cpp)
+target_include_directories(ArkeyanLogTest PRIVATE .)
+target_include_directories(ArkeyanLogTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
+target_compile_definitions(ArkeyanLogTest PRIVATE ARKEYAN_VERSION="${PROJECT_VERSION}")
+target_link_libraries(ArkeyanLogTest PRIVATE ArkeyanRecompGpu ArkeyanHostFiles fmt::fmt SDL3::SDL3-static)
+arkeyan_add_tests(ArkeyanLogTest)
+
+# The clear log and the summary of a report, on made-up logs: ./ArkeyanLogTextTest
+add_executable(ArkeyanLogTextTest host/log_text_test.cpp host/log_text.cpp host/log_verdict.cpp)
+target_include_directories(ArkeyanLogTextTest PRIVATE .)
+arkeyan_add_tests(ArkeyanLogTextTest)
+
+# What a report says first, one made-up log per rule: ./ArkeyanLogVerdictTest
+add_executable(ArkeyanLogVerdictTest host/log_verdict_test.cpp host/log_text.cpp host/log_verdict.cpp)
+target_include_directories(ArkeyanLogVerdictTest PRIVATE .)
+arkeyan_add_tests(ArkeyanLogVerdictTest)
+# The same for a log a player sent: ArkeyanReadLog <file>...
+add_executable(ArkeyanReadLog ${CMAKE_SOURCE_DIR}/tools/read_log.cpp host/log_text.cpp host/log_verdict.cpp)
+target_include_directories(ArkeyanReadLog PRIVATE .)
 
 # The perf log's clock counts nanoseconds: ./ArkeyanClockTest
 add_executable(ArkeyanClockTest platform/clock_test.cpp)
@@ -788,9 +805,12 @@ target_include_directories(ArkeyanMouseTest PRIVATE .)
 # The game window's size (host/window_size.h; no SDL, no game data): ./ArkeyanWindowSizeTest
 add_executable(ArkeyanWindowSizeTest host/window_size_test.cpp host/window_size.cpp)
 target_include_directories(ArkeyanWindowSizeTest PRIVATE .)
+# Where a console's two screens go, and the second one's window (no SDL, no game data): ./ArkeyanSecondScreenTest
+add_executable(ArkeyanSecondScreenTest host/second_screen_test.cpp)
+target_include_directories(ArkeyanSecondScreenTest PRIVATE .)
 
 # Settings parser test (launcher.ini, environment, command line; no game data needed): ./ArkeyanSettingsTest
-add_executable(ArkeyanSettingsTest host/settings_test.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
+add_executable(ArkeyanSettingsTest host/settings_test.cpp host/log_text.cpp host/log_verdict.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
 target_include_directories(ArkeyanSettingsTest PRIVATE .)
 target_link_libraries(ArkeyanSettingsTest PRIVATE fmt::fmt SDL3::SDL3-static)
 # The runtime's start without a game: the log's first lines, the window, the GPU's output in it (./ArkeyanDisplayCheck
@@ -1094,8 +1114,10 @@ arkeyan_add_tests(ArkeyanOnlineToysTest)
 
 # The portals of a host without online play (host/local_portal.h): every real one, and the emulated one.
 add_library(ArkeyanLocalPortal STATIC host/portal_session.cpp host/portal_emulated.cpp host/portal_identity.cpp
+    host/portal_speaker.cpp
     host/portal_traffic.cpp host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp host/portal_usb.cpp
-    host/windows_devices.cpp host/figures/figure_data.cpp host/portal_toys.cpp)
+    host/portal_mixed.cpp host/portal_copies.cpp host/windows_devices.cpp host/figures/figure_data.cpp
+    host/portal_toys.cpp host/portal_probe_main.cpp)
 target_include_directories(ArkeyanLocalPortal PRIVATE .)
 target_link_libraries(ArkeyanLocalPortal PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
 if(APPLE)
@@ -1111,7 +1133,7 @@ arkeyan_quality(ArkeyanLocalPortal)
 # The devices of the Wii U and the 3DS hosts, with the Toy Box and the F3 menu (host/console_input.h).
 add_library(ArkeyanConsoleInput STATIC host/console_input.cpp host/console_menu.cpp host/input.cpp host/mouse_input.cpp
     host/player_devices.cpp host/active_device.cpp host/report.cpp host/gamemenu_debug.cpp host/machine_state.cpp
-    host/perf_log.cpp)
+    host/perf_log.cpp host/second_screen.cpp)
 target_include_directories(ArkeyanConsoleInput PUBLIC .)
 # The game's id is the program's (ARKEYAN_GAME_ID): each program compiles host/local_portal.cpp, the portal's functions.
 # The Toy Box, then its defaults for what these hosts do not have (online play, movies, a game without an adapter).
@@ -1236,8 +1258,9 @@ target_link_libraries(ArkeyanWiiGlyphs PRIVATE SDL3::SDL3-static)
 arkeyan_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
-    wii/nand.cpp wii/module.cpp host/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
-    host/portal_emulated.cpp host/portal_identity.cpp host/portal_traffic.cpp)
+    wii/nand.cpp wii/module.cpp host/portal_session.cpp host/portal_copies.cpp wii/processor.cpp wii/remote.cpp
+    wii/settings.cpp
+    host/portal_emulated.cpp host/portal_identity.cpp host/portal_mixed.cpp host/portal_traffic.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
 target_link_libraries(ArkeyanWii PUBLIC ArkeyanWiiGlyphs)
 target_include_directories(ArkeyanWii SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
@@ -1245,7 +1268,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(ArkeyanWii PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
 endif()
 target_link_libraries(ArkeyanWii PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
-add_library(ArkeyanWiiPortalHid STATIC host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp)
+add_library(ArkeyanWiiPortalHid STATIC host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp
+    host/portal_speaker.cpp)
 target_link_libraries(ArkeyanWiiPortalHid PUBLIC ArkeyanWii PRIVATE SDL3::SDL3-static)
 if(APPLE)
     target_link_libraries(ArkeyanWiiPortalHid PRIVATE "-framework IOKit" "-framework CoreFoundation")
@@ -1401,7 +1425,7 @@ if(WIN32)
     target_link_libraries(ArkeyanRuntime PRIVATE ws2_32) # the Toy Box link (host/toybox_socket.cpp)
     if(NOT ARKEYAN_UWP)
         target_link_libraries(ArkeyanRuntime PRIVATE cfgmgr32) # each portal's driver, read only (host/portal_usb.cpp)
-        # The Xbox portals: WinUSB devices, and the Xbox One portal through Windows.Gaming.Input.Custom
+        # The Xbox portals: WinUSB devices, and the Xbox One portal through Windows' Xbox driver
         target_sources(ArkeyanRuntime PRIVATE host/portal_usb_win.cpp host/portal_gip_win.cpp)
         target_link_libraries(ArkeyanRuntime PRIVATE winusb runtimeobject ole32)
     endif()
@@ -1439,8 +1463,9 @@ endif()
 # The game's version in its window title (games/<id>/game.txt, read by the top CMakeLists.txt): main.cpp only, so a new
 # version leaves the other files' compile commands (and the kit's compile.args) unchanged.
 set_source_files_properties(main.cpp host/uwp/main.cpp PROPERTIES COMPILE_DEFINITIONS ARKEYAN_GAME_VERSION="${ARKEYAN_GAME_VERSION}")
+arkeyan_build_id(host/uwp/main.cpp)
 # The game's id, for the same reason: only the files that read it differ between games.
-set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/portal_mixed.cpp host/gamemenu.cpp host/gamemenu_debug.cpp
+set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/gamemenu.cpp host/gamemenu_debug.cpp
     host/toybox_host_xbox.cpp kernel/files.cpp
     kernel/xam_achievements.cpp kernel/xam_achievements_test.cpp kernel/xam_content.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     ARKEYAN_GAME_ID="${ARKEYAN_GAME}")

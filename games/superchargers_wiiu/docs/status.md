@@ -45,7 +45,7 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 | Achievements: the console has none, but the game completes the Xbox 360's as awards of its own, with their numbers (`engines/alchemy/wiiu/nova/achievements.cpp`): recorded, shown in a banner and in the F3 menu | not tried | two awards completed in memory at the title, unlocked by the game's own check [V] |
 | Button pictures on the title's two books: the player's device | not tried | the keyboard's [V] |
 | The prompts that float in the levels, which are models (`nova/prompts.cpp`): A, B, X, Y, ZL and R as the player's device has them, called up over the figure in `intro1`; the one beside a character of the Academy | an Xbox pad's in `intro1` [V] | the keyboard's, a PlayStation pad's, an Xbox pad's, changed while shown [V] |
-| Cheats | not tried | invincible: the health stays full in a fight that takes it from 210 to 93 without it [V]; gold and gates not tried |
+| Cheats | not tried | invincible: the health stays full in a fight that takes it from 210 to 93 without it [V]; Revive: a Skylander beaten, taken off and put back fights again with its full health [V]; gold: 3 coins give 6 at ×2 and 33 at ×10 [V]; XP and gates not tried |
 
 The title offers Racing once a save is past the Academy. The update replaces its menus: without it, a page asks for one
 player, two players or online; with it the race's mode comes first, and the race is for the players already in the
@@ -98,7 +98,7 @@ Ten minutes and about 30 loads in one run: 30 FPS throughout, the memory in use 
 - With the update: a two-player race.
 - A chapter, a full race or a boss played by hand to its end; seven elemental zones (fire, water and air opened); the shops; Skystones; the cups; a trophy.
 - A real portal, a real pad; Linux with a real GPU (3 FPS in `intro1` on a software one).
-- The cheats gold and gates.
+- The XP multiplier and the gates cheat.
 - An achievement earned by playing; the prompts that float in the levels when they show the right stick (the game's picture, right for any pad).
 - HD textures (`--hd-textures`, 12 255 doubled with the update, 12 204 without): played as far as the start of `intro1`,
   297 of 549 textures replaced, 30 FPS, 505 MB of video memory in place of 441 [V]; the rest of the game is untried with them.

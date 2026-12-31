@@ -345,6 +345,8 @@ namespace
                 g_tabDown = now;
             else if (!key.repeat && key.scancode != SDL_SCANCODE_UNKNOWN && key.scancode == g_keys.takeOff)
                 TakeOffOwn(g_owner.keyboard);
+            else if (!key.repeat && key.scancode != SDL_SCANCODE_UNKNOWN && key.scancode == g_keys.screens)
+                gamemenu::ChangeScreens();
             return;
         }
         if (model.screen == Screen::Wheel)
@@ -944,7 +946,8 @@ bool ToyboxHandleEvent(const SDL_Event& event)
     {
         // F3 held: its combination keys are the debug screen's, not the game's.
         bool toggle = HoldKey(event.key) || OpenKey(event.key) || event.key.key == SDLK_F3 || g_f3Held ||
-                      (event.key.scancode != SDL_SCANCODE_UNKNOWN && event.key.scancode == g_keys.takeOff);
+                      (event.key.scancode != SDL_SCANCODE_UNKNOWN &&
+                          (event.key.scancode == g_keys.takeOff || event.key.scancode == g_keys.screens));
         bool wasOpen = model.open;
         // Taken before it runs: a press that closes the overlay would otherwise reach the game (a repeat is a key held
         // before it opened, which stays the game's).
@@ -1084,6 +1087,8 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
                 PortalRemoveAllFigures();
             else if (shortcut.takeOff)
                 TakeOffOwn(user);
+            else if (shortcut.screens)
+                gamemenu::ChangeScreens();
         }
         if (g_owner.PadDrives(user, model.open))
         {
@@ -1672,7 +1677,7 @@ bool ToyboxPadDrivesOverlay(int user) { return g_enabled && g_owner.PadDrives(us
 
 bool ToyboxKeysDriveOverlay() { return g_enabled && KeysDrive(); }
 
-void ToyboxSetKeys(const std::string (&keys)[4], bool tab)
+void ToyboxSetKeys(const std::string (&keys)[5], bool tab)
 {
     g_keys.Set(keys, tab);
     g_tabDown = 0; // a rebind must not leave a press waiting for the old key's release

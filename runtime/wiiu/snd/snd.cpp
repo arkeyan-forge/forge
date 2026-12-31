@@ -29,6 +29,7 @@ namespace wiiu::snd
             4; // the main one, then three for effects, which the game has no callback to bring back
         constexpr uint32_t Mode6Channels = 3, ModeStereo = 0; // AXGetDeviceMode's
 
+        std::timed_mutex g_frameMutex; // held by a whole frame, the game's callbacks included
         std::mutex g_mutex; // the voices and the callbacks' addresses; never held while the game's code runs
         Voice g_voices[VoiceCount];
         uint32_t g_guestVoices = 0;
@@ -176,10 +177,13 @@ namespace wiiu::snd
             uint32_t emptyAtStart = 0, underrunsReported = 0;
             while (true)
             {
-                if (g_running && !hostpause::Paused())
-                    Frame(ctx, base);
-                else
-                    Submit(silence);
+                {
+                    std::lock_guard frame(g_frameMutex);
+                    if (g_running && !hostpause::Paused())
+                        Frame(ctx, base);
+                    else
+                        Submit(silence);
+                }
                 next += Period;
                 if (HostAudioActive())
                 {
@@ -232,6 +236,9 @@ WIIU_EXPORT(AXInit)
 WIIU_EXPORT(AXQuit)
 {
     g_running = false;
+    // The game frees its mixer next: a callback of its own still running would read it. On the console none can be. Not
+    // for ever: the callback may wait for what this thread holds.
+    std::unique_lock frame(g_frameMutex, std::chrono::milliseconds(100));
     std::lock_guard lock(g_mutex);
     std::fill(std::begin(g_voices), std::end(g_voices), Voice{});
     std::fill(std::begin(g_finalMix), std::end(g_finalMix), 0u);

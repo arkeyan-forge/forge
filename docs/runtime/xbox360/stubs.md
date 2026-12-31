@@ -47,7 +47,8 @@ ordinals. A later game that looks up more ordinals at run time (lights, speaker,
   outside the code range, misaligned, or without a recompiled function is **logged once per (lr, target) and skipped with `r3 = 0`**:
   `[guard] bad indirect call to 0x... skipped: lr .. r3 .. (*r3 ..) r31 .. (*r31 ..) thread N "name"` (r3 is usually `this`, its first word
   the vtable). Before it, such a call read the table out of bounds and jumped to a garbage host pc (SIGBUS in `sub_829B71D0`, a billboard render callback).
-- **`UnmappedFunction`**: "Indirect call to unrecompiled guest code (ctr=.. lr=..)" **aborts**: a missing function boundary (run
-  `find_switch_tables.py` again and add the entry to `functions`).
+- **A code address no recompiled function starts at**: its table entry is null, and the call is skipped the same way, as `[guard] Indirect
+  call to unrecompiled guest code 0x... skipped: ..`: a missing function boundary (run `find_switch_tables.py` again and add the entry to
+  `functions`). It stopped the game until 2026-12-31.
 - **Main heap free guard** (`patches.cpp`, `sub_828A25F8` [SSA]): a double free or a free next to a corrupt block is skipped and logged
   `[heap] free of 0x.. skipped (reason), lr ..` (max 32 lines), the block leaks ([gotchas.md](../../porting/gotchas.md)).

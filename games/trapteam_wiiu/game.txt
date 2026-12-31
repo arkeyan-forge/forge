@@ -1,0 +1,13 @@
+# Skylanders Trap Team, the Wii U edition (tools/arkeyan-builder/game_config.h). It is read from the player's decrypted
+# folders or .wua: the game's, and the update's when they have it. hooks.txt: the game's functions the port replaces.
+id=trapteam_wiiu
+version=0.1.0
+name=Skylanders Trap Team (Wii U)
+runtime=Skylanders Trap Team Wii U
+platform=wiiu
+wiiu_titles=0005000010181F00
+wiiu_product=BK7
+wiiu_rpx=code/tfbGame_cafe.rpx
+# 1.0, then the update (title version 16).
+wiiu_rpx_sha256=39d435ca08fb8dc95784b62af9351313ace6c87dc0855af9d84376e41b8660af,00ba8c3cf0142dfe19d7101a7a11c6694aa09bf909693dd3581ce98dbe17d923
+wiiu_shaders=content/permanent/bootstrap.bld

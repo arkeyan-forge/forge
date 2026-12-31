@@ -1,6 +1,7 @@
 // D3D12 device removal diagnostics (Windows and Xbox): DRED (Device Removed Extended Data) auto-breadcrumbs and page
 // faults, turned on before the device is created, and a report in the log the first time the device is found removed.
 #include "gpu/context.h"
+#include "host/log_problem.h"
 #include <plume_d3d12.h>
 #include <cstdio>
 #include <iterator>
@@ -67,8 +68,8 @@ namespace gpu::detail
         HRESULT reason = d3d->GetDeviceRemovedReason();
         if (reason == S_OK)
             return false;
-        fprintf(stderr, "[gpu] D3D12 device removed: reason 0x%08lX %s\n", static_cast<unsigned long>(reason),
-            ReasonName(reason));
+        LogError(
+            "gpu", "D3D12 device removed: reason 0x%08lX %s", static_cast<unsigned long>(reason), ReasonName(reason));
 
         ID3D12DeviceRemovedExtendedData1* dred = nullptr;
         if (FAILED(d3d->QueryInterface(IID_PPV_ARGS(&dred))))

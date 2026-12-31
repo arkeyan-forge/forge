@@ -1,6 +1,6 @@
 # The Wii U host (docs/runtime/wiiu/): one library a folder, each with its own list of sources and tests.
 set(ARKEYAN_WIIU_PPC_DIR "" CACHE PATH "XenonRecomp output of a Wii U game (private/<game>/ppc): builds ArkeyanWiiuRuntime")
-set(ARKEYAN_WIIU_GAME superchargers_wiiu CACHE STRING "Which one, its folder in games/: imaginators_wiiu, ssa_wiiu or superchargers_wiiu")
+set(ARKEYAN_WIIU_GAME superchargers_wiiu CACHE STRING "Which one, its folder in games/: imaginators_wiiu, ssa_wiiu, superchargers_wiiu, swapforce_wiiu or trapteam_wiiu")
 
 add_library(ArkeyanWiiuGuest INTERFACE)
 target_include_directories(ArkeyanWiiuGuest INTERFACE ${CMAKE_SOURCE_DIR}/runtime)
@@ -67,6 +67,7 @@ if(ARKEYAN_WIIU_PPC_DIR)
         string(REPLACE "name=" "" wiiu_name "${wiiu_name}")
         string(REPLACE "version=" "" wiiu_version "${wiiu_version}")
     endif()
+    arkeyan_build_id(${CMAKE_SOURCE_DIR}/runtime/host/log.cpp)
     target_compile_definitions(ArkeyanWiiuRuntime PRIVATE ARKEYAN_GAME_ID="${ARKEYAN_WIIU_GAME}"
         ARKEYAN_VERSION="${PROJECT_VERSION}")
     set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS
@@ -83,6 +84,9 @@ if(ARKEYAN_WIIU_PPC_DIR)
         SDL3::SDL3-static)
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiuRuntime ${ARKEYAN_WIIU_GAME})
+    endif()
+    if(WIN32) # UTF-8 paths: without it a folder with an accent or Cyrillic in its name is not found
+        target_sources(ArkeyanWiiuRuntime PRIVATE ${CMAKE_SOURCE_DIR}/runtime/platform/win32/SSARecomp.rc)
     endif()
     arkeyan_quality(ArkeyanWiiuRuntime)
 endif()

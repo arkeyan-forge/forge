@@ -66,6 +66,7 @@ namespace ctr::pica
         std::vector<std::unique_ptr<Surface>> m_surfaces;
         std::unordered_map<uint64_t, CachedTexture> m_textures;
         uint64_t m_time = 1; // the command list: a texture's bytes are looked at again once per list
+        uint64_t m_swept = 0;
         uint32_t m_warned = 0;
         std::vector<Colour> m_texels;
         std::vector<Vertex> m_edges;

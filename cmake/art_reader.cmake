@@ -27,6 +27,8 @@ set(ARKEYAN_COLLECTION_SOURCES
     ${ARKEYAN_RUNTIME_DIR}/host/collection/save_backup.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/collection/search.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/collection/upgrades.cpp
+    ${ARKEYAN_RUNTIME_DIR}/host/log_text.cpp
+    ${ARKEYAN_RUNTIME_DIR}/host/log_verdict.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/embedded_catalogue.cpp)
 # Each game's pictures from the player's disc: logo, background, portraits (docs/runtime/host/game_art.md). Where each
 # game keeps them is its manifest, games/<id>/art.json, every one built in (a new game adds a file, no code).

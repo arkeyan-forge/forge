@@ -42,18 +42,6 @@ namespace
     constexpr uint32_t LdrXexHeaderBase = 0x58;
     constexpr uint32_t LdrSize = 0x100;
 
-    // Indirect calls to code XenonRecomp didn't treat as a function start land here instead of a null pointer.
-    void UnmappedFunction(PPCContext& ctx, uint8_t*)
-    {
-#ifdef PPC_CONFIG_CTR_AS_LOCAL
-        fprintf(stderr, "Indirect call to unrecompiled guest code (lr=0x%08X)\n", uint32_t(ctx.lr));
-#else
-        fprintf(
-            stderr, "Indirect call to unrecompiled guest code (ctr=0x%08X lr=0x%08X)\n", ctx.ctr.u32, uint32_t(ctx.lr));
-#endif
-        abort();
-    }
-
     // The function table is read-only once LoadXex has filled it: a stray guest write there made a later call jump
     // anywhere; now it faults where it happens. In 64 KB granules inside the table (every host page size divides 64 KB).
     constexpr uintptr_t TableGranule = 0x10000;
@@ -70,6 +58,7 @@ namespace
     {
         uintptr_t granule = TableEntry(address) & ~(TableGranule - 1);
         if (granule >= TableBegin() && granule < TableEnd())
+            // NOLINTNEXTLINE(performance-no-int-to-ptr)
             PlatformProtectReadOnly(reinterpret_cast<void*>(granule), TableGranule, readOnly);
     }
 
@@ -133,6 +122,7 @@ namespace
         if (name == "ExLoadedCommandLine")
         {
             uint32_t commandLine = g_memory.SystemAlloc(0x200);
+            // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.strcpy)
             strcpy(static_cast<char*>(g_memory.Translate(commandLine)), "\"default.xex\"");
             return commandLine;
         }
@@ -249,17 +239,22 @@ LoadedModule LoadXex(const std::vector<uint8_t>& xex)
     if (image.data == nullptr || image.base != PPC_IMAGE_BASE || image.size != PPC_IMAGE_SIZE)
     {
         fprintf(stderr, "default.xex is not the executable this build was recompiled from\n");
-        exit(1);
+        exit(1); // NOLINT(concurrency-mt-unsafe)
     }
 #endif
 
     memcpy(g_memory.Translate(image.base), image.data.get(), image.size);
 
-    for (uint32_t address = PPC_CODE_BASE; address < PPC_CODE_BASE + PPC_CODE_SIZE; address += 4)
-        PPC_LOOKUP_FUNC(g_memory.base, address) = UnmappedFunction;
+    // An address no translated function starts at keeps a null entry: a call to it is skipped and logged
+    // (indirect_call_guard.cpp).
     for (auto* mapping = PPCFuncMappings; mapping->host != nullptr; mapping++)
         PPC_LOOKUP_FUNC(g_memory.base, mapping->guest) = mapping->host;
+    // The pages without an entry too: a page that is only reserved cannot be made read-only.
+    if (TableEnd() > TableBegin())
+        // NOLINTNEXTLINE(performance-no-int-to-ptr)
+        PlatformCommitMemory(reinterpret_cast<void*>(TableBegin()), TableEnd() - TableBegin());
     if (TableEnd() > TableBegin() &&
+        // NOLINTNEXTLINE(performance-no-int-to-ptr)
         !PlatformProtectReadOnly(reinterpret_cast<void*>(TableBegin()), TableEnd() - TableBegin(), true))
         fprintf(stderr, "[loader] the function table stays writable\n");
 
@@ -294,7 +289,7 @@ uint32_t CreateHostThunk(PPCFunc* function)
     static uint32_t next = PPC_CODE_BASE + PPC_CODE_SIZE;
 
     auto isPadding = [](uint32_t address) {
-        return PPC_LOOKUP_FUNC(g_memory.base, address) == UnmappedFunction && g_memory.Read<uint32_t>(address) == 0;
+        return PPC_LOOKUP_FUNC(g_memory.base, address) == nullptr && g_memory.Read<uint32_t>(address) == 0;
     };
 
     std::lock_guard lock(mutex);

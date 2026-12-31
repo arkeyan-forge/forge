@@ -53,9 +53,9 @@ bool ToyboxPadDrivesOverlay(int user);
 // An overlay is open and the keyboard and mouse drive it: the game does not hold the pointer and gets no click.
 bool ToyboxKeysDriveOverlay();
 // The Toy Box's keys (SDL scancode names, RuntimeSettings::toyboxKeys: open it, add the next figure, clear the portal,
-// take off the keyboard player's Skylander) and
+// take off the keyboard player's Skylander, change screens) and
 // whether Tab opens it too (toyboxTab). Main thread; the Commands page sets them again when it changes them.
-void ToyboxSetKeys(const std::string (&keys)[4], bool tab);
+void ToyboxSetKeys(const std::string (&keys)[5], bool tab);
 // The current wheel hold key, as printed on the player's keyboard (also used by the Toy Box's hints).
 std::string ToyboxWheelKeyName(); // empty: no key holds the wheel
 

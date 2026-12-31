@@ -122,6 +122,7 @@ namespace wiiu::gx2
         float scale = 1.0f;             // host pixels per guest pixel
         bool depth = false;
         uint32_t image = 0;
+        uint64_t used = 0;       // the frame that last asked for it
         uint64_t written = 0;    // the draws and clears so far that wrote it
         gpu::Texture* sample = nullptr; // depth: its R32_FLOAT copy; colour: the copy a draw that writes it reads
         uint64_t sampled = 0;    // `written` when the copy was made
@@ -136,6 +137,7 @@ namespace wiiu::gx2
     void ClearColor(uint32_t number, const float rgba[4]);
     void ClearDepth(uint32_t number, uint32_t flags, float depth, uint32_t stencil);
     void DepthToTexture(uint32_t depthBuffer, uint32_t destination);
+    void TargetsFrameDone(); // once a frame: frees the targets of memory the game reused
 
     // --- display.cpp ---
     void ScanOut(uint32_t number, uint32_t target); // GX2CopyColorBufferToScanBuffer

@@ -19,6 +19,7 @@
 #include "host/portal.h"
 #include "host/portal_backend.h"
 #include "host/sdl_pad.h"
+#include "host/second_screen.h"
 #include "host/settings.h"
 #include "host/toybox.h"
 #include "host/toybox_host.h"
@@ -61,6 +62,7 @@ namespace consoleinput
         SDL_FRect g_touchRect{};
         bool g_touchDown = false;
         SDL_FingerID g_finger = 0; // the finger touching that picture; 0: the mouse
+        SDL_Window* g_touched = nullptr; // where it went down: the game's window or the second screen's
 
         bool KeyboardHeld()
         {
@@ -232,8 +234,8 @@ namespace consoleinput
             return ::game::InMenuLevel() || (game.MenuOpen != nullptr && game.MenuOpen());
         }
 
-        // The console's touch screen: a click or a finger on its picture.
-        void TouchEvent(const SDL_Event& event)
+        // The console's touch screen: a click or a finger on its picture, `rect` of `window`.
+        void TouchEvent(const SDL_Event& event, SDL_Window* window, const SDL_FRect& rect)
         {
             float x = 0, y = 0;
             SDL_FingerID finger = 0;
@@ -246,8 +248,8 @@ namespace consoleinput
                 Up
             } what = Move;
             int width = 0, height = 0;
-            SDL_GetWindowSizeInPixels(g_window, &width, &height);
-            const float density = SDL_GetWindowPixelDensity(g_window);
+            SDL_GetWindowSizeInPixels(window, &width, &height);
+            const float density = SDL_GetWindowPixelDensity(window);
             switch (event.type)
             {
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -273,7 +275,6 @@ namespace consoleinput
             default: return;
             }
             std::lock_guard lock(g_touchMutex);
-            const SDL_FRect& rect = g_touchRect;
             const bool inside =
                 rect.w > 0 && rect.h > 0 && x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
             if (what == Down)
@@ -282,8 +283,9 @@ namespace consoleinput
                     return;
                 g_touchDown = true;
                 g_finger = finger;
+                g_touched = window;
             }
-            else if (!g_touchDown || finger != g_finger)
+            else if (!g_touchDown || finger != g_finger || window != g_touched || rect.w <= 0 || rect.h <= 0)
                 return;
             else if (what == Up)
             {
@@ -336,7 +338,7 @@ namespace consoleinput
 
     void Start(SDL_Window* window, const Console& console)
     {
-        g_window = window;
+        g_window = g_touched = window;
         g_console = console;
         std::vector<std::string> warnings;
         std::string error;
@@ -356,6 +358,7 @@ namespace consoleinput
 
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             fprintf(stderr, "[input] no gamepads: %s\n", SDL_GetError());
+        PortalSetKeepRealCopies(g_settings.keepRealCopies);
         g_console.portal(localportal::Start(g_console.createUsbPortal));
         g_separated = playerdevices::Separated(g_settings.inputDevice, g_settings.keyboardPlayer, false);
         fprintf(stderr, "[input] %s\n",
@@ -364,6 +367,9 @@ namespace consoleinput
         ReadBindings();
 
         const std::string game = ToyboxGameId();
+        if (g_console.screen != nullptr)
+            secondscreen::Start(window, *g_console.screen, LoadLauncherConfig(LauncherConfigPath()), game.c_str(),
+                g_settings.language.starts_with("fr"));
         presence::Begin(progress::Folder(game));
         ToyboxSetKeys(g_settings.toyboxKeys, g_settings.toyboxTab);
         StartGameMenu(g_settings, window);
@@ -375,6 +381,12 @@ namespace consoleinput
 
     bool OnEvent(const SDL_Event& event)
     {
+        secondscreen::OnEvent(event);
+        if (secondscreen::IsFor(event))
+        {
+            TouchEvent(event, secondscreen::Window(), secondscreen::PictureArea());
+            return true;
+        }
         mouseinput::OnEvent(event, g_window); // first: a quit frees the pointer before anything else
         if (event.type == SDL_EVENT_GAMEPAD_ADDED)
             AddPad(event.gdevice.which);
@@ -385,7 +397,12 @@ namespace consoleinput
         const bool fromPad =
             event.type >= SDL_EVENT_GAMEPAD_AXIS_MOTION && event.type <= SDL_EVENT_GAMEPAD_UPDATE_COMPLETE;
         wii::glyphs::OnEvent(event, fromPad ? SDL_GetGamepadFromID(event.gdevice.which) : nullptr);
-        TouchEvent(event); // a release goes there even over the overlay
+        SDL_FRect rect;
+        {
+            std::lock_guard lock(g_touchMutex);
+            rect = g_touchRect;
+        }
+        TouchEvent(event, g_window, rect); // a release goes there even over the overlay
         if (gpu::framestats::Enabled() &&
             (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                 event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP ||
@@ -397,6 +414,13 @@ namespace consoleinput
     void Pump()
     {
         progress::TickSession();
+        if (g_touched != g_window && secondscreen::Window() == nullptr) // closed under the finger
+        {
+            std::lock_guard lock(g_touchMutex);
+            g_touched = g_window;
+            if (std::exchange(g_touchDown, false))
+                g_console.touch(false, 0, 0);
+        }
         if (commands::Take(g_settings)) // the F3 menu's Commands page changed a key or a button
             ReadBindings();
         mouseinput::Frame(g_window, ToyboxKeysDriveOverlay(), InMenu(), ::game::Current().menuPointer);
@@ -440,6 +464,7 @@ namespace consoleinput
     void Stop()
     {
         gamemenu::RememberWindowSize();
+        secondscreen::Stop();
         progress::EndSession();
         PortalShutdown();
     }
@@ -452,7 +477,7 @@ namespace consoleinput
     {
         std::lock_guard lock(g_touchMutex);
         g_touchRect = { x, y, width, height };
-        if (width <= 0 && std::exchange(g_touchDown, false))
+        if (width <= 0 && g_touched == g_window && std::exchange(g_touchDown, false))
             g_console.touch(false, 0, 0);
     }
 }

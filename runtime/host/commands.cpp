@@ -114,7 +114,7 @@ namespace
         section.erase("seeded");
     }
 
-    constexpr const char* ToyboxDefaults[commands::ToyboxKeyCount] = { "F6", "F7", "F8", "F9" };
+    constexpr const char* ToyboxDefaults[commands::ToyboxKeyCount] = { "F6", "F7", "F8", "F9", "none" };
 
     size_t ActionIndex(std::string_view action)
     {
@@ -274,9 +274,9 @@ std::string commands::SlotLabel(std::span<const Row> rows, size_t slot, bool fre
         return french ? row.french : row.label;
     }
     static constexpr const char* english[] = { "Open the Toy Box", "Add a figure", "Clear the figures",
-        "Take off your Skylander" };
+        "Take off your Skylander", "Change screens" };
     static constexpr const char* translated[] = { "Ouvrir la Toy Box", "Ajouter une figurine", "Retirer les figurines",
-        "Retirer votre Skylander" };
+        "Retirer votre Skylander", "Changer d'écran" };
     slot -= rows.size();
     return slot < ToyboxKeyCount ? (french ? translated[slot] : english[slot]) : "";
 }

@@ -95,7 +95,7 @@ namespace
         dup2(saved, 2);
         close(saved);
         std::string text;
-        rewind(capture);
+        fseek(capture, 0, SEEK_SET);
         for (int c; (c = fgetc(capture)) != EOF;)
             text += char(c);
         fclose(capture);
@@ -195,8 +195,8 @@ int main()
         {
             dup2(fileno(childLog), 2);
             signal(SIGABRT, [](int) { _exit(86); });
-            setenv("ARKEYAN_GUARD_STRICT", "1", 1);
-            setenv("ARKEYAN_GUARD_ALLOW", allow, 1);
+            setenv("ARKEYAN_GUARD_STRICT", "1", 1); // NOLINT(concurrency-mt-unsafe)
+            setenv("ARKEYAN_GUARD_ALLOW", allow, 1); // NOLINT(concurrency-mt-unsafe)
             PPCContext strict{};
             strict.r3.u64 = 5;
             SsaBadIndirectCall(strict, g_memory.base, 0x12345678);
@@ -208,7 +208,7 @@ int main()
         CHECK(child > 0 && waitpid(child, &status, 0) == child);
         CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 86);
         std::string text;
-        rewind(childLog);
+        fseek(childLog, 0, SEEK_SET);
         for (int c; (c = fgetc(childLog)) != EOF;)
             text += char(c);
         fclose(childLog);
@@ -231,6 +231,17 @@ int main()
         CHECK(!CallGuest(ctx, 0));
     });
     CHECK(Count(log, "refused") == 4 && log.find("0x12345678") != std::string::npos);
+    // A code address no function starts at (a boundary the translation missed) has no table entry: skipped too.
+    const uint32_t missed = PPC_CODE_BASE + 0x20;
+    log = Stderr([&] {
+        ctx.r3.u64 = 5;
+        CHECK(!CallGuest(ctx, missed) && ctx.r3.u64 == 0);
+        ctx.r3.u64 = 5;
+        SsaBadIndirectCall(ctx, g_memory.base, missed);
+        CHECK(ctx.r3.u64 == 0);
+    });
+    CHECK(Count(log, "no recompiled function starts there") == 1);
+    CHECK(Count(log, "Indirect call to unrecompiled guest code") == 1);
     CHECK(GuestCodeAddress(start) && GuestCodeAddress(uint32_t(PPC_CODE_BASE + PPC_CODE_SIZE - 4)) &&
           !GuestCodeAddress(uint32_t(PPC_CODE_BASE - 4)));
 
