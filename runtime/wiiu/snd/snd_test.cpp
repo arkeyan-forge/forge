@@ -248,6 +248,11 @@ namespace
         loop.loop = 40; // 60 samples a turn: after 100, then every 60
         Render(loop, 10);
         EXPECT(loop.playing && loop.current == 40 + (960 - 100) % 60);
+
+        // The game shortened a sound already past its new end: back to the loop, never on through the memory.
+        loop.current = 500;
+        Render(loop, 1);
+        EXPECT(loop.playing && loop.current >= 40 && loop.current <= 99);
     }
 
     // One frame of ADPCM: 14 nibbles under `header`.
