@@ -18,6 +18,9 @@ Direct3D 12, Vulkan and Metal.
   nowhere by default, in a corner, or in a window of its own. In a corner it shows only while it is another picture than the
   TV's. The targets do not tell, as a game may draw the same picture again in one of its own (Swap Force): both are drawn
   32 x 18 and read back (`same_picture.h`), and a change counts once it lasted 8 frames.
+- What the games draw there: the TV's picture in the menus and films. In play, the Skylander's page (Spyro's Adventure,
+  Swap Force), a swirl to look at (Trap Team), the quests (SuperChargers) or the level's goals (Imaginators), all but Trap
+  Team's with buttons to touch.
 
 ## The shaders (`runtime/wiiu/latte/`, `tools/wiiu/`)
 - `ArkeyanLatteRecomp` reads the programs from the game's executable and the packages of `wiiu_shaders` in its `game.txt`
