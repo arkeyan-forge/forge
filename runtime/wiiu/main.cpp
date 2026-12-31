@@ -41,9 +41,19 @@
 namespace
 {
     std::atomic<int64_t> g_exitCode{ -1 }; // set by the guest's exit; the main thread ends the process
+    std::atomic<bool> g_closing{ false };  // the player closed the window
+    std::thread::id g_mainThread;
 
     void OnFault(const char* description, const void* address)
     {
+        // The game frees what its other threads still use as it ends: no crash for the player, who asked for the end. The
+        // thread stops here and the main one ends the process, once no save is being written.
+        if (g_closing && std::this_thread::get_id() != g_mainThread)
+        {
+            fprintf(stderr, "[wiiu] a thread stopped while the game closes (%s)\n", description);
+            for (;;)
+                std::this_thread::sleep_for(std::chrono::hours(1));
+        }
         const auto* at = static_cast<const uint8_t*>(address);
         if (g_memory.base != nullptr && at >= g_memory.base && at < g_memory.base + 0x100000000ull)
             fprintf(stderr, "\n[wiiu] Fault (%s) at guest address 0x%08X\n", description, uint32_t(at - g_memory.base));
@@ -156,6 +166,7 @@ int main(int argc, char** argv)
     for (const std::string& warning : warnings)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
+    g_mainThread = std::this_thread::get_id();
     PlatformInstallFaultHandler(OnFault, LogCrashed);
 
     std::filesystem::path baseFolder, updateFolder;
@@ -257,6 +268,7 @@ int main(int argc, char** argv)
         if (close && closed == std::chrono::steady_clock::time_point{})
         {
             closed = now;
+            g_closing = true;
             wiiu::system::RequestExit();
         }
         if (closed != std::chrono::steady_clock::time_point{} && now - closed > std::chrono::seconds(3))
