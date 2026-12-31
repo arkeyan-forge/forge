@@ -16,8 +16,8 @@ Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../
   `PPC_CODE_SIZE 0x8EBAAC`; these constants come from `private/<id>/ppc/ppc_config.h`, generated per game). The **function lookup
   table** for indirect calls sits right after the image in the same block:
   `PPC_LOOKUP_FUNC(base, a) = *(PPCFunc**)(base + IMAGE_BASE + IMAGE_SIZE + (a - CODE_BASE) * 2)`, i.e. 8 bytes (one host
-  pointer) per 4-byte instruction slot, starting at guest `0x82D40000` for SSA (~18 MB). `LoadXex` fills every slot with
-  `UnmappedFunction` then the `PPCFuncMappings` of `private/<id>/ppc/ppc_func_mapping.cpp`, then makes the table
+  pointer) per 4-byte instruction slot, starting at guest `0x82D40000` for SSA (~18 MB). `LoadXex` fills it with
+  the `PPCFuncMappings` of `private/<id>/ppc/ppc_func_mapping.cpp`, then makes the table
   **read-only** (`PlatformProtectReadOnly`, in 64 KB granules inside it): a stray guest write there faults where it happens
   instead of making a later call jump anywhere. `CreateHostThunk` opens one granule for its write.
 

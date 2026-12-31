@@ -282,7 +282,7 @@ void PlatformInstallFaultHandler(void (*onFault)(const char* description, const 
     sigaction(SIGTRAP, &action, nullptr); // libc++ hardening assertions and __builtin_trap
     sigaction(SIGILL, &action, nullptr);
     sigaction(SIGABRT, &action,
-        nullptr); // the runtime's own fatal errors (abort(): an unrecompiled indirect call, a full heap)
+        nullptr); // the runtime's own fatal errors (abort(): a full heap)
 }
 
 uint8_t* PlatformReserveMemory(size_t size)

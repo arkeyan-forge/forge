@@ -231,6 +231,17 @@ int main()
         CHECK(!CallGuest(ctx, 0));
     });
     CHECK(Count(log, "refused") == 4 && log.find("0x12345678") != std::string::npos);
+    // A code address no function starts at (a boundary the translation missed) has no table entry: skipped too.
+    const uint32_t missed = PPC_CODE_BASE + 0x20;
+    log = Stderr([&] {
+        ctx.r3.u64 = 5;
+        CHECK(!CallGuest(ctx, missed) && ctx.r3.u64 == 0);
+        ctx.r3.u64 = 5;
+        SsaBadIndirectCall(ctx, g_memory.base, missed);
+        CHECK(ctx.r3.u64 == 0);
+    });
+    CHECK(Count(log, "no recompiled function starts there") == 1);
+    CHECK(Count(log, "Indirect call to unrecompiled guest code") == 1);
     CHECK(GuestCodeAddress(start) && GuestCodeAddress(uint32_t(PPC_CODE_BASE + PPC_CODE_SIZE - 4)) &&
           !GuestCodeAddress(uint32_t(PPC_CODE_BASE - 4)));
 

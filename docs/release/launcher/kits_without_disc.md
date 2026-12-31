@@ -69,7 +69,7 @@ Their emitted names are `PPC_CONFIG_SKIP_LR`, `PPC_CONFIG_SKIP_MSR`, `PPC_CONFIG
 `PPC_CONFIG_XER_AS_LOCAL`, `PPC_CONFIG_RESERVED_AS_LOCAL`, `PPC_CONFIG_CR_AS_LOCAL`,
 `PPC_CONFIG_NON_ARGUMENT_AS_LOCAL`, `PPC_CONFIG_NON_VOLATILE_AS_LOCAL`.
 Some affect the context layout; others affect register saving or which registers diagnostics may inspect.
-`runtime/loader.cpp`: `UnmappedFunction`, `runtime/indirect_call_guard.cpp`: `SsaBadIndirectCall` and
+`runtime/indirect_call_guard.cpp`: `SsaBadIndirectCall` and
 `runtime/thread.cpp`: `PrintGuestLocation` have explicit policy branches. All runtime and adapter includes must use
 the same policy as the player's translation, even where no layout constant is referenced directly.
 
