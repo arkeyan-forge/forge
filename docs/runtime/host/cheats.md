@@ -81,6 +81,7 @@ forge #611).
 | Imaginators | yes | yes | | yes | yes | yes |
 | SuperChargers (Wii U) | yes | yes | | yes | | |
 | Spyro's Adventure (Wii U) | yes | yes | | yes | yes | yes |
+| Trap Team (Wii U) | yes | yes | | | yes | |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet; their XP and gold gains are the scripts'
@@ -166,6 +167,9 @@ edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and g
   Skylander). Gates: the element check of `Elemetal_Gate_Template.ai` goes on into its block.
   Revive: the figure's entry in the portal script's `defeated` and `need remove` lists, and in the one that remembers its
   health (`tag stored data`), is emptied once it is off the portal.
+- Trap Team (Wii U), `games/trapteam_wiiu/cheats.cpp`: the same way, with the macros `Player - Minion - Award Money`,
+  `Player - Minion - Award Experience` and `Combat - Hurt Creature`. An elemental gate (`Elemental_Gate_Base_2014.ai`) also
+  asks for a Trap Master, so Gates is not offered.
 
 ## Tests
 

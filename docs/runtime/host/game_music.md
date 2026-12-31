@@ -62,8 +62,8 @@ The same theme as the Xbox 360 edition's, in the bank `archives/inter_streamed_b
 `music::DecodeIma` reads it without FFmpeg: blocks of 64 samples, each channel's four-byte header (its first sample, its step's index),
 then the channels' codes by turns of four bytes, the low half of a byte first.
 
-## SSA on Wii U: DSP ADPCM
-`content/level/Title.arc`'s bank, as FSB5 mode 6, the console's own format: 32 kHz stereo, 97.8 s. `music::DecodeDsp` reads it without FFmpeg:
+## SSA and Trap Team on Wii U: DSP ADPCM
+`content/level/Title.arc`'s bank, as FSB5 mode 6, the console's own format: 32 kHz stereo, 97.8 s (SSA) and 52.7 s (Trap Team). `music::DecodeDsp` reads it without FFmpeg:
 frames of 8 bytes for 14 samples, the channels' by turns of two bytes; each channel's 16 coefficients are in the sample's chunk of type 7.
 
 ## Battlegrounds: MPEG in an Android package

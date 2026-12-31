@@ -27,6 +27,8 @@ A trap's voice uses the portal's speaker: `M 01` on, sound blocks, `M 00` off. *
   (`PortalBackend::TakesSound`) plays it; any other portal (the emulated one, a Spyro's Adventure, Giants or Swap Force portal, an id not
   known yet) leaves it to the computer; the switch off sends it nowhere. Logged on each change: `[portal] speaker: the portal plays the
   sound` / `the computer plays the sound` / `off (Portal sound)`.
+- **Wii U edition** (`host/local_portal.cpp`, `PortalSpeakerSamples`): that console's game writes plain 16-bit samples at 8 kHz, not coded blocks. They play on
+  the computer, never on a real portal's own speaker yet; the switch off sends them nowhere.
 - **The computer's output for it** (launcher #475): `[<game>.audio] portal_sound_device` names an output (a DualSense's speaker over USB
   is `Speakers (Wireless Controller)` on Windows); `host/audio.cpp` then puts the voice on a stream of its own on that output
   (`audio_device::FindNamed`: the exact name, never a portal's), at the game's volume, instead of the game's front pair. Not connected

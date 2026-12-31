@@ -29,7 +29,9 @@ Nothing is copied back: what is played with the update stays there. A file is wr
   (`input::MenuTakesTouches`); elsewhere the mouse stays the pad's.
 - SuperChargers' and Imaginators' prompts in the levels hold their buttons in geometry, not in a texture: `prompts.cpp` folds the letters away as the model loads and
   gives the button a texture of ours, registered with the fonts' pages, for the glyphs to redraw (`over`: on an opaque picture).
-- The portal is the console's USB one, answered by the host's: a real portal or the Toy Box.
+- The portal is the console's USB one, answered by the host's: a real portal or the Toy Box. Its model is the one the game asks for
+  (`LocalPortalModel`): Trap Team refuses a portal without a trap's place. A trap's voice goes to it as sound blocks (`HIDWrite`),
+  [portal.md](../host/portal.md#the-speaker-trapteam-v-2026-11-02).
 
 ## Tests
 `ArkeyanWiiuCoreinitTest`, `ArkeyanWiiuSystemTest`, `ArkeyanWiiuInputTest`, `ArkeyanWiiuTitleTest`: no game data.
