@@ -5,6 +5,9 @@
 #include "platform/platform.h"
 #include <atomic>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <vector>
 
 namespace
 {
@@ -43,6 +46,38 @@ namespace
         CHECK(g_fault.load() != nullptr);
         CHECK(g_memory.Read<uint64_t>(guest) == 0x0123456789ABCDEFull);
     }
+
+#ifdef _WIN32
+    // Two ranges larger than Windows can commit, as guest memory and a table over it on a PC short of memory: both are
+    // committed as they are touched, and a file is read into pages nobody touched yet.
+    void UncommittedRanges()
+    {
+        constexpr size_t Huge = size_t(8) << 40;
+        uint8_t* first = PlatformReserveMemory(Huge);
+        uint8_t* second = first != nullptr ? PlatformReserveMemory(Huge) : nullptr;
+        if (second == nullptr)
+        {
+            printf("memory guard test: no address space for two large ranges (SKIP)\n");
+            return;
+        }
+        second[Huge / 2] = 2;
+        first[Huge / 2] = 1;
+        CHECK(first[Huge / 2] == 1 && second[Huge / 2] == 2);
+
+        const auto path = std::filesystem::temp_directory_path() / "arkeyan_memory_guard_test.bin";
+        const std::vector<char> bytes(0x30000, 7);
+        std::ofstream(path, std::ios::binary).write(bytes.data(), std::streamsize(bytes.size()));
+        char* into = reinterpret_cast<char*>(first) + 0x1234;
+        std::ifstream file(path, std::ios::binary);
+        PlatformCommitMemory(into, bytes.size());
+        file.read(into, std::streamsize(bytes.size()));
+        CHECK(size_t(file.gcount()) == bytes.size());
+        CHECK(into[0] == 7 && into[bytes.size() - 1] == 7);
+        file.close();
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+    }
+#endif
 }
 
 int main()
@@ -58,6 +93,9 @@ int main()
     CHECK(g_memory.Read<uint32_t>(0xFFFFFFFC) == 0xA5A5A5A5);
     ExpectFault(g_memory.base + 0x100000000ull, 0xFFFFFFFC);
     ExpectFault(g_memory.base, 0x8);
+#ifdef _WIN32
+    UncommittedRanges();
+#endif
 
     if (g_failures != 0)
     {

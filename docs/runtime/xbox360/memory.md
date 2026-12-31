@@ -108,7 +108,8 @@ implemented from observed calls:
 `VirtualAlloc(MEM_RESERVE | MEM_COMMIT)` of 4 GB counts against the commit limit immediately. If it fails (no page file, or an
 Xbox One title budget of about 5 GB), the runtime **reserves only** and installs a vectored exception handler that commits
 **64 KB granules on first access** (`OnFirstAccess`, retry if another thread committed it meanwhile); kernel-mode writes into
-a reserved page *fail* instead of faulting, so `PlatformReadFile` commits the destination before reading. A message
+a reserved page *fail* instead of faulting, so `PlatformCommitMemory` commits the memory before every
+file read or write of the guest. Several ranges can be in that state (guest memory, the tables over it). A message
 `[platform] cannot commit N MB up front: guest memory is committed on first access` marks the fallback. Faults are reported
 through an *unhandled-exception filter* (VEH is desktop-only and also sees GPU drivers' first-chance faults).
 POSIX: `mmap` with lazy commit.
