@@ -21,8 +21,7 @@ namespace
             const char* value = arkeyanenv::Get("ARKEYAN_LEVEL");
             if (value == nullptr || *value == '\0')
                 return 0;
-            const auto name =
-                nova::BackslashZones ? alchemy::BackslashZone(value) : alchemy::LevelZone(value, nova::ZonePrefix);
+            const auto name = alchemy::LevelZone(value, nova::ZonePrefix);
             if (!name)
             {
                 fprintf(stderr, "[level] ARKEYAN_LEVEL=%s is not a zone's name\n", value);
@@ -33,21 +32,6 @@ namespace
             return text;
         }();
         return zone;
-    }
-
-    // The zone info of a name, 0 without one. Swap Force's engine finds an index first.
-    uint32_t FindZone(PPCContext& ctx, uint8_t* base, uint32_t name)
-    {
-        const uint32_t zones = alchemy::Global("_Instance__15CZoneInfoSystem");
-        if (zones == 0)
-            return 0;
-        if (const uint32_t find = wiiu::SymbolAddress("findZoneInfoByName__15CZoneInfoSystemCFPCc"); find != 0)
-            return wiiu::CallGuest(ctx, base, find, { zones, name });
-        const uint32_t index = wiiu::SymbolAddress("findZoneIndexByName__15CZoneInfoSystemCFPCc");
-        const uint32_t at = wiiu::SymbolAddress("zoneInfoAt__15CZoneInfoSystemCFi");
-        return index != 0 && at != 0
-                   ? wiiu::CallGuest(ctx, base, at, { zones, wiiu::CallGuest(ctx, base, index, { zones, name }) })
-                   : 0;
     }
 }
 
@@ -61,7 +45,9 @@ WIIU_HOOK(fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode)
         info != 0 ? alchemy::Text(g_memory.Read<uint32_t>(info + ZoneInfoName)) : std::string_view();
     if (wanted != 0 && asked == (from != nullptr && *from != '\0' ? std::string_view(from) : nova::FirstZone))
     {
-        const uint32_t found = FindZone(ctx, base, wanted);
+        const uint32_t find = wiiu::SymbolAddress("findZoneInfoByName__15CZoneInfoSystemCFPCc");
+        const uint32_t zones = alchemy::Global("_Instance__15CZoneInfoSystem");
+        const uint32_t found = find != 0 && zones != 0 ? wiiu::CallGuest(ctx, base, find, { zones, wanted }) : 0;
         fprintf(stderr, "[level] %s instead of %.*s (ARKEYAN_LEVEL)%s\n", alchemy::GuestString(wanted).data(),
             int(asked.size()), asked.data(), found == 0 ? ": the game has no such zone" : "");
         if (found != 0)

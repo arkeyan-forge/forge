@@ -14,12 +14,11 @@ _Instance__11CGuiManager
 k_activeContext__Q2_11CGuiManager10MetaFields
 k_menuOpened__Q2_11CGuiManager10MetaFields
 
-# nova/zone.cpp: the levels
-fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode
-_Instance__15CZoneInfoSystem
+# zone_load.cpp and nova/zone.cpp: the levels
+loadMap__7CClientFPCcb
+load__5CZoneFv
+?fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode
 ?LoadMap__4CMapFPCc
-findZoneIndexByName__15CZoneInfoSystemCFPCc
-zoneInfoAt__15CZoneInfoSystemCFi
 
 # nova/movies.cpp and movies.cpp: the start-up logos, the story movies' skip
 Create__11CLoadThreadFPCc
@@ -58,6 +57,13 @@ tlsf_memalign
 tlsf_realloc
 tlsf_free
 
+# cutscene_skip.cpp
+isSkipAllowed__16CCutsceneManagerCFPCQ2_4Core8igObject
+
+# save_tasks.cpp
+IsActionPending__9CSaveLoadFv
+m_bWorkerDone__9CSaveLoad
+
 # frame_rate.cpp: what the game does by the frame
 updateAttractingCollectibles__19CCollectibleManagerFf
 updateStuckFallingCheck__20CPlayerJumpComponentFv
@@ -93,9 +99,6 @@ k_spriteList__Q2_8CGuiFade10MetaFields
 languageScreen__7CClientFPv
 isOutsideEurope__7CClientCFv
 
-# zone_load.cpp
-load__5CZoneFv
-
 # revive.cpp
 updateLoad__12CMagicMomentFv
 
@@ -105,6 +108,10 @@ isNightmareDifficultyUnlocked__9CSaveLoadFv
 # A hero is an actor no AI controls: this engine's CActor has no getPlayer, only the id (-1: none) and that byte.
 k_mPlayerId__Q2_6CActor10MetaFields
 k_mAIControlled__Q2_6CActor10MetaFields
+
+
+
+
 
 
 
@@ -121,10 +128,8 @@ k_currentPlayerId__Q2_12CMagicMoment10MetaFields 0x1030379C
 _Instance__11CGuiManager 0x105EC2EC
 k_activeContext__Q2_11CGuiManager10MetaFields 0x10302FC0
 k_menuOpened__Q2_11CGuiManager10MetaFields 0x10303028
-fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode 0x0233343C
-_Instance__15CZoneInfoSystem 0x105ECBE0
-findZoneIndexByName__15CZoneInfoSystemCFPCc 0x023A2794
-zoneInfoAt__15CZoneInfoSystemCFi 0x023A274C
+loadMap__7CClientFPCcb 0x0233FE48
+load__5CZoneFv 0x023A7120
 Create__11CLoadThreadFPCc 0x022CE820
 _playedStartupMovies__11CLoadThread 0x105EDBA7
 _Instance__13CMovieManager 0x105EC3AC
@@ -145,6 +150,9 @@ tlsf_create 0x028C7020
 tlsf_memalign 0x028C732C
 tlsf_realloc 0x028C7A30
 tlsf_free 0x028C76E0
+isSkipAllowed__16CCutsceneManagerCFPCQ2_4Core8igObject 0x0232C30C
+IsActionPending__9CSaveLoadFv 0x02382EE8
+m_bWorkerDone__9CSaveLoad 0x102D2405
 updateAttractingCollectibles__19CCollectibleManagerFf 0x022F1114
 updateStuckFallingCheck__20CPlayerJumpComponentFv 0x02427134
 _Instance__11CSystemData 0x105EC850
@@ -164,7 +172,6 @@ update__8CGuiFadeFf 0x026D8028
 k_spriteList__Q2_8CGuiFade10MetaFields 0x10302D70
 languageScreen__7CClientFPv 0x022CF3B8
 isOutsideEurope__7CClientCFv 0x0232ACC8
-load__5CZoneFv 0x023A7120
 updateLoad__12CMagicMomentFv 0x023624F0
 isNightmareDifficultyUnlocked__9CSaveLoadFv 0x02382564
 k_mPlayerId__Q2_6CActor10MetaFields 0x102FC668
@@ -181,10 +188,8 @@ k_currentPlayerId__Q2_12CMagicMoment10MetaFields 0x103037A0
 _Instance__11CGuiManager 0x105EC2EC
 k_activeContext__Q2_11CGuiManager10MetaFields 0x10302FC4
 k_menuOpened__Q2_11CGuiManager10MetaFields 0x1030302C
-fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode 0x02333480
-_Instance__15CZoneInfoSystem 0x105ECBE0
-findZoneIndexByName__15CZoneInfoSystemCFPCc 0x023A2820
-zoneInfoAt__15CZoneInfoSystemCFi 0x023A27D8
+loadMap__7CClientFPCcb 0x0233FE8C
+load__5CZoneFv 0x023A71AC
 Create__11CLoadThreadFPCc 0x022CE864
 _playedStartupMovies__11CLoadThread 0x105EDBEF
 _Instance__13CMovieManager 0x105EC3AC
@@ -205,6 +210,9 @@ tlsf_create 0x028C6F44
 tlsf_memalign 0x028C7250
 tlsf_realloc 0x028C7954
 tlsf_free 0x028C7604
+isSkipAllowed__16CCutsceneManagerCFPCQ2_4Core8igObject 0x0232C350
+IsActionPending__9CSaveLoadFv 0x02382F68
+m_bWorkerDone__9CSaveLoad 0x102D2405
 updateAttractingCollectibles__19CCollectibleManagerFf 0x022F1158
 updateStuckFallingCheck__20CPlayerJumpComponentFv 0x024271BC
 _Instance__11CSystemData 0x105EC850
@@ -224,7 +232,6 @@ update__8CGuiFadeFf 0x026D80D0
 k_spriteList__Q2_8CGuiFade10MetaFields 0x10302D74
 languageScreen__7CClientFPv 0x022CF3FC
 isOutsideEurope__7CClientCFv 0x0232AD0C
-load__5CZoneFv 0x023A71AC
 updateLoad__12CMagicMomentFv 0x02362534
 isNightmareDifficultyUnlocked__9CSaveLoadFv 0x023825E4
 k_mPlayerId__Q2_6CActor10MetaFields 0x102FC668
