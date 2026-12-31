@@ -234,7 +234,13 @@ int main(int argc, char** argv)
     // Apart from the host's own files there, and each region's from the others'.
     char id[17];
     snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(title.ProgramId()));
-    g_host.save.Load(saves, saves / id);
+    if (!g_host.save.Load(saves, saves / id))
+    {
+        savebackup::SetGameRunning(false, saves);
+        Refuse(
+            "The saved game could not be read. Another program may be using it: close it, then start the game again.");
+        return 1;
+    }
 
     texpack::ConfigureForGame(ARKEYAN_GAME_ID, settings.textureDump, settings.texturePacks, settings.hdTextures);
     if (!SDL_Init(SDL_INIT_AUDIO))

@@ -16,8 +16,12 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <thread>
 #include <vector>
+#ifdef _WIN32
+#include <share.h>
+#endif
 
 ArmFunc** g_armFuncTable;
 uint32_t g_armCodeBase, g_armCodeSize;
@@ -633,6 +637,20 @@ int main()
         Expect(fs::exists(scratch / "saves-backup", error), "the version before is in the backups");
         save.Format();
         Expect(save.Commit() && !fs::exists(folder / "a" / "b.bin", error), "formatted, then committed");
+
+        // A file that another program holds is no empty save: the program would write a new one over it.
+        const fs::path held = folder / "held.bin";
+        std::ofstream(held, std::ios::binary) << "saved";
+        Expect(save.Load(saves, folder) && save.Size("held.bin") == 5, "read again");
+#ifdef _WIN32
+        FILE* const holder = _wfsopen(held.c_str(), L"rb", _SH_DENYRW);
+        Expect(!save.Load(saves, folder), "a save that cannot be read is told");
+        fclose(holder);
+#else
+        fs::permissions(held, fs::perms::none, error);
+        Expect(
+            !save.Load(saves, folder) || std::ifstream(held).good(), "a save that cannot be read is told"); // or root
+#endif
         fs::remove_all(scratch, error);
     }
 

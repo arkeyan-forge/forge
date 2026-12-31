@@ -19,13 +19,14 @@ namespace ctr
         }
     }
 
-    void SaveData::Load(fs::path saves, fs::path folder)
+    bool SaveData::Load(fs::path saves, fs::path folder)
     {
         std::lock_guard lock(m_lock);
         m_saves = std::move(saves);
         m_folder = std::move(folder);
         m_files.clear();
         m_folders.clear();
+        bool read = true;
         std::error_code error;
         for (fs::recursive_directory_iterator it(m_folder, error), end; !error && it != end; it.increment(error))
         {
@@ -33,9 +34,17 @@ namespace ctr
             if (it->is_directory(error))
                 m_folders[path] = true;
             else if (it->path().extension() != ".savetmp" && it->file_size(error) <= Most)
-                m_files[path] = savebackup::ReadFile(it->path());
+            {
+                std::string& bytes = m_files[path] = savebackup::ReadFile(it->path());
+                if (bytes.size() != it->file_size(error))
+                {
+                    fprintf(stderr, "[saves] %s could not be read\n", path.c_str());
+                    read = false;
+                }
+            }
         }
         m_saved = m_files;
+        return read;
     }
 
     bool SaveData::HasParent(const std::string& path) const
