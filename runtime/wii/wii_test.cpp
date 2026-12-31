@@ -404,6 +404,25 @@ namespace
         processor.HandTo(main); // to itself: returns at once
         EXPECT(processor.Current() == main);
 
+        // The short jobs the game starts: a thread that leaves gives its host thread back.
+        std::atomic<int> ended{ 0 };
+        struct AtEnd
+        {
+            std::atomic<int>& count;
+            ~AtEnd() { count++; }
+        };
+        for (int i = 0; i < 20; i++)
+        {
+            wii::Processor::Thread* job = processor.Spawn(1 << 20, [&] {
+                const AtEnd atEnd{ ended };
+                processor.Leave(main);
+            });
+            processor.HandTo(job);
+        }
+        for (int i = 0; i < 500 && ended < 20; i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        EXPECT(ended == 20);
+
         // Events: posted from elsewhere, run here, in order; one may post another.
         const std::thread::id holder = std::this_thread::get_id();
         std::vector<int> events;

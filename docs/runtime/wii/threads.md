@@ -40,6 +40,10 @@ are no safe point (no event nests in another).
   after a preemption spun in `Flip` with interrupts off, and no retrace came.
 - **An OSThread made again** (`OSCreateThread` on the structure of a thread that ended) gets a new host thread; before,
   the old one, ended in `OSExitThread`, was handed the processor and returned from it.
+- **A thread that ends** gives its host thread back: `OSExitThread` marks the OSThread dead (its state, 0x2C8: 0 or 8),
+  then calls the scheduler; the `OSLoadContext` it makes hands the processor on for good (`Processor::Leave`) and
+  unwinds the ended thread's frames. Before, each stayed, waiting, with its 8 MB of stack: one for every short job
+  (dozens a race). A thread that another one cancels (`OSCancelThread`) still stays.
 
 ## Timers (`runtime/wii/timers.cpp`)
 One host thread waits for the next of two:

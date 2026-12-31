@@ -20,6 +20,7 @@ namespace wii::os
         constexpr uint32_t ContextGpr = 0x000, ContextCr = 0x080, ContextLr = 0x084, ContextCtr = 0x088,
                            ContextXer = 0x08C, ContextFpr = 0x090, ContextSrr0 = 0x198, ContextSrr1 = 0x19C,
                            ContextGqr = 0x1A4, ContextPs1 = 0x1C8;
+        constexpr uint32_t ThreadState = 0x2C8;    // of the OSThread that starts with the context
         constexpr uint32_t MsrInterrupts = 0x8000; // EE
         constexpr size_t GuestThreadStack = 8 << 20; // the host's, for the translated code's calls
         constexpr uint32_t CurrentContext = 0x800000D4; // the operating system's, in low memory
@@ -32,6 +33,12 @@ namespace wii::os
         {};
         thread_local bool t_ranGuest = false;
 
+        // A thread that ended (OSExitThread, which never returns) gives its host thread back: the unwinding of its frames
+        // to RunThread. Kept waiting instead, one stayed for each of the short jobs the game starts, for the whole session.
+        struct ThreadEnded
+        {};
+        thread_local bool t_ended = false;
+
         Processor& TheProcessor()
         {
             static Processor& processor = *new Processor; // outlives every host thread waiting on it
@@ -41,6 +48,7 @@ namespace wii::os
         // Only the holder touches these.
         std::unordered_map<uint32_t, Processor::Thread*> g_contexts; // OSContext -> its host thread
         thread_local uint32_t t_context = 0; // the context the calling host thread runs as
+        thread_local uint32_t t_thread = 0; // the OSThread it was started for (RunThread)
 
         uint32_t Read32(const uint8_t* base, uint32_t address)
         {
@@ -93,7 +101,7 @@ namespace wii::os
 
         void RunThread(uint8_t* base, uint32_t context)
         {
-            t_context = context;
+            t_context = t_thread = context;
             static_assert(alignof(PPCContext) >= 0x40);
             auto ctx = std::make_unique<PPCContext>();
             ctx->fpscr.loadFromHost(); // the flush-mode switches write this cache back: unseeded, it unmasks traps
@@ -105,10 +113,17 @@ namespace wii::os
             // As the processor's return into it would: its saved MSR's interrupt bit (OSCreateThread sets it).
             SetInterrupts((Read32(base, context + ContextSrr1) & MsrInterrupts) != 0);
             PPCFunc* function = PPC_LOOKUP_FUNC(base, entry);
-            function(*ctx, base);
-            // The thread's function returned: to its link register, OSExitThread with the result, as on the console.
-            PPCFunc* exitThread = PPC_LOOKUP_FUNC(base, exit);
-            exitThread(*ctx, base);
+            try
+            {
+                function(*ctx, base);
+                // The thread's function returned: to its link register, OSExitThread with the result, as on the console.
+                PPCFunc* exitThread = PPC_LOOKUP_FUNC(base, exit);
+                exitThread(*ctx, base);
+            }
+            catch (const ThreadEnded&)
+            {
+                return;
+            }
             fprintf(stderr, "[os] a thread's exit at 0x%08X returned\n", exit);
             StopBoot(1);
         }
@@ -122,13 +137,16 @@ namespace wii::os
         // 8 dead), priority, the queue a waiting thread sleeps on.
         for (const auto& [context, thread] : g_contexts)
             fprintf(stderr, "[os] thread 0x%08X: state %u, priority %d, waiting on 0x%08X\n", context,
-                Read32(base, context + 0x2C8) >> 16, int32_t(Read32(base, context + 0x2D0)),
+                Read32(base, context + ThreadState) >> 16, int32_t(Read32(base, context + 0x2D0)),
                 Read32(base, context + 0x2DC));
     }
 
     void SaveContext(PPCContext& ctx, uint8_t* base)
     {
         const uint32_t context = ctx.r3.u32;
+        // OSExitThread marked the OSThread dead (0 detached, 8 to be joined), then calls the scheduler.
+        const uint32_t state = Read32(base, context + ThreadState) >> 16;
+        t_ended = context == t_thread && (state == 0 || state == 8);
         g_contexts[context] = TheProcessor().Current();
         t_context = context;
         // The stack pointer, which the SDK's checks read; the other registers stay with the host thread.
@@ -140,8 +158,8 @@ namespace wii::os
 
     void ThreadCreated(PPCContext& ctx)
     {
-        // A thread made in an OSThread another one ended in: its context is new, so is its host thread (the old one
-        // stays where it ended, handed nothing again).
+        // A thread made in an OSThread another one was cancelled in: its context is new, so is its host thread (the old
+        // one stays where it was, handed nothing again).
         g_contexts.erase(ctx.r3.u32);
     }
 
@@ -150,7 +168,14 @@ namespace wii::os
         const uint32_t context = ctx.r3.u32;
         if (context != 0 && context == t_interruptContext)
             throw InterruptReturn{}; // back from the handler CallGuest runs
-        if (context == t_context)
+        if (t_ended)
+        {
+            // Unless a thread made since in the same OSThread has its place there.
+            const auto own = g_contexts.find(t_context);
+            if (own != g_contexts.end() && own->second == TheProcessor().Current())
+                g_contexts.erase(own);
+        }
+        else if (context == t_context)
             return; // the scheduler chose the thread that saved: it carries on
         Processor& processor = TheProcessor();
         auto found = g_contexts.find(context);
@@ -159,6 +184,11 @@ namespace wii::os
         {
             target = processor.Spawn(GuestThreadStack, [base, context] { RunThread(base, context); });
             g_contexts[context] = target;
+        }
+        if (t_ended)
+        {
+            processor.Leave(target);
+            throw ThreadEnded{};
         }
         const bool interrupts = InterruptsEnabled();
         processor.HandTo(target);

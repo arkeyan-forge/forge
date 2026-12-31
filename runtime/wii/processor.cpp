@@ -53,6 +53,17 @@ namespace wii
         WaitTurn(self, lock);
     }
 
+    void Processor::Leave(Thread* target)
+    {
+        {
+            std::lock_guard lock(m_mutex);
+            m_holder = target;
+            std::erase_if(m_threads, [](const auto& thread) { return thread.get() == t_self; });
+            t_self = nullptr;
+        }
+        m_changed.notify_all();
+    }
+
     void Processor::WaitTurn(Thread* self, std::unique_lock<std::mutex>& lock)
     {
         m_changed.wait(lock, [&] { return m_holder == self; });
