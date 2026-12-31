@@ -131,7 +131,7 @@ namespace
         size_t length = 0;
         std::string error; // why it is not open
         std::wstring wide; // the device's path
-        HANDLE sound = INVALID_HANDLE_VALUE, soundDone = nullptr; // WriteSound's, overlapped
+        HANDLE sound = INVALID_HANDLE_VALUE, soundDone = nullptr; // WriteOut's, overlapped
 
         void Open(const char* path)
         {
@@ -177,18 +177,22 @@ namespace
             link.Release();
         }
 
-        // One speaker report on the interrupt OUT endpoint, cancelled when not taken within SoundTimeoutMs: hidapi's
-        // write waits 1 s, then leaves the write pending and says only ERROR_IO_PENDING. Empty when it all went.
-        static constexpr DWORD SoundTimeoutMs = 20;
-        std::string WriteSound(const uint8_t* data, size_t size)
+        bool OpenOut()
         {
             if (sound == INVALID_HANDLE_VALUE)
-            {
                 sound = CreateFileW(wide.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                     OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
-                if (sound == INVALID_HANDLE_VALUE)
-                    return LastError("CreateFile");
-            }
+            return sound != INVALID_HANDLE_VALUE;
+        }
+
+        // One report on the interrupt OUT endpoint, cancelled when not taken within `timeoutMs`: hidapi's write waits
+        // 1 s, then leaves the write pending, and its close frees what Windows still writes into (a crash later, issue
+        // #41). Empty when it all went.
+        static constexpr DWORD SoundTimeoutMs = 20, CommandTimeoutMs = 1000;
+        std::string WriteOut(const uint8_t* data, size_t size, DWORD timeoutMs)
+        {
+            if (!OpenOut())
+                return LastError("CreateFile");
             if (soundDone == nullptr && (soundDone = CreateEventW(nullptr, TRUE, FALSE, nullptr)) == nullptr)
                 return LastError("CreateEvent");
             OVERLAPPED pending{};
@@ -197,7 +201,7 @@ namespace
             {
                 if (GetLastError() != ERROR_IO_PENDING)
                     return LastError("WriteFile");
-                if (WaitForSingleObject(soundDone, SoundTimeoutMs) != WAIT_OBJECT_0)
+                if (WaitForSingleObject(soundDone, timeoutMs) != WAIT_OBJECT_0)
                     CancelIoEx(sound, &pending);
             }
             // Waits for a cancelled write to end too: Windows writes into `pending` until then.
@@ -205,7 +209,7 @@ namespace
             if (!GetOverlappedResult(sound, &pending, &written, TRUE))
             {
                 if (GetLastError() == ERROR_OPERATION_ABORTED)
-                    return "not taken within " + std::to_string(SoundTimeoutMs) + " ms";
+                    return "not taken within " + std::to_string(timeoutMs) + " ms";
                 return LastError("WriteFile");
             }
             if (written != size)
@@ -377,7 +381,7 @@ namespace
     size_t SoundReportLength(const OutputHandle& output) { return output.length; }
     std::string WriteSoundReport(SDL_hid_device*, OutputHandle& output, const uint8_t* data, size_t size)
     {
-        return output.WriteSound(data, size);
+        return output.WriteOut(data, size, OutputHandle::SoundTimeoutMs);
     }
 #else
     constexpr bool SpeakerAvoidsHidWrite = false;
@@ -417,6 +421,12 @@ namespace
             if (!HidDll::Get().SetOutputReport(output.handle, report, ULONG(length)))
                 return error = LastError("HidD_SetOutputReport"), false;
             return true;
+        }
+        if (output.OpenOut()) // else SDL's own handle, below
+        {
+            error = output.WriteOut(report, std::clamp(output.length, size_t(1 + PortalReportSize), sizeof(report)),
+                OutputHandle::CommandTimeoutMs);
+            return error.empty();
         }
 #endif
 #ifdef __linux__
