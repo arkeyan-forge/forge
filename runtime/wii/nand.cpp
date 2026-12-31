@@ -137,7 +137,10 @@ namespace wii::nand
             if (folder) // a file is renamed over in one step: a crash leaves the old save or the new one
                 fs::remove_all(target, error);
         }
-        fs::rename(source, target, error);
+        if (fs::is_directory(source, error))
+            fs::rename(source, target, error);
+        else if (!savebackup::ReplaceFile(source, target)) // it waits for an antivirus that holds the old save
+            return Failed;
         return error ? Failed : Ok;
     }
 
@@ -165,8 +168,8 @@ namespace wii::nand
         if (!fs::is_directory(host, error))
             return Invalid;
         names.clear();
-        for (const fs::directory_entry& entry : fs::directory_iterator(host, error))
-            names.push_back(entry.path().filename().string());
+        for (fs::directory_iterator at(host, error), end; !error && at != end; at.increment(error))
+            names.push_back(at->path().filename().string());
         std::sort(names.begin(), names.end());
         return error ? Failed : Ok;
     }
@@ -181,11 +184,11 @@ namespace wii::nand
             return fs::exists(host, error) ? Invalid : NotFound;
         clusters = 0;
         entries = 1;
-        for (const fs::directory_entry& entry : fs::recursive_directory_iterator(host, error))
+        for (fs::recursive_directory_iterator at(host, error), end; !error && at != end; at.increment(error))
         {
             entries++;
-            if (entry.is_regular_file(error))
-                clusters += uint32_t((entry.file_size(error) + ClusterSize - 1) / ClusterSize);
+            if (at->is_regular_file(error))
+                clusters += uint32_t((at->file_size(error) + ClusterSize - 1) / ClusterSize);
         }
         return error ? Failed : Ok;
     }
