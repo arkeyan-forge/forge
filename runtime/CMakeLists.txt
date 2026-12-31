@@ -358,7 +358,7 @@ add_executable(ArkeyanPadTwinTest host/pad_twin_test.cpp)
 target_include_directories(ArkeyanPadTwinTest PRIVATE .)
 target_link_libraries(ArkeyanPadKeyTest PRIVATE SDL3::SDL3-static)
 # The game's "Report a problem" file: launcher.ini's online values and folders hidden (no game data): ./ArkeyanReportTest
-add_executable(ArkeyanReportTest host/report_test.cpp host/report.cpp host/log_text.cpp)
+add_executable(ArkeyanReportTest host/report_test.cpp host/report.cpp host/log_text.cpp host/log_verdict.cpp)
 target_include_directories(ArkeyanReportTest PRIVATE .)
 
 # DDS reader and writer, content hash and texture pack index (no game data needed): ./ArkeyanTexturePackTest
@@ -542,9 +542,17 @@ target_link_libraries(ArkeyanLogTest PRIVATE ArkeyanRecompGpu ArkeyanHostFiles f
 arkeyan_add_tests(ArkeyanLogTest)
 
 # The clear log and the summary of a report, on made-up logs: ./ArkeyanLogTextTest
-add_executable(ArkeyanLogTextTest host/log_text_test.cpp host/log_text.cpp)
+add_executable(ArkeyanLogTextTest host/log_text_test.cpp host/log_text.cpp host/log_verdict.cpp)
 target_include_directories(ArkeyanLogTextTest PRIVATE .)
 arkeyan_add_tests(ArkeyanLogTextTest)
+
+# What a report says first, one made-up log per rule: ./ArkeyanLogVerdictTest
+add_executable(ArkeyanLogVerdictTest host/log_verdict_test.cpp host/log_text.cpp host/log_verdict.cpp)
+target_include_directories(ArkeyanLogVerdictTest PRIVATE .)
+arkeyan_add_tests(ArkeyanLogVerdictTest)
+# The same for a log a player sent: ArkeyanReadLog <file>...
+add_executable(ArkeyanReadLog ${CMAKE_SOURCE_DIR}/tools/read_log.cpp host/log_text.cpp host/log_verdict.cpp)
+target_include_directories(ArkeyanReadLog PRIVATE .)
 
 # The perf log's clock counts nanoseconds: ./ArkeyanClockTest
 add_executable(ArkeyanClockTest platform/clock_test.cpp)
@@ -798,7 +806,7 @@ add_executable(ArkeyanWindowSizeTest host/window_size_test.cpp host/window_size.
 target_include_directories(ArkeyanWindowSizeTest PRIVATE .)
 
 # Settings parser test (launcher.ini, environment, command line; no game data needed): ./ArkeyanSettingsTest
-add_executable(ArkeyanSettingsTest host/settings_test.cpp host/log_text.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
+add_executable(ArkeyanSettingsTest host/settings_test.cpp host/log_text.cpp host/log_verdict.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
 target_include_directories(ArkeyanSettingsTest PRIVATE .)
 target_link_libraries(ArkeyanSettingsTest PRIVATE fmt::fmt SDL3::SDL3-static)
 # The runtime's start without a game: the log's first lines, the window, the GPU's output in it (./ArkeyanDisplayCheck

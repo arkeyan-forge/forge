@@ -164,6 +164,10 @@ namespace gamemenu
     };
     ReportResult WriteProblemReport();
 
+    // One line in the log for the moment the player reports (the verdict's "Reported" row): the time since the start, the
+    // level, `toys` (what is on the portal, as the caller names it) and the settings that change how the game behaves.
+    void LogMoment(const std::string& toys);
+
     // "Copy game log": the log cut and redacted for a bug report (report::ClipboardLog) on the clipboard; false when it
     // could not be copied.
     bool CopyGameLog();

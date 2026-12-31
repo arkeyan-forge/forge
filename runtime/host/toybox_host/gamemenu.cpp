@@ -47,4 +47,5 @@ namespace gamemenu
     std::string FpsText() { return {}; }
     ReportResult WriteProblemReport() { return { .ok = false, .path = {}, .error = "no game menu" }; }
     bool CopyGameLog() { return false; }
+    void LogMoment(const std::string&) {}
 }

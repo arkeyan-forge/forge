@@ -1995,6 +1995,11 @@ namespace
     }
 }
 
+namespace
+{
+    std::function<void(std::vector<uint32_t>, uint32_t, uint32_t)> g_pictureWanted; // RequestPicture; under g_mutex
+}
+
 void gpu::Present(const Texture* image)
 {
     uint64_t frame = 0;
@@ -2138,6 +2143,14 @@ void gpu::detail::PresentNow(const Texture* image)
         SettleCopies(image);
     else
         image = nullptr;
+    if (image != nullptr && g_pictureWanted)
+    {
+        std::vector<uint32_t> rgba;
+        uint32_t pictureWidth = 0, pictureHeight = 0;
+        if (ReadbackNow(image, rgba, pictureWidth, pictureHeight))
+            g_pictureWanted(std::move(rgba), pictureWidth, pictureHeight);
+        g_pictureWanted = nullptr;
+    }
     // Frame generation: the frame between the last real one and this one goes first, the real one half a real frame
     // later. The lock stays held: nothing may record into this frame's command lists between the two presents.
     const Texture* generated = image != nullptr && framegen::Enabled() ? framegen::detail::Generate(image) : nullptr;
@@ -2279,6 +2292,12 @@ void gpu::detail::PresentNow(const Texture* image)
 }
 
 uint64_t gpu::FramesPresented() { return g_framesPresented; }
+
+void gpu::RequestPicture(std::function<void(std::vector<uint32_t>, uint32_t, uint32_t)> done)
+{
+    std::lock_guard lock(g_mutex);
+    g_pictureWanted = std::move(done);
+}
 
 void gpu::SetOverlay(const Texture* overlay)
 {

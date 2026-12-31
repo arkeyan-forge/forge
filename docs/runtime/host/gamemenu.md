@@ -215,6 +215,9 @@ a phone), and four buttons:
   versions, the system, the extras, the problems), then the clear log with its middle cut when it is too long, and the
   previous run's crash when this run had none (`logtext::Report`), at most 60 KB in all (a GitHub issue holds about 65,000 characters), redacted as the report. The dialog comes back on Open
   GitHub. The Xbox (UWP) host has no clipboard and no browser: the toast says the copy failed.
+  When either is pressed, the log gets one line for that moment (`gamemenu::LogMoment`): the time since the
+  start, the level, the toys on the portal by the catalogue's names (never a name the player gave), the FPS limit, the
+  scale, the cheats. The console edition and the other settings are in the summary.
 - **Open GitHub**: the launcher's bug form (`issues/new?template=bug_report.yml`); **Join the Discord**: the server's invite.
   Both in the browser (`SDL_OpenURL`), which opens behind a fullscreen game.
 
@@ -222,6 +225,10 @@ One **text file**, `<game id>-report-<yyyymmdd-hhmmss>.txt` (for example `ssa-re
 logs folder (`<data root>/logs`) when the Desktop cannot be written. The folder is shown in the file manager (`SDL_OpenURL`)
 and the menu says where the file is. Nothing is uploaded. `ARKEYAN_REPORT_DIR=<folder>` writes there alone and opens nothing
 (tests); `ARKEYAN_LAUNCHER_LOG_DIR` replaces the logs folder as in Arkeyan Launcher.
+
+The **picture** of that moment goes beside the report, under the same name in `.png`: the game's own image, without the
+menu, never the desktop (`gpu::RequestPicture`: the next presented image is read back once, saved off the GPU thread, at
+most 1920 wide). The Xbox (UWP) host writes no report, and the Android games that draw themselves have no such picture.
 
 The format is Arkeyan Launcher's ([launcher integration](../../release/launcher/README.md)): a header, then each part under
 `===== name =====`:
@@ -240,6 +247,24 @@ the Games folder, often on another drive named after the player; never a bare dr
 `/Users/<name>`, `/home/<name>`, `C:\Users\<name>`), the account name `<user>` and the machine's name `<computer>`, whole words,
 case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails if the report holds the real home path, the account
 name or the host name.
+
+### The verdict
+The summary starts with what the log says of the problem (`runtime/host/log_verdict.cpp`, the same file in the launcher):
+
+- **Verdict**: the kind (crash, slowness, picture, portal, online, install or files, sound, controls, nothing technical in
+  the log, not in this log), how sure it is (`sure`: a line of the log says so; `likely`: the known cause of such lines;
+  `not known`), and one sentence.
+- **What to do**: the setting to try, the version with the fix, or what to ask the player.
+- **Also**: a second problem of another kind. **Reported**: the moment above, with the frame rate over the last 30 s.
+  **Run before**: the crash of the run before this one; it comes first when the player reported nothing from the game.
+
+Each rule is one function of the `Rules` table, in the order they win, with a made-up log in `log_verdict_test.cpp`
+(`ArkeyanLogVerdictTest`). Add one only from lines seen in real logs, and never say `sure` of a cause the log does not
+name. The kits' commits in `Kits` say which version a log comes from: add each release there. A version before 0.10.3
+writes no end: its log that stops says so instead of "killed".
+
+`ArkeyanReadLog <file>...` (`tools/read_log.cpp`) prints the verdict and the summary of what a player sent: a log, a
+report, or an issue's comments saved as they are, the parts of one log given in order.
 
 Arkeyan Launcher writes the same file from Settings > Help > Report a problem (**Save the report**) and from the "The game stopped
 unexpectedly" dialog (**Report**: the file is written, shown in the file manager, and the GitHub issue page opens to attach it).
