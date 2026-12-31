@@ -275,6 +275,7 @@ namespace
         explicit FlakyHardware(EmulatedPortal& portal) : m_portal(portal) {}
         bool failWrites = false;
         bool dropNextRead = false;
+        int refuseBlock = -1; // a worn tag: each read of that block fails
         std::string sent; // each command's letter, in order
         std::chrono::steady_clock::time_point refuseReadsUntil{};
         const char* Name() const override { return "test"; }
@@ -293,7 +294,8 @@ namespace
                 dropNextRead = false;
                 return true;
             }
-            if (size >= 3 && command[0] == 'Q' && std::chrono::steady_clock::now() < refuseReadsUntil)
+            if (size >= 3 && command[0] == 'Q' &&
+                (command[2] == refuseBlock || std::chrono::steady_clock::now() < refuseReadsUntil))
             {
                 m_failed.push_back({ 'Q', 0x01, command[2] });
                 return true;
@@ -577,6 +579,30 @@ namespace
         PollFor(mixed, std::chrono::milliseconds(700));
         CHECK(copies.placed.size() == 1 && !mixed.IsRealSlot(0));
 
+        // The game resets the portal before it is read whole (Trap Team as it starts): the same toy to the game, and its
+        // copy is made all the same.
+        CHECK(real.Place(toy, {}) == 0);
+        CHECK(WaitArrival(mixed, 0, stray));
+        Ask(mixed, { 'R' }, 'R');
+        Ask(mixed, { 'A', 0x01 }, 'A');
+        PollFor(mixed, std::chrono::milliseconds(1500));
+        CHECK(copies.placed.size() == 2 && mixed.IsRealSlot(0));
+        real.Remove(0);
+        Poll(mixed, 50);
+
+        // A block of it that cannot be read: no copy, and it stays the one toy the game plays.
+        flaky.refuseBlock = 40;
+        CHECK(real.Place(toy, {}) == 0);
+        CHECK(WaitArrival(mixed, 0, stray));
+        PollFor(mixed, std::chrono::milliseconds(2500));
+        int seen = 0;
+        for (int slot = 0; slot < EmulatedPortal::SlotCount; slot++)
+            seen += mixed.IsRealSlot(slot);
+        CHECK(copies.placed.size() == 2 && seen == 1 && mixed.IsRealSlot(0));
+        flaky.refuseBlock = -1;
+        real.Remove(0);
+        Poll(mixed, 50);
+
         // Read before it is shown, a block of ours unanswered: the game's light is sent after its answer, not behind it.
         copies.unchanged = false;
         flaky.dropNextRead = true;
@@ -589,7 +615,7 @@ namespace
         CHECK(flaky.sent.empty());
         PollFor(mixed, std::chrono::milliseconds(600));
         CHECK(flaky.sent.size() > 1 && flaky.sent[0] == 'C' && flaky.sent.find('Q') != std::string::npos);
-        CHECK(copies.placed.size() == 2 && mixed.IsRealSlot(0));
+        CHECK(copies.placed.size() == 3 && mixed.IsRealSlot(0));
     }
 
     // A dump in the temporary folder, named per run: two checkouts' runs at once must not share it.
