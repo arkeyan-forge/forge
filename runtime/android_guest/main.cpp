@@ -109,6 +109,7 @@ namespace
 
     [[noreturn]] void Stop(int code)
     {
+        PortalShutdown();
         if (!g_saves.empty())
             savebackup::SetGameRunning(false, g_saves);
         progress::EndSession();
@@ -307,6 +308,7 @@ int main(int argc, char** argv)
     const bool figures = collection::Catalogue::Get().FindGame(game::Id) != nullptr;
     if (figures)
     {
+        PortalSetKeepRealCopies(settings.keepRealCopies);
         PortalBackend* const backend = localportal::Start(CreateUsbPortal);
         portal::Attach(backend);
         portalcontroller::Attach(backend); // the library a Unity game imports, offered to any that asks

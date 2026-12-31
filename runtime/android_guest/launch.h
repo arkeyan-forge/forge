@@ -31,6 +31,7 @@ namespace android
         int volume = 100; // percent
         bool fullscreen = false;
         int frameRate = 30; // or 60
+        bool keepRealCopies = false; // [portal] keep_real_copies (host/portal.h)
         std::string language = "en"; // one of the game's
     };
     Settings ReadSettings(const std::map<std::string, std::map<std::string, std::string>>& config,

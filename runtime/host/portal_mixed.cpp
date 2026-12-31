@@ -685,13 +685,12 @@ namespace
     // on that many seconds after the game first reads the portal and lifts it at <off> (a player placing and lifting real
     // figures in play; both are optional). Like the portals in the players' logs (issue #20), it sends status reports
     // from the start, before the first reset, and numbers its toys anew from slot 0 on each reset, each one arriving again. ARKEYAN_PORTAL_FAKE_REAL_ID ("02 0A 05 08")
-    // is the id it answers, else the game's own Xbox 360 portal's.
+    // is the id it answers in place of its model's.
     class FakeRealPortal final : public PortalBackend
     {
     public:
-        explicit FakeRealPortal(const std::string& dumps)
+        FakeRealPortal(const std::string& dumps, const PortalModel& model) : m_model(model)
         {
-            m_model = EmulatedPortalModel(ARKEYAN_GAME_ID);
             if (const char* id = arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL_ID"))
             {
                 unsigned bytes[4] = {};
@@ -790,7 +789,7 @@ namespace
     };
 }
 
-std::unique_ptr<PortalBackend> CreateFakeRealPortal(const std::string& dumps)
+std::unique_ptr<PortalBackend> CreateFakeRealPortal(const std::string& dumps, const PortalModel& model)
 {
-    return std::make_unique<FakeRealPortal>(dumps);
+    return std::make_unique<FakeRealPortal>(dumps, model);
 }

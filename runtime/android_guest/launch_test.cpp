@@ -70,15 +70,18 @@ int main(int argc, char** argv)
     const char* const languages[] = { "en", "fr" };
     std::map<std::string, std::map<std::string, std::string>> config;
     android::Settings settings = android::ReadSettings(config, "synthetic", "", languages);
-    Expect(settings.volume == 100 && !settings.fullscreen && settings.language == "en" && settings.frameRate == 30,
+    Expect(settings.volume == 100 && !settings.fullscreen && settings.language == "en" && settings.frameRate == 30 &&
+               !settings.keepRealCopies,
         "no settings");
+    config["portal"]["keep_real_copies"] = "1";
     config["synthetic"]["language"] = "fr";
     config["synthetic.audio"]["volume"] = "30";
     config["synthetic.video"]["fullscreen"] = "1";
     config["synthetic.video"]["fps_limit"] = "60";
     config["other.audio"]["volume"] = "10";
     settings = android::ReadSettings(config, "synthetic", "", languages);
-    Expect(settings.volume == 30 && settings.fullscreen && settings.language == "fr" && settings.frameRate == 60,
+    Expect(settings.volume == 30 && settings.fullscreen && settings.language == "fr" && settings.frameRate == 60 &&
+               settings.keepRealCopies,
         "the game's settings");
     Expect(android::ReadSettings(config, "synthetic", "en", languages).language == "en", "this run's language first");
     Expect(android::ReadSettings(config, "synthetic", "nl", languages).language == "en", "a language it lacks");

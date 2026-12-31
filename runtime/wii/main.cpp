@@ -240,6 +240,7 @@ int main(int argc, char** argv)
     if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, paths.saves, console, base, entry))
         return stopEarly();
     g_base = base;
+    PortalSetKeepRealCopies(GameSetting(config, "portal", "keep_real_copies") == "1");
     wii::SetHidPortal(localportal::Start());
     // The Toy Box's keys and pad shortcuts every game shares ([input] key_toybox, key_toybox_add, key_toybox_clear,
     // pad_toybox...), as the Xbox host reads them. The pad's buttons are not remapped on the Wii host.
@@ -293,6 +294,7 @@ int main(int argc, char** argv)
     // ended in an abort). The NAND's files are written as the game writes them; only the logs need flushing.
     const int code = g_stop ? g_stopCode : 0;
     wii::gx::Queue().Shutdown();
+    PortalShutdown();
     if (!paths.saves.empty())
         savebackup::SetGameRunning(false, paths.saves);
     fflush(nullptr);
