@@ -440,6 +440,8 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
   500 ms, the mixed portal reads the blocks still missing, then syncs and the game plays the copy from then on
   (`played at once (its copy unchanged), read whole in play in T s (N blocks read once the game had left it alone)`).
   Lifted before that, nothing is synced: the next placement does it.
+  When the game resets the portal before that (Trap Team on Wii U as it starts), the read starts over once the toy is back; a
+  toy with a block that cannot be read stays played directly, in the slot it has.
 - **Placed, its copy changed** (or a choice waiting): the toy is not shown to the game yet: the mixed portal reads its 64 blocks with `Q`
   (one command at a time, each asked again after 250 ms, unanswered or refused, given up after 4 tries; a refusal
   asked again at once used up the tries in a few milliseconds, Arkeyan Launcher issue #526) and never shows the answers. Read whole,

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 namespace
@@ -322,7 +323,8 @@ void MixedPortal::EndOperation(bool done)
             "[portal] mixed: the real portal's toy in slot %d could not be read whole (block %d: %d of %d tries "
             "refused, the others unanswered), played without a copy\n",
             operation.real, operation.block, operation.refused, operation.tries);
-        m_reading[operation.real] = {};
+        if (std::exchange(m_reading[operation.real], {}).state == Reading::InPlay)
+            return; // the game plays it already
         if (const int game = FreeGameSlot(operation.real, 0); game >= 0)
         {
             Map(operation.real, game);
@@ -455,6 +457,7 @@ void MixedPortal::HoldRealToys()
         m_gameSlot[real] = m_realSlot[game] = -1;
         // A toy the game never read is not known by its serial: it simply arrives again.
         m_toys[game].held = m_toys[game].known;
+        m_toys[game].unread = m_reading[real].state == Reading::InPlay;
         if (!m_toys[game].known)
             m_toys[game] = {};
     }
@@ -608,6 +611,13 @@ bool MixedPortal::Identify(const uint8_t* report, size_t size)
             m_realSlot[game] = real;
             fprintf(stderr, "[portal] mixed: the real portal's slot %d is the game's slot %d again (the same toy)\n",
                 real, game);
+            if (std::exchange(toy.unread, false))
+            {
+                ReadState& reading = m_reading[real];
+                reading = {};
+                reading.state = Reading::InPlay;
+                reading.started = reading.gameUsed = Clock::now();
+            }
             return true;
         }
     }
