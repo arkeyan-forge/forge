@@ -185,7 +185,8 @@ int main()
         model.seats[0].path = figure.path;
         model.seats[2].seat.id = "p2";
         model.seats[2].physical = true; // a real toy the game has not read
-        CHECK(model.ToysForReport() == figure.toy->name + " (p1) + an unknown toy (p2, real portal)");
+        CHECK(figure.toy != nullptr &&
+              model.ToysForReport() == figure.toy->name + " (p1) + an unknown toy (p2, real portal)");
     }
 
     SDL_DestroyWindow(window);

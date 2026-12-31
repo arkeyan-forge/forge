@@ -1376,7 +1376,7 @@ namespace toybox
                     row.action);
                 break;
             }
-            switch (ExtraOf(commandRow))
+            switch (const int extra = ExtraOf(commandRow))
             {
             case MouseSwitch:
             {
@@ -1395,7 +1395,7 @@ namespace toybox
                 commandColumn = KeyColumn; // keyboard only
                 waiting = Waiting::Key;
                 fprintf(stderr, "[gamemenu] commands: waiting for a key for %s\n",
-                    commands::ToyboxLines[ExtraOf(commandRow) - ToyboxOpen]);
+                    commands::ToyboxLines[extra - ToyboxOpen]);
                 break;
             case PadWheel:
             case PadToybox:
