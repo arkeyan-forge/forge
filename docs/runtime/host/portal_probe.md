@@ -14,7 +14,7 @@ Code: `PortalProbeMain()` in `runtime/host/portal.cpp`, `ProbeHidPortals()` in `
 
 Before the JSON lines, stderr gets a short block, made to be copied into a bug report. For a HID portal it shows each
 way of sending a command (on Windows `output-report`, `HidD_SetOutputReport`: SET_REPORT over the control pipe, then
-`hid-write`, `SDL_hid_write`: WriteFile, the interrupt OUT endpoint; on macOS `usb-control`, a USB control SET_REPORT to the
+`hid-write`: WriteFile, the interrupt OUT endpoint; on macOS `usb-control`, a USB control SET_REPORT to the
 device, then `hid-write`, [portal.md](portal.md#backends-xbox); on Linux `hid-write`, then `usb-control` through libusb,
 which takes the portal's interface from the kernel until the probe closes it), and what the portal
 answered to a reset (`R`) and a status query (`S`), the first bytes of each reply:
