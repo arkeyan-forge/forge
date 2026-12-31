@@ -210,9 +210,8 @@ def later(game, disc, rows):
                          "loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted", ""))
         elif zone.startswith("2015/ezones/"):
             rows.append(("elemental zones", "level", zone, "level", zone,
-                         "loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the "
-                         "Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone "
-                         "needs, still loaded; that drive is not scripted", ""))
+                         "loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it "
+                         "needs, and never alone; the drive through its gate is not scripted", ""))
         elif parts[-1] in ("academy", "hub_2016"):
             rows.append(("hub", "hub", parts[-1], "level", parts[-1], "", ""))
         elif parts[-1] == "overland_map":
