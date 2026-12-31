@@ -180,6 +180,8 @@ namespace
         const std::string tail = words.substr(words.size() / 2) + "\n# exit code 0\n"; // an older launcher's cut
         Expect(Summary(tail, {}), "Ended        closed normally", "a log without its start");
         Expect(Summary("", {}), "Ended        the log stops", "an empty log");
+        Expect(Summary("# Arkeyan Launcher 1.2\n# game some\n# kit v1.1\n" + fine, {}),
+            "launcher 1.2, kit v1.1, Arkeyan", "the kit, as the launcher writes it");
     }
 
     void TestProblems()
