@@ -68,7 +68,11 @@ to a zone instead of ~320 s), and `ARKEYAN_LEVEL` takes a full zone path. The 13
 play 30 s with the hero, no fault. The 10 elemental zones **fault on load** (guest 0x10 in `sub_82B09528`): started alone
 they lack the Academy's package (each zone's archive lists `academy_pkg.igz.dep`), a test path a player never takes; the
 real entry is driving a vehicle of the zone's element through the Academy's Front Lawn Elemental Gate (Grizzo resets the gate
-to the current vehicle's element), not scripted. Every figure is read by the game. The race tracks (2026-11-08) go through
+to the current vehicle's element), not scripted.
+Travelling there from the running Academy with the game's own function (`sub_829AF418`), as the menus do or in the gate's way
+(2, with the next mode at 1, both from `sub_82B13A10`), faults at the same place (2026-12-31, `magiczone`, `lightzone`): the
+zone's sky, looked up by name (`sky/%s`), is not found and the game reads through the null. The gate also sets the game's
+fields 8, 12 and 20 first, not tried; whether a real gate faults is not known [?]. Every figure is read by the game. The race tracks (2026-11-08) go through
 the menus as a player starts them (`coverage_run.py` route `scrace`): the title, Racing (X), Single Player, Single Race, the
 race map (the cursor moved from its centre by the stick; presses closer than 2.5 s are lost), the track, START, the driver
 (Fiesta) and a vehicle of the track's handling type (Jet Stream, Crypt Crusher or Reef Ripper; the game offers only that
