@@ -155,3 +155,9 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   [its status](../../../games/imaginators_wiiu/docs/status.md#the-zones) (the 12 race tracks up to the start line) and in the menus, with one figure a zone, at scale 2 and
   60 FPS; one level with two players. The other figures and the races are still to tour.
 - The loading wait is SuperChargers'.
+
+## Trap Team, Wii U edition [Alchemy]
+- The baseline is `games/trapteam_wiiu/pipelines/baseline.zst`: **1288 pipelines** (22 KB; 2026-12-31), from about a minute in each level of
+  [its status](../../../games/trapteam_wiiu/docs/status.md#the-levels), with another figure in each, 15 s in each challenge, and the menus, at scale 2. The
+  arenas and the figures of the other games are still to tour.
+- Draw-time builds in a level, no list -> baseline: `level_312_starlands` 277 -> **0**. The list is ready 1.4 s after the start on an empty D3D12 cache.
