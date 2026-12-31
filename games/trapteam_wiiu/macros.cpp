@@ -9,8 +9,8 @@ namespace
     // igNamedObject's name; a macro's list of arguments; ValueInfo's number (whole or not, by its type) and
     // ScriptReference's object.
     constexpr uint32_t Name = 8, MacroArguments = 0x30, NumberType = 0x1C, Number = 0x20, Object = 0x1C;
-    // ScriptStructure's members and definition; a definition's first operation, script and length; the name (a plain text)
-    // and the place an operation declares.
+    // ScriptStructure's members and definition; a definition's first operation, script and length; the name and the
+    // place an operation declares.
     constexpr uint32_t StructureMembers = 0x18, StructureType = 0x1C, DefinitionStart = 0x28, DefinitionScript = 0x2C,
                        DefinitionLength = 0x1A, DeclaredName = 0x1C, DeclaredPlace = 0x28;
 
@@ -68,7 +68,7 @@ uint32_t macros::Member(uint32_t structure, std::string_view name)
         const uint32_t declared = g_memory.Read<uint32_t>(operations + i * 4);
         const uint32_t place = g_memory.Read<uint32_t>(declared + DeclaredPlace);
         if (place < g_memory.Read<uint32_t>(members + ListCount) &&
-            alchemy::GuestString(g_memory.Read<uint32_t>(declared + DeclaredName)) == name)
+            alchemy::Text(g_memory.Read<uint32_t>(declared + DeclaredName)) == name)
             return g_memory.Read<uint32_t>(g_memory.Read<uint32_t>(members + ListData) + place * 4);
     }
     return 0;

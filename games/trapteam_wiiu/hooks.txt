@@ -20,7 +20,7 @@ pressureData__Q2_9tfbScript18buttonPressureDataFPCQ2_9tfbScript16ScriptControlle
 __CPR100__setThis__Q2_9tfbScript15ScriptReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ56J
 
 # nightmare.cpp: the difficulty menu's "allow nightmare"
-configureVariant__Q2_9tfbScript14IntMeasurementFPQ2_4Core8igObjectRQ2_9tfbScript13ScriptVariant
+getScriptVarToVariant__Q2_9tfbScript16OpCreateVariableSFRQ2_9tfbScript13ScriptVariant
 
 # macros.cpp: the macros and their arguments
 execute__Q2_9tfbScript13OpDefineMacroCFv
@@ -50,6 +50,7 @@ k_drcState__Q3_7tfbCore14tfbApplication10MetaFields
 
 # glyphs.cpp: the pictures of buttons in a text
 __getConvertButtons__9tfbSpriteFPCQ2_9tfbSprite13tfbSpriteInfo_static_in_CworktfbenginemaintempcafeghsfingoldtfbSpriteImpltfbSpriteImplMetaSourcecpp0_inf
+__cafeConvertWiiUPro__9tfbSprite_static_in_CworktfbenginemaintempcafeghsfingoldtfbSpriteImpltfbSpriteImplMetaSourcecpp0_inf
 
 # ultrawide.cpp: the world's camera, the interface's, the sprites that fill the screen
 update__Q2_9tfbRender21tfbScriptDrivenCameraFv

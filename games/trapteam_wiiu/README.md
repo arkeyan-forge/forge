@@ -32,4 +32,4 @@ the engine runs them and go by the scripts' own names. `ScriptReference`'s copy 
 
 ## The font's two pages
 The letters are on a 565 page with a coverage in each channel: the letter in red, its outline in green, its shadow in blue. The buttons' pictures
-have their coverage on the same page, 610 rows down, and their colours on a page of their own.
+have their coverage on the same page, 610 rows down, in red too, and their colours on a page of their own.
