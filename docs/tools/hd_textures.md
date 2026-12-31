@@ -72,6 +72,7 @@ Whole discs (2x, distinct textures; [V] 2026-11-05):
 | Game | Archives | Pictures | Distinct | Doubled | Mask | Tiny | Flat | Normal | Over 1024 |
 |---|---|---|---|---|---|---|---|---|---|
 | Swap Force | 2231 | 28 720 | 7 291 | 6 666 | 367 | 127 | 16 | 7 | 108 |
+| Swap Force Wii U, with its update (2026-12-31) | 4431 | 30 772 | 8 156 | 7 455 | 437 | 127 | 18 | 8 | 111 |
 | SuperChargers | 2661 | 30 640 | 13 477 | 12 078 | 1 036 | 279 | 69 | 12 | 3 |
 | SuperChargers Wii U, with its update (2026-12-25) | 6238 | 31 287 | 13 687 | 12 255 | 1 062 | 283 | 72 | 12 | 3 |
 | SSA Wii U (2026-12-28) | 285 | 45 426 | 9 181 | 7 027 | 353 | 63 | 9 | 1 599 | 130 |
@@ -138,7 +139,7 @@ Giants (2026-11-08; Giants has the most large textures: 3 660 of 512 and 570 of 
 | With the 2x pack | 123 MB (+44) | 125 MB (+50) | 183 MB (+74) | 150 MB (+100) | 179 MB (+53) |
 | At 4x (computed) | 303 MB (+224) | 330 MB (+254) | 480 MB (+372) | not computed | not computed |
 
-Disk: the 2x pack of a whole disc is 2.2 GB (Swap Force), 2.6 GB (SuperChargers, the Wii U edition the same), 3.0 GB (Imaginators; its Wii U edition 3.1), 2.3 GB (SSA),
+Disk: the 2x pack of a whole disc is 2.2 GB (Swap Force; its Wii U edition 2.8), 2.6 GB (SuperChargers, the Wii U edition the same), 3.0 GB (Imaginators; its Wii U edition 3.1), 2.3 GB (SSA),
 **4.8 GB (Giants)**, **5.4 GB (SSA Wii U, made in 6 min 40 s here)**; a 4x pack would
 be about four times that (BC1/BC3, 16 times the texels of the source). 4x is not offered: the cost grows 4 to 5 times for
 a picture the screen rarely shows larger than 2x.

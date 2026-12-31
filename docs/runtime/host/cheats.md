@@ -81,12 +81,14 @@ forge #611).
 | Imaginators | yes | yes | | yes | yes | yes |
 | SuperChargers (Wii U) | yes | yes | | yes | | |
 | Spyro's Adventure (Wii U) | yes | yes | | yes | yes | yes |
+| Swap Force (Wii U) | yes | yes | | | yes | yes |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet; their XP and gold gains are the scripts'
 award macros, which the multiplier follows through the script variables they read and write ("How it works").
 SuperChargers' gearbits in the rift tunnel are not the gold stat and are not multiplied. Imaginators' Wii U
-edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and gates only.
+edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and gates only; Swap Force's has what its
+Xbox 360 one has.
 
 ## How it works
 
