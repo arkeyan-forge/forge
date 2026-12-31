@@ -256,7 +256,7 @@ namespace wiiu::fs
                 failed.clear();
                 if (CopySaves(from, part))
                     stdfs::rename(part, folder, failed);
-                if (!stdfs::exists(folder))
+                if (!stdfs::exists(folder, failed))
                 {
                     error = "the saves of version " + std::to_string(newest) + " could not be copied for version " +
                             std::to_string(version);

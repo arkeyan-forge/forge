@@ -32,8 +32,6 @@ namespace wiiu::surface
 
         // Frames between two checks of a texture whose pages cannot be watched and that the game did not invalidate.
         constexpr uint64_t UnwatchedCheckFrames = 16;
-        // Frames after which a texture nothing sampled gives its video memory back.
-        constexpr uint64_t UnusedFrames = 1800;
         // Uploads in a row, a frame or two apart, after which a texture is a movie's or the game's own drawing: no pack.
         constexpr uint32_t DynamicStreak = 4;
 
@@ -470,11 +468,17 @@ namespace wiiu::surface
         // --- Copies ---
 
         // Host textures that hold copies of targets, by destination address, size and format.
-        std::map<std::array<uint32_t, 4>, gpu::Texture*> g_copies;
+        struct CopyTexture
+        {
+            gpu::Texture* texture = nullptr;
+            uint64_t used = 0;
+        };
+        std::map<std::array<uint32_t, 4>, CopyTexture> g_copies;
 
         gpu::Texture* CopyTextureFor(uint32_t address, uint32_t width, uint32_t height, gpu::Format format)
         {
-            gpu::Texture*& texture = g_copies[{ address, width, height, uint32_t(format) }];
+            auto& [texture, used] = g_copies[{ address, width, height, uint32_t(format) }];
+            used = g_frame;
             if (texture == nullptr)
             {
                 texture = gpu::CreateTexture({ .width = width,
@@ -715,6 +719,12 @@ namespace wiiu::surface
             g_targetEpoch++;
     }
 
+    bool TargetLives(const gpu::Texture* texture)
+    {
+        return std::ranges::any_of(
+            g_targets, [&](auto& item) { return item.second.texture == texture && Holds(item.second, item.first); });
+    }
+
     gpu::Texture* TargetAt(uint32_t address)
     {
         const Target* target = LiveTarget(address);
@@ -752,6 +762,14 @@ namespace wiiu::surface
                 entry->hostHash = 0;
                 entry->packLevels = entry->packScale = 0;
             }
+        std::erase_if(g_copies, [](const auto& item) {
+            const CopyTexture& copy = item.second;
+            if (g_frame - copy.used <= UnusedFrames || TargetLives(copy.texture))
+                return false;
+            UnregisterTarget(copy.texture);
+            gpu::DestroyTexture(copy.texture);
+            return true;
+        });
     }
 
     void CopySurface(const Surface& source, uint32_t sourceMip, uint32_t sourceSlice, const Surface& destination,

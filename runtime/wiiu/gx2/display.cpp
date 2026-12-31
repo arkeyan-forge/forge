@@ -188,6 +188,7 @@ WIIU_EXPORT(GX2SwapScanBuffers)
         gpu::framestats::GuestFrame(std::exchange(g_frameDraws, 0), 0);
         CaptureFrameDone(g_frames);
         surface::FrameDone();
+        TargetsFrameDone();
         g_frames++;
     }
     {

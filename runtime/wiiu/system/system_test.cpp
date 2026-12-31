@@ -34,6 +34,7 @@ WIIU_EXPORT(MICOpen);
 WIIU_EXPORT(MICGetStatus);
 WIIU_EXPORT(MICGetState);
 WIIU_EXPORT(MICSetDataConsumed);
+WIIU_EXPORT(SYSLaunchSettings);
 
 // The players, which the account calls read (kernel/xam_user.cpp): none here.
 const std::array<profiles::Profile, 2>& profiles::Current()
@@ -166,7 +167,8 @@ namespace
         CHECK(fs::Write(handle, "second", 6) == 6 && fs::Write(handle, "S", 1, 0) == 1);
         CHECK(ReadAll(slot + "a.sav") == "one");
         CHECK(fs::GetStat(slot + "a.sav", stat) == fs::Ok && stat.size == 6);
-        wiiu::system::RequestExit();
+        PPCContext ctx{};
+        wiiu_export_SYSLaunchSettings(ctx, g_memory.base); // the console closes the game for its settings
         CHECK(!wiiu::system::Exiting());
         CHECK(fs::Close(handle) == fs::Ok && wiiu::system::Exiting());
         CHECK(ReadAll(slot + "a.sav") == "Second");

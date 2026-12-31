@@ -1,5 +1,6 @@
 // The console's settings (UC, MCP), the program's place on the screen and its end (proc_ui), the account (nn_act), the
 // microphone (none) and what needs a connection or friends (nn_ac, nn_fp: always offline).
+#include "host/log_problem.h"
 #include "host/profiles.h"
 #include "wiiu/guest.h"
 #include "wiiu/system/system.h"
@@ -118,8 +119,17 @@ WIIU_EXPORT(ProcUIDrawDoneRelease) {}
 WIIU_EXPORT(ProcUIRegisterCallback) {}
 WIIU_EXPORT(ProcUIRegisterCallbackCore) {}
 WIIU_EXPORT(ProcUIRegisterBackgroundCallback) {}
-// The console's own screens (its settings, the HOME menu): there are none to switch to.
-WIIU_EXPORT(SYSLaunchSettings) { wiiu::Return(ctx, 0); }
+// The console closes the game to open its settings. A game asks again each frame until then and does nothing else (its
+// screen for a damaged save), so it ends here too.
+WIIU_EXPORT(SYSLaunchSettings)
+{
+    if (!wiiu::system::Exiting())
+        LogError(
+            "wiiu", "the game asks for the console's settings, as for a damaged save: there are none, it is closed");
+    wiiu::system::RequestExit();
+    wiiu::Return(ctx, 0);
+}
+// The console's other screens (the HOME menu): there are none to switch to.
 WIIU_EXPORT(OSSendAppSwitchRequest) { wiiu::Return(ctx, 0); }
 
 WIIU_EXPORT(ProcUIProcessMessages)

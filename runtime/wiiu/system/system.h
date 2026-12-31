@@ -25,7 +25,8 @@ namespace wiiu::system
     const std::string& Language();
     uint32_t ConsoleLanguage(); // the console's number for it (cafe.language)
 
-    // The player closed the window: the game is told at its next ProcUIProcessMessages and ends by itself (_Exit).
+    // The player closed the window, or the game left for the console's settings: the game is told at its next
+    // ProcUIProcessMessages and ends by itself (_Exit).
     void RequestExit();
     bool Exiting(); // what ProcUIProcessMessages answers
     // A save file is open for writing: not the time to stop the process.

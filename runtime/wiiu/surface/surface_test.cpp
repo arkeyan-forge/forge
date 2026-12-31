@@ -2,6 +2,7 @@
 #include "gpu/draw.h"
 #include "host/texture_pack.h"
 #include "wii/glyphs.h"
+#include "wiiu/gx2/state.h"
 #include "wiiu/surface/formats.h"
 #include "wiiu/surface/surface.h"
 #include "wiiu/surface/texture_cache.h"
@@ -65,6 +66,8 @@ void gpu::UploadTextureAsync(
     texture->uploads++;
 }
 void gpu::ClearColor(Texture*, const float*, const plume::RenderRect*) {}
+void gpu::ClearDepthStencil(Texture*, bool, bool, float, uint8_t, const plume::RenderRect*) {}
+gpu::Settings gpu::g_settings;
 void gpu::CopyTexture(Texture* destination, uint32_t, uint32_t, Texture* source, const plume::RenderRect&, uint32_t)
 {
     destination->copies++;
@@ -322,12 +325,60 @@ namespace
     }
 }
 
+// What gx2/targets.cpp takes from the rest of GX2.
+wiiu::gx2::Tables& wiiu::gx2::TheTables()
+{
+    static Tables tables;
+    return tables;
+}
+void wiiu::gx2::CaptureTarget(HostTarget*, bool) {}
+
+namespace
+{
+    // A game of 50 levels, each with a target and a copy of it in its own heap: what a level leaves is freed, what
+    // memory still holds stays.
+    void TestLevels()
+    {
+        using namespace wiiu::gx2;
+        auto play = [](uint32_t frames) {
+            for (uint32_t i = 0; i < frames; i++)
+            {
+                FrameDone();
+                TargetsFrameDone();
+            }
+        };
+        TargetView view{};
+        view.surface = Make(Dim2D, 256, 144, 1, 1, 0x1A, Tile1DThin, UseColorBuffer);
+        view.sliceCount = 1;
+        view.surface.image = 0x30000000;
+        const uint32_t kept = TheTables().targets.Add(view);
+        const gpu::Texture* keptTexture = TargetFor(kept)->texture;
+        const size_t live = g_liveTextures.size();
+        for (uint32_t level = 0; level < 50; level++)
+        {
+            view.surface.image = 0x31000000 + level * 0x1000;
+            const uint32_t number = TheTables().targets.Add(view);
+            CHECK(TargetFor(number) != nullptr);
+            Surface copy = view.surface;
+            copy.image += 0x1000000;
+            CopySurface(view.surface, 0, 0, copy, 0, 0);
+            memset(g_memory.Translate(view.surface.image), int(level + 1), view.surface.imageSize);
+            memset(g_memory.Translate(copy.image), int(level + 1), copy.imageSize);
+            play(2000);
+        }
+        CHECK(g_liveTextures.size() <= live);
+        CHECK(TargetAtRest(kept)->texture == keptTexture && FindTarget(keptTexture) != nullptr);
+        CHECK(TargetFor(2) != nullptr && TargetAt(0x31000000) == TargetFor(2)->texture); // drawn again: made again
+    }
+}
+
 int main()
 {
     TestSizes();
     TestTiling();
     TestFormats();
     TestCache();
+    TestLevels();
     if (g_failures == 0)
         printf("surface: ok\n");
     return g_failures == 0 ? 0 : 1;
