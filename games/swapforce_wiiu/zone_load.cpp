@@ -13,6 +13,7 @@
 namespace
 {
     constexpr uint32_t ZoneName = 8, ZoneIsSubZone = 0xC; // CZone::_name, _isSubZone
+    constexpr uint32_t ClientNextMode = 0x4A0, SoloSurvival = 64; // the game mode the next zone starts in
 
     std::optional<std::string> ZoneOf(const char* variable, std::string_view otherwise)
     {
@@ -49,6 +50,9 @@ WIIU_HOOK(loadMap__7CClientFPCcb)
             fprintf(stderr, "[level] %s instead of %s (ARKEYAN_LEVEL)\n", alchemy::GuestString(wanted).data(),
                 asked->c_str());
             ctx.r4.u64 = wanted;
+            // An arena's rules exist in its own modes only: the mode Arena Modes > Solo Survival sets.
+            if (alchemy::GuestString(wanted).starts_with("multiplayer\\survival\\"))
+                g_memory.Write<uint32_t>(ctx.r3.u32 + ClientNextMode, SoloSurvival);
         }
     }
     WIIU_CALL_ORIGINAL(loadMap__7CClientFPCcb);
