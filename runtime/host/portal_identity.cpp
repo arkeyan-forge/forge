@@ -145,7 +145,7 @@ const PortalModel& EmulatedPortalModel(const char* game)
 const PortalModel& LocalPortalModel(std::string_view game)
 {
     constexpr uint8_t SuperChargers[] = { 0x02, 0x0A, 0x03, 0x02 }, Traptanium[] = { 0x02, 0x1B };
-    return game.starts_with("trapteam") ? *FindPortalModel(Traptanium, 2) : *FindPortalModel(SuperChargers, 4);
+    return game == "trapteam_wiiu" ? *FindPortalModel(Traptanium, 2) : *FindPortalModel(SuperChargers, 4);
 }
 
 std::string DescribePortal(const char* game, const uint8_t* id, size_t length)
