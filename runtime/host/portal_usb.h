@@ -302,6 +302,16 @@ namespace portal_usb
             return XboxFamily::Xbox360; // only in Xenia's table of Xbox 360 portals; never seen here
         return XboxFamily::None;
     }
+    // The payload of a GIP announce (message 0x02): the accessory's own number (8 bytes), then its USB vendor and product.
+    // True for an Xbox One portal.
+    inline bool GipAnnouncedPortal(const uint8_t* payload, size_t size, uint16_t& vendor, uint16_t& product)
+    {
+        if (size < 12)
+            return false;
+        vendor = uint16_t(payload[8] | payload[9] << 8);
+        product = uint16_t(payload[10] | payload[11] << 8);
+        return KnownXboxPortal(vendor, product) == XboxFamily::XboxOne;
+    }
     inline XboxFamily XboxFamilyOf(const Interface& usbInterface)
     {
         return usbInterface.gip ? XboxFamily::XboxOne : usbInterface.xbox360 ? XboxFamily::Xbox360 : XboxFamily::None;
@@ -623,7 +633,7 @@ namespace portal_usb
     //   reads the interrupt IN endpoint through winusb.dll); any other driver is removed (WindowsDriverRemoval).
     //   Xbox 360 portals: Arkeyan opens WinUSB devices itself (host/portal_usb_win.cpp); no driver Windows binds by
     //   itself lets a program send them commands, so they need WinUSB once.
-    //   Xbox One portals: Windows' own Xbox driver (GIP), through Windows.Gaming.Input.Custom (host/portal_gip_win.cpp),
+    //   Xbox One portals: Windows' own Xbox driver (GIP), through the device it opens (host/portal_gip_win.cpp),
     //   or WinUSB if a tool put it there (the USB backend then does the GIP framing).
     inline std::string WindowsDriverProblem(const WindowsUsbNode& node, bool libusb)
     {

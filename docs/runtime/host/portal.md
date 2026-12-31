@@ -106,7 +106,7 @@ active.
 |---|---|---|
 | `emulated` (what `auto` falls back to when nothing is plugged in) | **EmulatedPortal**: 16 slots, serves figure dumps from the collection, writes the title's block writes back into the dump (a temporary renamed over it: a game killed mid-write keeps the old figure), status counter, **starts as the last session left it** (`portal.txt`) | `ARKEYAN_PORTAL_PLACE` = exactly these figures (tests) |
 | `hid` | **HID**: Wii, Wii U, PS3, PS4, PC portals, USB HID **`1430:0150`** (every HID model SSA to Imaginators), 32-byte input reports on the interrupt IN endpoint, commands as 32-byte output reports (SET_REPORT), through SDL's hidapi; on Windows `HidD_SetOutputReport`, on macOS a USB control SET_REPORT (below), each with `SDL_hid_write` as fallback; on Windows a portal on WinUSB through `winusb.dll` (0.9.6, "Real portals on Windows: the driver") | usage page `FF00`: enumerate-only-controllers hint lifted for the portal |
-| `usb` | Linux: **libusb-1.0** loaded at run time (LGPL, not linked; `ARKEYAN_LIBUSB`, `libusb-1.0.so.0`, `libusb-1.0.so`); Windows (0.9.6): **WinUSB** devices through `winusb.dll` and the Xbox One portal through **Windows.Gaming.Input.Custom** ("Xbox portals on Windows without libusb" below; libusb only with `ARKEYAN_LIBUSB`); macOS: **IOKit** (`host/portal_usb_mac.cpp`, nothing to install). Xbox 360 portal `1430:1F17` (also `24C6:FA00`, Xenia's list only; interrupt endpoints 0x81 in / 0x02 out, 32-byte reports with the 2-byte header, adapted from Xenia, BSD) and the Xbox One portal (GIP: framing `command, options, sequence (skips 0), LEB128 length, payload`; `1430:09AA` (Trap Team's, 2026-11-10), `1430:09AB` (Santroller's capture) and any other Activision device with a GIP interface, message `0x21` of 30 bytes; **experimental, untested on hardware**; any other `1430` device with an Xbox 360 interface counts too: "Xbox portals by what they are" below) | `ARKEYAN_PORTAL_USB=VVVV:PPPP`, `ARKEYAN_LIBUSB=<path>` |
+| `usb` | Linux: **libusb-1.0** loaded at run time (LGPL, not linked; `ARKEYAN_LIBUSB`, `libusb-1.0.so.0`, `libusb-1.0.so`); Windows (0.9.6): **WinUSB** devices through `winusb.dll` and the Xbox One portal through **Windows' own Xbox driver** ("Xbox portals on Windows without libusb" below; libusb only with `ARKEYAN_LIBUSB`); macOS: **IOKit** (`host/portal_usb_mac.cpp`, nothing to install). Xbox 360 portal `1430:1F17` (also `24C6:FA00`, Xenia's list only; interrupt endpoints 0x81 in / 0x02 out, 32-byte reports with the 2-byte header, adapted from Xenia, BSD) and the Xbox One portal (GIP: framing `command, options, sequence (skips 0), LEB128 length, payload`; `1430:09AA` (Trap Team's, 2026-11-10), `1430:09AB` (Santroller's capture) and any other Activision device with a GIP interface, message `0x21` of 30 bytes; **experimental, untested on hardware**; any other `1430` device with an Xbox 360 interface counts too: "Xbox portals by what they are" below) | `ARKEYAN_PORTAL_USB=VVVV:PPPP`, `ARKEYAN_LIBUSB=<path>` |
 | `auto` (**default**) | a real portal plugged in at launch (HID first, then USB), else emulated | |
 | `real` | the first real portal found, kept even if unplugged; waits for one | |
 | `none` | portal disabled | |
@@ -332,24 +332,20 @@ store). Now (`WindowsDriverProblem`, `host/portal_usb.h`):
 - **Its speaker is an audio device** (Windows makes it the default output when it is plugged in): the game and the
   launcher's music never play there ([audio_xma_xaudio.md](../xbox360/audio_xma_xaudio.md), "The output device").
 
-### Xbox portals on Windows without libusb (0.9.6) [?]
-Unit tests and the cross build [V]; no Xbox portal has run on a Windows PC yet ([test_096_xbox.md](../../release/test_096_xbox.md)).
+### Xbox portals on Windows without libusb
 Windows has no libusb, and the drivers it binds by itself decide what a program can do:
-- **Xbox One portal: Windows.Gaming.Input.Custom, on Windows' own Xbox driver** (`host/portal_gip_win.cpp`, nothing to
-  install, no driver change). Windows' GIP driver holds the portal ("Xbox Gaming Device"); the documented user-space route
-  to a GIP accessory is a game controller factory registered for its GIP interface
-  (`GameControllerFactoryManager.RegisterCustomFactoryForGipInterface`, the portal's `{1F7788A2-B860-9B40-3626-EC56C7C45256}`),
-  the route the Xbox build already uses (`host/uwp/portal_backends.cpp`). Windows then calls `CreateGameController` with an
-  `IGipGameControllerProvider`: commands go as GIP message `0x21`, 30 bytes (`SendMessage`, the message class tried
-  Command, then LowLatency, then StandardLatency, the first accepted kept), reports come in `OnMessageReceived`; Windows
-  does the framing, power and acknowledgements. Registered once per process from a thread kept in the multithreaded
-  apartment; when a `1430:09AA`/`09AB` node is present the game waits up to 3 s for Windows to hand it over. Microsoft says
-  the namespace is "not targeted at apps", and whether Windows calls an unpackaged desktop program's factory is the one
-  unknown: the log says it (`[portal] gip: Windows.Gaming.Input.Custom factory ... registered`, `[portal] gip: Windows hands
-  over 1430:09AA (firmware ...)`, `[portal] Xbox One portal 1430:09AA connected (GIP, Windows.Gaming.Input.Custom)`, then
-  `[portal] gip: out 1: 52 ...`, `in 1: 52 ...`, or the HRESULT that failed). Windows also suspends the input while the
-  game is not in front (`[portal] gip: input suspended`). If Windows never hands it over, the cleanest one-time step is
-  the Xbox 360 one below (WinUSB): the USB backend then does the GIP framing itself, as on macOS and Linux.
+- **Xbox One portal: on Windows' own Xbox driver** (`host/portal_gip_win.cpp`, nothing to install, no driver change) [V]:
+  a Trap Team portal (`1430:09AA`) on Windows 11, 2026-12-31: `R`, `A`, the status and all 64 blocks of a figure in 4 s.
+  Windows' GIP driver holds the portal ("Xbox Gaming Device") and opens one device to every program, `\\.\XboxGIP`:
+  each read gives one message of one accessory (a 20-byte header: its number, message, flags, sequence, size), each write
+  sends one. The accessories are announced (message `0x02`: number, vendor, product) when they are plugged in and when a
+  program asks (control code `0x40001CD0`); commands and reports are message `0x21`, 30 bytes; a status message (`0x03`)
+  without its connected bit is an unplugged portal. Windows does the packets, power and acknowledgements.
+  **Only the program whose window is in front talks to the portal**: message `0xE0` tells when that changes
+  (`[portal] gip: the window is in front: the portal answers`). So the game uses it while it is played, `--portal-probe`
+  only finds it, and the launcher does not show its toys. The documented route, a `Windows.Gaming.Input.Custom` factory as
+  on the Xbox (`host/uwp/portal_backends.cpp`), was used until 0.10.2: Windows accepts the factory of a desktop program
+  and never calls it, so no portal ever answered.
 - **Xbox 360 portal: WinUSB, set once.** No driver Windows binds by itself lets a program send the portal commands (the
   Xbox 360 class driver, `xusb22`, serves XInput gamepads; a portal without an MS OS descriptor gets no driver), and a
   driver can only be installed with administrator rights and a signed package, so Arkeyan cannot do it for the player.

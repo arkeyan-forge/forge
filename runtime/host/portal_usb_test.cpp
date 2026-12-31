@@ -397,6 +397,15 @@ int main()
 
     // Windows: the device nodes and what each driver means to Arkeyan (issue #19: portals bound to WinUSB by a tool).
     {
+        // What Windows' Xbox driver announces: a Trap Team Xbox One portal, a controller, a message cut short.
+        uint8_t announce[16] = { 1, 2, 3, 4, 5, 6, 0, 0, 0x30, 0x14, 0xAA, 0x09, 1, 0, 1, 0 };
+        uint16_t vendor = 0, product = 0;
+        CHECK(GipAnnouncedPortal(announce, sizeof(announce), vendor, product) && vendor == 0x1430 && product == 0x09AA);
+        CHECK(!GipAnnouncedPortal(announce, 11, vendor, product));
+        announce[8] = 0x5E, announce[9] = 0x04, announce[10] = 0x12, announce[11] = 0x0B;
+        CHECK(!GipAnnouncedPortal(announce, sizeof(announce), vendor, product));
+    }
+    {
         WindowsUsbNode node;
         CHECK(ParseWindowsUsbInstance("USB\\VID_1430&PID_0150\\6&2A5F&0&1", node) && node.vendor == 0x1430 &&
               node.product == 0x0150 && node.interfaceNumber == -1);
@@ -440,7 +449,7 @@ int main()
                             "WinUSB instead, once, in Device Manager") != std::string::npos);
         for (const WindowsUsbNode& each : { winusb, none, libusb0, libusbK, xbox, xboxNone, xboxLibusbK })
             CHECK(WindowsDriverProblem(each, false).find("ARKEYAN_LIBUSB") == std::string::npos); // never on Windows
-        // The Xbox One portal: Windows' own Xbox driver is the route (Windows.Gaming.Input.Custom), WinUSB too.
+        // The Xbox One portal: Windows' own Xbox driver is the route, WinUSB too.
         WindowsUsbNode xboxOne{ 0x1430, 0x09AA, -1, "xboxgip", "" }, xboxOneWinusb{ 0x1430, 0x09AA, -1, "WinUSB", "" },
             xboxOneLibusb0{ 0x1430, 0x09AA, -1, "libusb0", "" };
         CHECK(WindowsDriverProblem(xboxOne, false).empty() && WindowsDriverProblem(xboxOneWinusb, false).empty());

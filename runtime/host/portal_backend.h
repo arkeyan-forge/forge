@@ -37,7 +37,7 @@ public:
 // Wii, Wii U, PS3, PS4 and PC portals: USB HID (1430:0150), through SDL's hidapi.
 std::unique_ptr<PortalBackend> CreateHidPortal();
 // Xbox 360 and Xbox One portals: vendor-specific USB, through libusb loaded at run time (Linux), IOKit (macOS), WinUSB
-// and Windows.Gaming.Input.Custom (Windows).
+// and Windows' Xbox driver (Windows).
 std::unique_ptr<PortalBackend> CreateUsbPortal();
 namespace portal_usb
 {

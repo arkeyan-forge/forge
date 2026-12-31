@@ -13,8 +13,8 @@ namespace localportal
     // The portal the game gets, for the whole run; null for none (ARKEYAN_PORTAL=none). The emulated portal's figures and
     // the virtual seats beside a real one then change through host/portal.h (the Toy Box, the F7 / F8 keys); real toys do
     // not. After PortalSetKeepRealCopies.
-    // `createUsb` (CreateUsbPortal, on a host that links it) also finds the Xbox consoles' portals.
-    PortalBackend* Start(std::unique_ptr<PortalBackend> (*createUsb)() = nullptr);
+    // `createUsb`: CreateUsbPortal, for the Xbox consoles' portals; null (the tests) leaves them out.
+    PortalBackend* Start(std::unique_ptr<PortalBackend> (*createUsb)());
 
     // Main thread, every window event: the add and clear keys (PortalSetHotkeys, F7 and F8 by default). True when one
     // of them changed the portal.

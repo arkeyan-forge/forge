@@ -640,21 +640,22 @@ std::unique_ptr<PortalBackend> CreateUsbPortal()
     LogWindowsPortalDrivers(loaded && UsesLibusb());
 #endif
 #ifdef _WIN32
-    // The Xbox One portal on Windows' own driver: Windows.Gaming.Input.Custom, waited for only when one is plugged in.
-    bool xboxOne = false;
-    for (const portal_usb::WindowsUsbNode& node : WindowsPortalNodes())
-        xboxOne = xboxOne || (portal_usb::KnownXboxPortal(node.vendor, node.product) == XboxFamily::XboxOne &&
-                                 portal_usb::WindowsDriverProblem(node, false).empty() &&
-                                 _stricmp(node.service.c_str(), "WinUSB") != 0);
-    std::unique_ptr<PortalBackend> gip = CreateGipPortal(xboxOne ? 3000 : 0);
+    std::unique_ptr<PortalBackend> gip = CreateGipPortal([] {
+        const std::vector<portal_usb::WindowsUsbNode> nodes = WindowsPortalNodes();
+        return std::any_of(nodes.begin(), nodes.end(), [](const portal_usb::WindowsUsbNode& node) {
+            return portal_usb::KnownXboxPortal(node.vendor, node.product) == XboxFamily::XboxOne &&
+                   portal_usb::WindowsDriverProblem(node, false).empty() &&
+                   _stricmp(node.service.c_str(), "WinUSB") != 0;
+        });
+    });
     std::unique_ptr<PortalBackend> winusb;
     if (loaded)
     {
         fprintf(stderr, "[portal] usb: %s\n", usb.from);
         winusb = std::make_unique<UsbPortal>(usb);
     }
-    if (gip == nullptr || winusb == nullptr)
-        return gip != nullptr ? std::move(gip) : std::move(winusb);
+    if (winusb == nullptr)
+        return gip;
     return std::make_unique<XboxPortals>(std::move(winusb), std::move(gip));
 #else
     if (!loaded)
@@ -692,7 +693,7 @@ std::string ProbeUsbPortals(std::vector<PortalProbe>& portals)
         probe.details = "driver " + (node.service.empty() ? std::string("(none)") : node.service);
         portals.push_back(probe);
     }
-    // The Xbox One portal on Windows' own Xbox driver: through Windows.Gaming.Input.Custom.
+    // The Xbox One portal on Windows' own Xbox driver.
     for (const portal_usb::WindowsUsbNode& node : WindowsPortalNodes())
     {
         if (portal_usb::KnownXboxPortal(node.vendor, node.product) != XboxFamily::XboxOne ||
@@ -702,7 +703,7 @@ std::string ProbeUsbPortals(std::vector<PortalProbe>& portals)
             continue;
         listed.emplace_back(node.vendor, node.product);
         PortalProbe probe{ "usb", node.vendor, node.product, "Xbox One portal (experimental)" };
-        std::string steps = "driver " + node.service + ", reached through Windows.Gaming.Input.Custom";
+        std::string steps = "driver " + node.service;
         probe.status = ProbeGipPortal(probe, steps);
         probe.details = steps;
         portals.push_back(probe);

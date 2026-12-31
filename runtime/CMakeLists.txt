@@ -93,6 +93,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/perf_log.cpp
     host/report.cpp
     host/portal.cpp
+    host/portal_probe_main.cpp
     host/shared_collection.cpp
     host/portal_adpcm.cpp
     host/portal_async.cpp
@@ -1116,7 +1117,7 @@ add_library(ArkeyanLocalPortal STATIC host/portal_session.cpp host/portal_emulat
     host/portal_speaker.cpp
     host/portal_traffic.cpp host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp host/portal_usb.cpp
     host/portal_mixed.cpp host/portal_copies.cpp host/windows_devices.cpp host/figures/figure_data.cpp
-    host/portal_toys.cpp)
+    host/portal_toys.cpp host/portal_probe_main.cpp)
 target_include_directories(ArkeyanLocalPortal PRIVATE .)
 target_link_libraries(ArkeyanLocalPortal PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
 if(APPLE)
@@ -1424,7 +1425,7 @@ if(WIN32)
     target_link_libraries(ArkeyanRuntime PRIVATE ws2_32) # the Toy Box link (host/toybox_socket.cpp)
     if(NOT ARKEYAN_UWP)
         target_link_libraries(ArkeyanRuntime PRIVATE cfgmgr32) # each portal's driver, read only (host/portal_usb.cpp)
-        # The Xbox portals: WinUSB devices, and the Xbox One portal through Windows.Gaming.Input.Custom
+        # The Xbox portals: WinUSB devices, and the Xbox One portal through Windows' Xbox driver
         target_sources(ArkeyanRuntime PRIVATE host/portal_usb_win.cpp host/portal_gip_win.cpp)
         target_link_libraries(ArkeyanRuntime PRIVATE winusb runtimeobject ole32)
     endif()

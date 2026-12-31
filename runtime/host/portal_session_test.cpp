@@ -209,12 +209,12 @@ namespace
         EXPECT(localportal::CollectionFolder() == root / "Collection");
         SetVariable("ARKEYAN_PORTAL", "emulated");
         SetVariable("ARKEYAN_PORTAL_PLACE", "new:1");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(g_attached != nullptr && std::string(g_attached->Name()) == "emulated");
         EXPECT(fs::exists(root / "save" / "portal.txt"));
         const std::string state = Read(root / "save" / "portal.txt");
         SetVariable("ARKEYAN_PORTAL", "none");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(g_attached == nullptr);
         EXPECT(Read(root / "save" / "portal.txt") == state);
     }
@@ -235,13 +235,14 @@ namespace
     void Usb()
     {
         SetVariable("ARKEYAN_PORTAL", "usb");
-        EXPECT(localportal::Start() != nullptr && PortalIsEmulated()); // a host without it keeps the emulated one
+        EXPECT(
+            localportal::Start(nullptr) != nullptr && PortalIsEmulated()); // a host without it keeps the emulated one
         FakeUsbPortal::g_plugged = true;
         EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && PortalIsConnected());
         FakeUsbPortal::g_plugged = false;
         EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && !PortalIsConnected());
         SetVariable("ARKEYAN_PORTAL", "none");
-        localportal::Start();
+        localportal::Start(nullptr);
     }
 
     // The emulated portal's report until `check` holds (the portal sends a status report every 20 ms once active).
@@ -284,7 +285,7 @@ namespace
         SetVariable("ARKEYAN_COLLECTION", datadir::Text(collection));
         UnsetVariable("ARKEYAN_PORTAL_PLACE");
         SetVariable("ARKEYAN_PORTAL", "emulated");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(PortalIsEmulated() && PortalIsConnected() && !PortalIsMixed());
         EXPECT(fs::path(PortalSessionFolder()) == save);
         EXPECT(PortalSeatWritable(1) && PortalSeatWritable(2) && !PortalSlotIsReal(0));
@@ -353,7 +354,7 @@ namespace
 
         // No emulated portal: nothing the Toy Box asks changes a slot.
         SetVariable("ARKEYAN_PORTAL", "none");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(!PortalIsEmulated() && !PortalIsConnected());
         EXPECT(PortalPlaceFigureAt(first, 2) == -1 && PortalPlaceFigure(first) == -1);
         EXPECT(!PortalReplaceFigures({ { 2, first } }));
@@ -379,7 +380,7 @@ namespace
         SetVariable("ARKEYAN_PORTAL", "fake-real");
         SetVariable("ARKEYAN_PORTAL_FAKE_REAL", toy);
         PortalSetKeepRealCopies(true);
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(g_attached != nullptr && PortalIsConnected());
         EXPECT(PortalIsMixed() && PortalIsEmulated() && PortalKeepsRealCopies());
         EXPECT(PortalSlotFigure(3).empty()); // the virtual portal's figures stay for a run without the real one
@@ -419,23 +420,23 @@ namespace
         EXPECT(!PortalIsConnected() && !g_attached->Write(activate, sizeof(activate)));
 
         PortalSetKeepRealCopies(false);
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(PortalIsMixed() && !PortalKeepsRealCopies() && PortalRealChoices().empty());
         SetVariable("ARKEYAN_PORTAL_VIRTUAL", "0");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(PortalIsConnected() && !PortalIsMixed() && !PortalIsEmulated() && PortalPlaceFigure(figure) == -1);
         UnsetVariable("ARKEYAN_PORTAL_VIRTUAL");
 
         // The emulated portal holds its figures the same way, and leaves them at the end.
         SetVariable("ARKEYAN_PORTAL", "emulated");
-        g_attached = localportal::Start();
+        g_attached = localportal::Start(nullptr);
         EXPECT(PortalSlotFigure(3) == figure && collection::GetLock(figure).game == "test");
         PortalRemoveAllFigures();
         EXPECT(collection::GetLock(figure).game.empty() && PortalPlaceFigureAt(figure, 3) == 3);
         PortalShutdown();
         EXPECT(collection::GetLock(figure).game.empty() && Read(save / "portal.txt") == kept);
         SetVariable("ARKEYAN_PORTAL", "none");
-        localportal::Start();
+        localportal::Start(nullptr);
     }
 }
 

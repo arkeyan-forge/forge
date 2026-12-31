@@ -246,7 +246,7 @@ if(ARKEYAN_WII_PPC_DIR)
         target_compile_options(ArkeyanWiiRuntime PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
     endif()
     # The Toy Box (ArkeyanToybox, through ArkeyanWiiGpu) then its offline defaults (ArkeyanToyboxHost), in that order.
-    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanWiiPortalHid ArkeyanWii ArkeyanWiiRecompLib ArkeyanRecompGpu
+    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanLocalPortal ArkeyanWii ArkeyanWiiRecompLib ArkeyanRecompGpu
         ArkeyanToybox ArkeyanToyboxHost ArkeyanHostFiles)
     # Its window's title, as an Xbox game's: the name and the version of games/racing/game.txt.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/racing/game.txt)
