@@ -69,6 +69,9 @@ function(arkeyan_3ds_game target id)
     target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}" ARKEYAN_VERSION="${PROJECT_VERSION}"
         ARKEYAN_GAME_VERSION="${version}" "ARKEYAN_WINDOW_TITLE=\"${name} ${version}\"")
     target_link_libraries(${target} PRIVATE ${target}Code ArkeyanCtrDisplay)
+    if(WIN32) # UTF-8 paths: without it a folder with an accent or Cyrillic in its name is not found
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/runtime/platform/win32/SSARecomp.rc)
+    endif()
     arkeyan_quality(${target})
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(${target} ${id})

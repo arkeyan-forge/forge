@@ -258,6 +258,9 @@ if(ARKEYAN_WII_PPC_DIR)
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiRuntime racing)
     endif()
+    if(WIN32) # UTF-8 paths: without it a folder with an accent or Cyrillic in its name is not found
+        target_sources(ArkeyanWiiRuntime PRIVATE runtime/platform/win32/SSARecomp.rc)
+    endif()
     arkeyan_quality(ArkeyanWiiRuntime)
 endif()
 

@@ -84,5 +84,8 @@ if(ARKEYAN_WIIU_PPC_DIR)
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiuRuntime ${ARKEYAN_WIIU_GAME})
     endif()
+    if(WIN32) # UTF-8 paths: without it a folder with an accent or Cyrillic in its name is not found
+        target_sources(ArkeyanWiiuRuntime PRIVATE ${CMAKE_SOURCE_DIR}/runtime/platform/win32/SSARecomp.rc)
+    endif()
     arkeyan_quality(ArkeyanWiiuRuntime)
 endif()
