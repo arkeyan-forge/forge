@@ -114,8 +114,8 @@ else
 fi
 report=$(ls "$r"/report/*-report-*.txt 2>/dev/null | head -1)
 if [ -z "$report" ]; then bad "B: no report file in $r/report"; else
-    for part in "Game problem report" "Game: " "[version] " "[system] " "[gpu] " "===== last crash (the previous run) =====" "===== launcher.ini =====" \
-                "===== Arkeyan.log =====" "===== Arkeyan.prev.log =====" "===== skylauncher-game.log ====="; do
+    for part in "Report ----" "Description: " "Game: " "Version: " "OS: " "[gpu/INFO]: " "-- System Details --" "-- Log: " \
+                "-- The run before: Arkeyan.prev.log --" "-- launcher.ini --"; do
         grep -qF -- "$part" "$report" || bad "B: the report lacks '$part'"
     done
     grep -q '^Fault (' "$report" && grep -q '^\[crash\] guest function: sub_[0-9A-F]\{8\}' "$report" || bad "B: the report lacks the previous run's crash location"

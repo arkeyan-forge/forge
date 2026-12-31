@@ -2,6 +2,7 @@
 // the summary of each log in it: ArkeyanReadLog <file>... (docs/runtime/host/gamemenu.md, "The verdict")
 #include "host/log_received.h"
 #include "host/log_text.h"
+#include "host/log_verdict.h"
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -25,6 +26,7 @@ int main(int argc, char** argv)
         return 2;
     }
     for (const logreceived::Log& log : logreceived::Logs(texts))
-        printf("%s\n", logtext::Summary(log.text, log.about).c_str());
+        printf("%s\nWhat to do: %s\n\n", logtext::Summary(log.text, log.about).c_str(),
+            logtext::Verdicts(log.text, log.about)[0].next.c_str());
     return 0;
 }

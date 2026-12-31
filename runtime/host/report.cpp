@@ -1,6 +1,6 @@
 #include "host/report.h"
 #include "host/log_text.h"
-#include "host/log_verdict.h"
+#include "host/runtime_names.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -71,17 +71,21 @@ namespace
         return std::move(text).str();
     }
 
-    // The fault block of this run's log, else of the run before (a crash ends a run; the next start moves its log aside).
-    std::string LastCrash(const report::Sources& sources, std::string& from)
+    // A run's log with the times in front: the launcher's copy, else the one the game keeps without it, else the log.
+    std::string Timed(const fs::path& log, const fs::path& launcherLog)
     {
-        from = "this run";
-        std::string crash = report::CrashDetails(Read(sources.log));
-        if (crash.empty())
-        {
-            crash = report::CrashDetails(Read(sources.previousLog));
-            from = "the previous run";
-        }
-        return crash;
+        const std::string own = Read(log);
+        for (const fs::path& file : { launcherLog, runtime_names::ClearLog(log) })
+            if (std::string copy = Read(file); logtext::SameRun(own, copy))
+            {
+                // The copy may be a moment late for the line written just before the report.
+                if (const size_t at = own.rfind("[report] moment: "); at != std::string::npos)
+                    if (const std::string moment = own.substr(at, own.find('\n', at) - at);
+                        copy.find(moment) == std::string::npos)
+                        copy += moment + "\n";
+                return copy;
+            }
+        return own;
     }
 
     [[gnu::format(strftime, 1, 0)]] std::string Stamp(const char* format)
@@ -96,14 +100,6 @@ namespace
         char text[32] = {};
         std::strftime(text, sizeof(text), format, &parts);
         return text;
-    }
-
-    void Section(std::string& out, const std::string& title, const std::string& text)
-    {
-        out += "===== " + title + " =====\n" + (text.empty() ? "(empty or not found)\n" : text);
-        if (out.back() != '\n')
-            out += '\n';
-        out += '\n';
     }
 
     logtext::About AboutRun(const report::Sources& sources)
@@ -227,43 +223,38 @@ report::Identity report::CurrentIdentity()
 
 std::string report::CrashDetails(const std::string& log) { return logtext::CrashDetails(log); }
 
-std::string report::Build(const Sources& sources, const Identity& who, size_t maxLogBytes)
+namespace
 {
-    const std::string log = Read(sources.log);
-    std::string crashFrom;
-    const std::string crash = LastCrash(sources, crashFrom);
+    std::string GameLog(const report::Sources& sources, const report::Identity& who, size_t maxBytes)
+    {
+        fs::path launcherBefore = sources.launcherLog;
+        launcherBefore.replace_extension(".prev.log");
+        // Hidden before the cut to size: a name may be shorter than what stands for it.
+        const auto log = [&who](const fs::path& file, const fs::path& copy) {
+            return report::Redact(logtext::CutMiddle(Timed(file, copy), 8 * 1024 * 1024), who);
+        };
+        const logtext::About about = AboutRun(sources);
+        return logtext::Report(log(sources.log, sources.launcherLog), about.game, about,
+            { log(sources.previousLog, launcherBefore), sources.previousLog.filename().string(), about.game }, {},
+            maxBytes);
+    }
+}
 
-    std::string out = "Game problem report\n";
-    out += "Generated: " + Stamp("%Y-%m-%d %H:%M:%S") + "\n";
-    out += "Game: " + sources.game + " " + sources.gameVersion + "\n";
-    out += crash.empty() ? "Last crash: none in the logs\n" : "Last crash: yes (" + crashFrom + "), see below\n";
-    out += "\n";
-
-    const std::string previous = Read(sources.previousLog);
-    Section(out, "Summary", logtext::WithEarlierRun(logtext::Summary(log, AboutRun(sources)), previous));
-    Section(out, crash.empty() ? "last crash" : "last crash (" + crashFrom + ")",
-        crash.empty() ? "(no crash in the logs)" : crash);
+std::string report::Build(const Sources& sources, const Identity& who, size_t maxBytes)
+{
     Identity hidden = who;
-    Section(out, "launcher.ini", HideSettings(Read(sources.settingsFile), hidden.folders));
-    Section(out, "Arkeyan.log", logtext::CutMiddle(log, maxLogBytes));
-    Section(out, "Arkeyan.prev.log", logtext::CutMiddle(previous, maxLogBytes));
-    Section(out, "skylauncher-game.log", logtext::CutMiddle(Read(sources.launcherLog), maxLogBytes));
-
-    while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
-        out.pop_back();
-    return Redact(out, hidden) + "\n";
+    const std::string settings = HideSettings(Read(sources.settingsFile), hidden.folders);
+    std::string out = GameLog(sources, hidden, maxBytes);
+    if (!settings.empty())
+        out += "\n-- launcher.ini --\n" + Redact(settings, hidden);
+    return out;
 }
 
 std::string report::ClipboardLog(const Sources& sources, const Identity& who, size_t maxBytes)
 {
     Identity hidden = who;
     HideSettings(Read(sources.settingsFile), hidden.folders);
-    // Hidden before the cut to size: a name may be shorter than what stands for it.
-    auto log = [&hidden](
-                   const fs::path& file) { return Redact(logtext::CutMiddle(Read(file), 8 * 1024 * 1024), hidden); };
-    const logtext::About about = AboutRun(sources);
-    return logtext::Report(log(sources.log), about.game, about,
-        { log(sources.previousLog), sources.previousLog.filename().string(), about.game }, {}, maxBytes);
+    return GameLog(sources, hidden, maxBytes);
 }
 
 std::string report::FileName(const std::string& gameId)

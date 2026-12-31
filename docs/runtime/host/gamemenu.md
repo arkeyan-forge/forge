@@ -231,17 +231,29 @@ The **picture** of that moment goes beside the report, under the same name in `.
 menu, never the desktop (`gpu::RequestPicture`: the next presented image is read back once, saved off the GPU thread, at
 most 1920 wide). The Xbox (UWP) host writes no report, and the Android games that draw themselves have no such picture.
 
-The format is Arkeyan Launcher's ([launcher integration](../../release/launcher/README.md)): a header, then each part under
-`===== name =====`:
+The text is `logtext::Report` (`runtime/host/log_text.cpp`), the same as **Copy game log** here and in Arkeyan Launcher
+([launcher integration](../../release/launcher/README.md)), each thing said once:
 
-1. **Header**: game, version and build, the OS, the CPU, memory, the GPU adapter, backend and window, the settings line, and
-   whether there was a crash. (The log's own `[version]`, `[system]`, `[gpu]` and `[settings]` lines, so what the report says is what the game logged.)
-2. **last crash**: the last `Fault (` block of the log, from this run's log or else the previous run's (a crash ends the run,
-   the next start moves its log to `Arkeyan.prev.log`): the fault, the `[crash]` lines, the host stack.
-3. **launcher.ini** (the settings the game started with, and the ones the menu saved), with the values of `password`,
-   `address`, `room`, `token` and `secret` shown as `<hidden>`, as in Arkeyan Launcher's report.
-4. **Arkeyan.log** and **Arkeyan.prev.log** (the last 600 KB of each).
-5. **skylauncher-game.log**: the launcher's capture of the game's output, when the game was started from it.
+```text
+---- Arkeyan Crash Report ----          "Arkeyan Report" when nothing crashed
+Description: Crash: exception 0xC0000005 (a bad memory access) writing at host address 0x0
+Started: 2026-12-31 18:04:01
+Level: title
+
+-- Crash --                             the last `Fault (` block of the log, whole
+-- System Details --                    game, versions, OS, CPU, GPU, screen, settings that are not the default, speed
+-- Log: <game> --
+[18:04:03] [gpu/WARN]: ...              the time of day, the part of the game, INFO, WARN or ERROR
+-- The run before: <file> --            when that one crashed and this one did not: its crash and its log
+-- launcher.ini --                      the report only
+```
+
+- The lines come from the launcher's copy of the run (`arkeyan-game.log`), else from `Arkeyan.clear.log`, which have the
+  times; else from `Arkeyan.log`, without them. The files on disk keep the game's own form (`[gpu] ERROR: ...`): only what
+  is copied or sent is styled, and `ArkeyanReadLog` reads both.
+- A line of the log that System Details already says is left out, and so is the crash.
+- A log that does not fit loses its middle, and its errors and warnings are then listed once each above it.
+- `launcher.ini`: the values of `password`, `address`, `room`, `token` and `secret` show as `<hidden>`.
 
 **Redaction** (`report::Redact`; `ArkeyanReportTest`): every absolute folder `launcher.ini` names (the disc image's folder,
 the Games folder, often on another drive named after the player; never a bare drive) becomes `<folder>`, the home folder `~` (every spelling of its path, and
@@ -250,26 +262,22 @@ case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails 
 name or the host name.
 
 ### The verdict
-The summary starts with what the log says of the problem (`runtime/host/log_verdict.cpp`, the same file in the launcher):
-
-- **Verdict**: the kind (crash, slowness, picture, portal, online, install or files, sound, controls, nothing technical in
-  the log, not in this log), how sure it is (`sure`: a line of the log says so; `likely`: the known cause of such lines;
-  `not known`), and one sentence.
-- **What to do**: the setting to try, the version with the fix, or what to ask the player.
-- **Also**: a second problem of another kind. **Reported**: the moment above, with the frame rate over the last 30 s.
-  **Run before**: the crash of the run before this one; it comes first when the player reported nothing from the game.
+**Description** is what the log says of the problem (`runtime/host/log_verdict.cpp`, the same file in the launcher): one
+short technical line, with "(likely)" when it is the known cause of such lines rather than what a line says. **Also**: a
+second problem of another kind. **Reported**: the moment above, with the frame rate over the last 30 s. **Run before**: the
+crash of the run before this one; it comes first when the player reported nothing from the game.
 
 Each rule is one function of the `Rules` table, in the order they win, with a made-up log in `log_verdict_test.cpp`
 (`ArkeyanLogVerdictTest`). Add one only from lines seen in real logs, and never say `sure` of a cause the log does not
 name. The kits' commits in `Kits` say which version a log comes from: add each release there. A version before 0.10.3
 writes no end: its log that stops says so instead of "killed".
 
-`ArkeyanReadLog <file>...` (`tools/read_log.cpp`) prints the verdict and the summary of what a player sent: a log, a
-report, or an issue's comments saved as they are, the parts of one log given in order.
+`ArkeyanReadLog <file>...` (`tools/read_log.cpp`) prints the summary of what a player sent and what to do next (never in
+the report itself): a log, a report, or an issue's comments saved as they are, the parts of one log given in order.
 
 Arkeyan Launcher writes the same file from Settings > Help > Report a problem (**Save the report**) and from the "The game stopped
 unexpectedly" dialog (**Report**: the file is written, shown in the file manager, and the GitHub issue page opens to attach it).
-It has the same sections (header with CPU, **last crash**, files) and the same `~`.
+It starts with the same text, then has the launcher's own files, and the same `~`.
 
 ## Where a crash happened
 

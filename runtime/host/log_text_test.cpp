@@ -73,12 +73,12 @@ namespace
             About named;
             named.game = "Some Game";
             Expect(lines, "[version] ArkeyanRuntime 0.1.0, build abc1234\n", host.console);
-            Expect(summary, (std::string("Game         Some Game, ") + host.console).c_str(), "the summary's game");
+            Expect(summary, (std::string("Game: Some Game, ") + host.console).c_str(), "the summary's game");
             Check(Summary(lines, named) == summary, "the game named once", summary);
             Expect(summary, host.system, "the summary's system");
             Expect(summary, host.session, "the summary's session");
             Expect(summary, "Some CPU, 8 logical cores", "the summary's processor");
-            Expect(summary, "60 FPS, cheats: gold, XP and gold x2", "the summary's extras");
+            Expect(summary, "fps limit 60", "the summary's settings");
         }
         Header phone = Computer();
         phone.device = { "Some Phone, Android 14", "last exit: low memory" };
@@ -147,7 +147,7 @@ namespace
                                         "Main\n" +
                                         said(Reason::Crash, 0));
             check(log, End::Crash, "crash: ");
-            Expect(Summary(log, {}), "Crashed in   Draw, called from Main, guest thread 7", fault);
+            Expect(Summary(log, {}), "Crashed in: Draw, called from Main, guest thread 7", fault);
             Expect(Summary(log, {}), "[file] open a\n", fault);
             Check(CrashDetails(log).starts_with(fault), fault);
         }
@@ -159,14 +159,35 @@ namespace
         const std::string fine = Run("\n# exit code 0\n");
         std::string report =
             Report(fine, "Some Game", {}, { Run(crash), "arkeyan-game.prev.log", "Other Game" }, "", 60000);
-        Check(report.starts_with("===== Summary =====\n"), "the summary is first", report);
-        Expect(report, "Earlier run  Other Game: crash: signal 11", "a crash before a run that went well");
-        Expect(report, "===== The run before: arkeyan-game.prev.log =====", "that crash is added");
-        Expect(report, "===== Game log: Some Game =====", "the log's title");
+        Check(report.starts_with("---- Arkeyan Report ----\nDescription: In the run before this one: Crash: signal 11"),
+            "a crash before a run that went well", report);
+        Expect(report, "\n-- The run before: arkeyan-game.prev.log --\n", "that crash is added");
+        Expect(report, "\n-- Log: Some Game --\n", "the log's title");
 
         report = Report(Run("\n# exit code 1\n"), "Some Game", {}, {}, Run(crash), 60000);
-        Expect(report, "Ended        crash: signal 11", "a crash only the game's own file has");
-        Check(report.ends_with("# exit code 1\n"), "the exit code stays last", report);
+        Check(report.starts_with("---- Arkeyan Crash Report ----\nDescription: Crash: signal 11"),
+            "a crash only the game's own file has", report);
+        Expect(report, "\n-- Crash --\nFault (signal 11) at guest address 0x4\n[crash] guest function: Draw\n",
+            "the crash in its own part");
+        Expect(report, "# exit code 1\n\n-- System Details --\n", "the exit code ends the crash");
+
+        // Each thing once, and the lines of the log: the time of day, the part of the game, the level.
+        const std::string timed = "  0:00.1 [log] a.log, started 2026-12-31 23:59:58 (local time)\n"
+                                  "  0:00.1 [version] ArkeyanRuntime 0.1.0, build abc\n"
+                                  "  0:00.1 [system] Some OS, x64\n  0:00.1 [system] CPU Some CPU\n"
+                                  "  0:00.1 [settings] changed: scale 2\n  0:00.1 [extras] none\n"
+                                  "  0:01.0 [gpu] ERROR: refused\n  0:03.5 vmaCreateImage failed\n"
+                                  "  0:04.0 [file] open 3 (x9 more, last at 0:03.9)\n  0:05.0 # exit code 0\n";
+        report = Report(timed, "Some Game", {}, {}, "", 60000);
+        Check(
+            report == "---- Arkeyan Report ----\nDescription: Error: refused\n" ||
+                report.ends_with("\n-- System Details --\nVersion: ArkeyanRuntime 0.1.0, build abc\n"
+                                 "OS: Some OS, x64\nCPU: Some CPU\nSettings: scale 2\n"
+                                 "\n-- Log: Some Game --\n[23:59:59] [gpu/ERROR]: refused\n"
+                                 "[00:00:01] [main/WARN]: vmaCreateImage failed\n"
+                                 "[00:00:02] [file/INFO]: open 3 (x9 more)\n[00:00:03] [launcher/INFO]: exit code 0\n"),
+            "each thing once", report);
+        Expect(report, "\nStarted: 2026-12-31 23:59:58\n", "the start");
 
         std::string words;
         for (int i = 0; i < 4000; i++) // lines of different shapes
@@ -175,13 +196,13 @@ namespace
         report = Report(Run(words + "last words\n\n# exit code 1\n"), "Some Game", {}, {}, "", 20000);
         Check(report.size() <= 20000, "a long log is cut to " + std::to_string(report.size()));
         Expect(report, "lines left out here", "the cut says so");
-        Expect(report, "===== Summary =====", "a cut log's start");
+        Expect(report, "Description: ", "a cut log's start");
         Expect(report, "last words", "a cut log's end");
         const std::string tail = words.substr(words.size() / 2) + "\n# exit code 0\n"; // an older launcher's cut
-        Expect(Summary(tail, {}), "Ended        closed normally", "a log without its start");
-        Expect(Summary("", {}), "Ended        the log stops", "an empty log");
+        Expect(Summary(tail, {}), "Ended: closed normally", "a log without its start");
+        Expect(Summary("", {}), "Ended: the log stops", "an empty log");
         Expect(Summary("# Arkeyan Launcher 1.2\n# game some\n# kit v1.1\n" + fine, {}),
-            "launcher 1.2, kit v1.1, Arkeyan", "the kit, as the launcher writes it");
+            "Launcher: 1.2\nKit: v1.1\nVersion: Arkeyan", "the kit, as the launcher writes it");
     }
 
     void TestOnline()
@@ -204,19 +225,18 @@ namespace
         for (const std::string& text : { log, Clear(log) })
         {
             const std::string summary = Summary(text, {});
-            Expect(
-                summary, "Online       host, room 0a1b2c3d, direct over the internet, IPv4, mark 3f2a91bc", "the game");
-            Expect(summary, "\n             this PC: some 0.1.0, windows/x64, 60 FPS\n", "this side");
+            Expect(summary, "Online: host, room 0a1b2c3d, direct over the internet, IPv4, mark 3f2a91bc", "the game");
+            Expect(summary, "\n    this PC: some 0.1.0, windows/x64, 60 FPS\n", "this side");
             Expect(summary, "the other PC: some 0.1.0, macos/arm64, 60 FPS\n", "the other side");
-            Expect(summary, "             8 min 0 s, 1800 frames\n             round trip 24 ms, 180 at worst\n",
+            Expect(summary, "    8 min 0 s, 1800 frames\n    round trip 24 ms, 180 at worst\n",
                 "the last totals, not the first");
-            Expect(summary, "longest\n             reconnected after 6.2 s at frame 901 in forest\n", "a cut");
+            Expect(summary, "longest\n    reconnected after 6.2 s at frame 901 in forest\n", "a cut");
             Expect(summary, "desync repaired at frame 1200 in forest\n", "a repair");
             Expect(summary, "ended: the other player left the game (frame 16200)\n", "who ended it");
         }
-        Check(!Has(Summary(Run("[frame] one\n"), {}), "Online  "), "no online part in a game alone");
+        Check(!Has(Summary(Run("[frame] one\n"), {}), "Online: "), "no online part in a game alone");
         Expect(Summary(Run("[netplay] session refused: room password differs\n"), {}),
-            "Online       ended: refused: room password differs\n", "an older kit's end");
+            "Online: ended: refused: room password differs\n", "an older kit's end");
         for (const char* fine : { "[netplay] end: refused: not the same game (frame 0)", totals })
             Check(LevelOf(fine) == Level::None, std::string("not a problem: ") + fine);
     }
@@ -232,7 +252,7 @@ namespace
             "every address", hidden);
         for (const std::string kept : { "Windows 11 (10.0 build 26100.2314)", "driver 31.0.101.2",
                  "0x82000000 1:02:33.4 [gpu]", "std::string a::b", "0.10.3, 1.2.3, 1.2.3.4.5, 10.0.26100.1", "12:30:45",
-                 "guest function: Face::Add(1:2)" })
+                 "[18:05:28] [gpu/INFO]: a", "guest function: Face::Add(1:2)" })
             Check(HideAddresses(kept) == kept, "not an address: " + kept, HideAddresses(kept));
     }
 
@@ -252,9 +272,9 @@ namespace
         Expect(quiet, "0:40.0 [gpu] step 2", "what came just before, in a quiet run");
         Check(!Has(quiet, "step 1"), "a noisy line right after a telling one stays out", quiet);
         const std::string summary = Summary(Run(Repeat("[gpu] ERROR: draw %d refused\n", 40)), {});
-        Expect(summary, "  x40, in one: [gpu] ERROR: draw 0 refused", "the same problem, once with its count");
-        Expect(Summary(Clear(Run(Repeat("[gpu] ERROR: draw %d refused\n", 40))), {}), "  x40, in one:", "folded too");
-        Expect(Summary(Run(""), {}), "Problems     none seen in the log", "no problem");
+        Expect(summary, "    x40, in one: [gpu] ERROR: draw 0 refused", "the same problem, once with its count");
+        Expect(Summary(Clear(Run(Repeat("[gpu] ERROR: draw %d refused\n", 40))), {}), "    x40, in one:", "folded too");
+        Check(!Has(Summary(Run(""), {}), "Problems"), "no problem");
     }
 }
 

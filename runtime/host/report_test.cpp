@@ -78,18 +78,19 @@ int main(int argc, char** argv)
         if (Has(text, value))
             fprintf(stderr, "  left in the report: %s\n", value);
     }
-    CHECK(Has(text, "[netplay] test: <address> [<address>]\n") && !Has(text, "2001:db8"));
+    CHECK(Has(text, "[netplay/INFO]: test: <address> [<address>]\n") && !Has(text, "2001:db8"));
     CHECK(Has(text, "address =<hidden>"));
     CHECK(Has(text, "Password=<hidden>"));
     CHECK(Has(text, "room=<hidden>"));
     CHECK(Has(text, "fullscreen=1"));
     CHECK(Has(text, "iso=<folder>\\spyro.iso"));
-    CHECK(Has(text, "[disc] <folder>/spyro.iso"));
-    CHECK(Has(text, "[games] <folder>/ssa"));
-    CHECK(Has(text, "[save] ~\\AppData"));
+    CHECK(Has(text, "[disc/INFO]: <folder>/spyro.iso"));
+    CHECK(Has(text, "[games/INFO]: <folder>/ssa"));
+    CHECK(Has(text, "[save/INFO]: ~\\AppData"));
     CHECK(Has(text, "<computer> ready"));
     CHECK(Has(text, "kit=D:")); // a bare drive is not a folder to hide
-    CHECK(Has(text, "[system] Windows 10.0 build 26100, x64"));
+    CHECK(Has(text, "\nOS: Windows 10.0 build 26100, x64\n") && !Has(text, "[system"));
+    CHECK(text.starts_with("---- Arkeyan Report ----\nDescription: ") && Has(text, "\n-- launcher.ini --\n"));
 
     // Redact alone: a folder named in `folders`, either separator.
     report::Identity folders;
@@ -110,20 +111,33 @@ int main(int argc, char** argv)
     Write(sources.previousLog, "[version] old\nFault (access violation)\n[crash] at C:\\Users\\zorblax\\x\n");
     std::string clip = report::ClipboardLog(sources, who, 60 * 1024);
     CHECK(clip.size() <= 60 * 1024 && clip.size() > 50 * 1024);
-    CHECK(clip.starts_with("===== Summary =====\nVerdict      "));
-    CHECK(Has(clip, "System       Windows 10.0 build 26100, x64\n"));
-    CHECK(Has(clip, "[gpu] Test GPU\n"));
-    CHECK(Has(clip, "Earlier run  Test game 1.0: crash: access violation"));
+    CHECK(
+        clip.starts_with("---- Arkeyan Report ----\nDescription: In the run before this one: Crash: access violation"));
+    CHECK(Has(clip, "\nOS: Windows 10.0 build 26100, x64\n"));
+    CHECK(Has(clip, "[gpu/INFO]: Test GPU\n"));
+    CHECK(Has(clip, "-- The run before: Arkeyan.prev.log --\n"));
     CHECK(Has(clip, "Fault (access violation)\n[crash] at ~\\x"));
     CHECK(Has(clip, "lines left out here"));
-    CHECK(Has(clip, "[last] the end\n"));
+    CHECK(Has(clip, "[last/INFO]: the end\n"));
     CHECK(!Has(clip, "zorblax") && !Has(clip, "Zorblax"));
-    CHECK(Has(report::Build(sources, who), "[gpu] Test GPU")); // the start of a long log
+    CHECK(Has(report::Build(sources, who), "[gpu/INFO]: Test GPU")); // the start of a long log
     // A short log comes whole, and no crash means no crash part.
     Write(sources.log, "[version] test\n[frame] one\n");
     Write(sources.previousLog, "[version] old\n");
     clip = report::ClipboardLog(sources, who, 60 * 1024);
-    CHECK(Has(clip, "[frame] one\n") && !Has(clip, "crash") && Has(clip, "still running"));
+    CHECK(Has(clip, "[frame/INFO]: one\n") && !Has(clip, "rash") && Has(clip, "still running"));
+
+    // The launcher's copy of the same run has the times; one of another run is left alone.
+    const std::string start = "[log] a.log, started 2026-12-31 18:05:28 (local time)\n";
+    sources.launcherLog = scratch / "arkeyan-game.log";
+    Write(sources.log, start + "[frame] one\n[report] moment: after 1 s, title\n");
+    Write(sources.launcherLog, "  0:00.1 " + start + "  0:02.0 [frame] one\n");
+    clip = report::ClipboardLog(sources, who, 60 * 1024);
+    CHECK(Has(clip, "\n[18:05:30] [frame/INFO]: one\n") && Has(clip, "\nReported: after 1 s, title\n"));
+    Write(
+        sources.launcherLog, "  0:00.1 [log] a.log, started 2026-12-31 17:00:00 (local time)\n  0:02.0 [frame] two\n");
+    clip = report::ClipboardLog(sources, who, 60 * 1024);
+    CHECK(Has(clip, "\n[frame/INFO]: one\n") && !Has(clip, "two"));
 
     std::error_code error;
     fs::remove_all(scratch, error);

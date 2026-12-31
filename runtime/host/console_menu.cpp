@@ -286,7 +286,7 @@ namespace gamemenu
             sources.gameVersion = g_values.version;
             sources.log = datadir::FromText(LogPath());
             sources.previousLog = datadir::FromText(PreviousLogPath());
-            sources.launcherLog = LogFolder() / "skylauncher-game.log";
+            sources.launcherLog = LogFolder() / "arkeyan-game.log";
             sources.settingsFile = datadir::FromText(LauncherConfigPath());
             return sources;
         }
