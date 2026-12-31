@@ -877,9 +877,12 @@ namespace
             instance->set = pipeline->setBuilder.create(g_context->device.get());
             for (uint32_t i = 0; i < pipeline->constants; i++)
             {
-                instance->constants.push_back(g_context->device->createBuffer(
-                    RenderBufferDesc::UploadBuffer(ConstantSize, RenderBufferFlag::CONSTANT)));
-                instance->mapped.push_back(static_cast<uint8_t*>(instance->constants.back()->map()));
+                std::unique_ptr<RenderBuffer> constants =
+                    MakeBuffer(RenderBufferDesc::UploadBuffer(ConstantSize, RenderBufferFlag::CONSTANT));
+                if (constants == nullptr)
+                    return;
+                instance->mapped.push_back(static_cast<uint8_t*>(constants->map()));
+                instance->constants.push_back(std::move(constants));
             }
             pipeline->instances[slot].push_back(std::move(instance));
         }

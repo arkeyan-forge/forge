@@ -1,0 +1,197 @@
+diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
+index 3aa24a23..ba926fca 100644
+--- a/plume_d3d12.cpp
++++ b/plume_d3d12.cpp
+@@ -1427,10 +1427,11 @@ namespace plume {
+     }
+ 
+     D3D12SwapChain::~D3D12SwapChain() {
+-        for (uint32_t i = 0; i < desc.textureCount; i++) {
+-            if (textures[i].d3d != nullptr) {
+-                textures[i].d3d->Release();
+-                textures[i].d3d = nullptr;
++        // SSA: there are none when the creation failed.
++        for (D3D12Texture &texture : textures) {
++            if (texture.d3d != nullptr) {
++                texture.d3d->Release();
++                texture.d3d = nullptr;
+             }
+         }
+ 
+@@ -1475,6 +1476,11 @@ namespace plume {
+             return true;
+         }
+ #endif
++        // SSA: no swap chain (its creation failed), or its buffers already released by a resize that failed.
++        if (d3d == nullptr) {
++            return false;
++        }
++
+         getWindowSize(width, height);
+ 
+         // Don't resize the swap chain at all if the window doesn't have a valid size.
+@@ -1482,9 +1488,11 @@ namespace plume {
+             return false;
+         }
+ 
+-        for (uint32_t i = 0; i < desc.textureCount; i++) {
+-            textures[i].d3d->Release();
+-            textures[i].d3d = nullptr;
++        for (D3D12Texture &texture : textures) {
++            if (texture.d3d != nullptr) {
++                texture.d3d->Release();
++                texture.d3d = nullptr;
++            }
+         }
+ 
+         HRESULT res = d3d->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, swapChainFlags);
+@@ -4076,16 +4084,22 @@ namespace plume {
+     }
+     
+     std::unique_ptr<RenderBuffer> D3D12Device::createBuffer(const RenderBufferDesc &desc) {
+-        if ((desc.heapType == RenderHeapType::GPU_UPLOAD) && gpuUploadHeapFallback) {
+-            return std::make_unique<D3D12Buffer>(this, customUploadPool.get(), desc);
+-        }
+-        else {
+-            return std::make_unique<D3D12Buffer>(this, nullptr, desc);
++        const bool customPool = (desc.heapType == RenderHeapType::GPU_UPLOAD) && gpuUploadHeapFallback;
++        auto buffer = std::make_unique<D3D12Buffer>(this, customPool ? customUploadPool.get() : nullptr, desc);
++        // SSA: a resource the driver refused is null, not an object that crashes when used.
++        if (buffer->d3d == nullptr) {
++            return nullptr;
+         }
++        return buffer;
+     }
+ 
+     std::unique_ptr<RenderTexture> D3D12Device::createTexture(const RenderTextureDesc &desc) {
+-        return std::make_unique<D3D12Texture>(this, nullptr, desc);
++        auto texture = std::make_unique<D3D12Texture>(this, nullptr, desc);
++        // SSA: a resource the driver refused is null, not an object that crashes when used.
++        if (texture->d3d == nullptr) {
++            return nullptr;
++        }
++        return texture;
+     }
+ 
+     std::unique_ptr<RenderAccelerationStructure> D3D12Device::createAccelerationStructure(const RenderAccelerationStructureDesc &desc) {
+diff --git a/plume_metal.cpp b/plume_metal.cpp
+index 660527bf..6a00bfb2 100644
+--- a/plume_metal.cpp
++++ b/plume_metal.cpp
+@@ -4003,11 +4003,21 @@ namespace plume {
+     }
+ 
+     std::unique_ptr<RenderBuffer> MetalDevice::createBuffer(const RenderBufferDesc &desc) {
+-        return std::make_unique<MetalBuffer>(this, nullptr, desc);
++        auto buffer = std::make_unique<MetalBuffer>(this, nullptr, desc);
++        // SSA: a resource the driver refused is null, not an object that crashes when used.
++        if (buffer->mtl == nullptr) {
++            return nullptr;
++        }
++        return buffer;
+     }
+ 
+     std::unique_ptr<RenderTexture> MetalDevice::createTexture(const RenderTextureDesc &desc) {
+-        return std::make_unique<MetalTexture>(this, nullptr, desc);
++        auto texture = std::make_unique<MetalTexture>(this, nullptr, desc);
++        // SSA: a resource the driver refused is null, not an object that crashes when used.
++        if (texture->mtl == nullptr) {
++            return nullptr;
++        }
++        return texture;
+     }
+ 
+     std::unique_ptr<RenderAccelerationStructure> MetalDevice::createAccelerationStructure(const RenderAccelerationStructureDesc &desc) {
+@@ -4251,7 +4261,7 @@ namespace plume {
+     }
+ 
+     void MetalDevice::addResource(MTL::Resource *resource, bool addressable) {
+-        if (residencySet != nullptr || addressable) {
++        if (resource != nullptr && (residencySet != nullptr || addressable)) {
+             std::lock_guard lock(resourcesMutex);
+             if (residencySet != nullptr) {
+                 residencySet->addAllocation(resource);
+@@ -4264,7 +4274,7 @@ namespace plume {
+     }
+ 
+     void MetalDevice::removeResource(MTL::Resource *resource, bool addressable) {
+-        if (residencySet != nullptr || addressable) {
++        if (resource != nullptr && (residencySet != nullptr || addressable)) {
+             std::lock_guard lock(resourcesMutex);
+             if (residencySet != nullptr) {
+                 residencySet->removeAllocation(resource);
+diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
+index 8c1afae0..1ccc4dd7 100644
+--- a/plume_vulkan.cpp
++++ b/plume_vulkan.cpp
+@@ -2343,6 +2343,11 @@ namespace plume {
+         width = std::clamp(width, surfaceCapabilities.minImageExtent.width, surfaceCapabilities.maxImageExtent.width);
+         height = std::clamp(height, surfaceCapabilities.minImageExtent.height, surfaceCapabilities.maxImageExtent.height);
+ 
++        // SSA: the window was minimised since its size was read, or the surface is lost: no swap chain can be made.
++        if ((width == 0) || (height == 0)) {
++            return false;
++        }
++
+         createInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+         createInfo.surface = surface;
+         createInfo.minImageCount = desc.textureCount;
+@@ -2362,6 +2367,9 @@ namespace plume {
+         VkResult res = vkCreateSwapchainKHR(commandQueue->device->vk, &createInfo, nullptr, &vk);
+         if (res != VK_SUCCESS) {
+             fprintf(stderr, "vkCreateSwapchainKHR failed with error code 0x%X.\n", res);
++            // SSA: the old one is retired even so, and may not be given as oldSwapchain again.
++            vk = createInfo.oldSwapchain;
++            releaseSwapChain();
+             return false;
+         }
+ 
+@@ -3657,6 +3665,11 @@ namespace plume {
+             res = vkQueueSubmit(queue->vk, 1, &submitInfo, submitFence);
+         }
+ 
++        // SSA: nothing will signal the fence of a submission that failed: waiting for it would never end.
++        if (signalFence != nullptr) {
++            static_cast<VulkanCommandFence *>(signalFence)->submitted = (res == VK_SUCCESS);
++        }
++
+         if (res != VK_SUCCESS) {
+             fprintf(stderr, "vkQueueSubmit failed with error code 0x%X.\n", res);
+             return;
+@@ -3667,6 +3680,10 @@ namespace plume {
+         assert(fence != nullptr);
+ 
+         VulkanCommandFence *interfaceFence = static_cast<VulkanCommandFence *>(fence);
++        if (!interfaceFence->submitted) {
++            return;
++        }
++
+         VkResult res = vkWaitForFences(device->vk, 1, &interfaceFence->vk, VK_TRUE, UINT64_MAX);
+         if (res != VK_SUCCESS) {
+             fprintf(stderr, "vkWaitForFences failed with error code 0x%X.\n", res);
+@@ -4226,7 +4243,12 @@ namespace plume {
+     }
+ 
+     std::unique_ptr<RenderBuffer> VulkanDevice::createBuffer(const RenderBufferDesc &desc) {
+-        return std::make_unique<VulkanBuffer>(this, nullptr, desc);
++        auto buffer = std::make_unique<VulkanBuffer>(this, nullptr, desc);
++        // SSA: a resource the driver refused is null, not an object that crashes when used.
++        if (buffer->vk == VK_NULL_HANDLE) {
++            return nullptr;
++        }
++        return buffer;
+     }
+ 
+     std::unique_ptr<RenderTexture> VulkanDevice::createTexture(const RenderTextureDesc &desc) {
+diff --git a/plume_vulkan.h b/plume_vulkan.h
+index 3eddbb2e..d8142917 100644
+--- a/plume_vulkan.h
++++ b/plume_vulkan.h
+@@ -356,6 +356,7 @@ namespace plume {
+     struct VulkanCommandFence : RenderCommandFence {
+         VkFence vk = VK_NULL_HANDLE;
+         VulkanDevice *device = nullptr;
++        bool submitted = true;
+ 
+         VulkanCommandFence(VulkanDevice *device);
+         ~VulkanCommandFence() override;

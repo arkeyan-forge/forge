@@ -129,10 +129,13 @@ format, `held` is the image's. HD textures and packs are not read there ([textur
 
 A BC image refused by a driver that says yes is decoded the same way. Any other refused image leaves a texture without
 one, logged (`[gpu] the driver refused a <w>x<h> texture ...: left out`, the first eight): draws read black in its place,
-and draws, clears, copies and read-backs to or from it are skipped (`detail::Made`).
+and draws, clears, copies and read-backs to or from it are skipped (`detail::Made`). The same for a buffer (`detail::MakeBuffer`, `[gpu] the driver
+refused a buffer of ...`): the draws, uploads and read-backs that need it are left out. `plume_refused.patch` makes every
+backend answer null in both cases; before it D3D12 returned an object without a resource, and its next use crashed.
 
 **Verify** on any PC: `ARKEYAN_GPU_NO_BC=1` makes the device say no, `ARKEYAN_GPU_TEST_TEXTURE_FAIL=<n>` refuses every
-n-th image. `ArkeyanRecompGpuTest` ("block textures", "refused images") compares the decoded pictures with the GPU's own;
+n-th image, `ARKEYAN_GPU_TEST_BUFFER_FAIL=<n>` every n-th buffer. `ArkeyanRecompGpuTest` ("block textures", "refused
+images", "refused buffers") compares the decoded pictures with the GPU's own;
 `ArkeyanBlockTexturesTest` checks the decoder alone.
 
 ### `plume_d3d12_blend.patch` (D3D12): each render target its own blend and write mask [V] (2026-11-10)

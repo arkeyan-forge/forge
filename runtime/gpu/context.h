@@ -63,6 +63,8 @@ namespace gpu::detail
         bool blockTextures = true; // gpu::SamplesBlockTextures
         uint32_t testRefuseEvery = 0; // ARKEYAN_GPU_TEST_TEXTURE_FAIL
         std::atomic<uint32_t> testImages{ 0 };
+        uint32_t testRefuseBuffers = 0; // ARKEYAN_GPU_TEST_BUFFER_FAIL
+        std::atomic<uint32_t> testBuffers{ 0 };
         std::unique_ptr<plume::RenderCommandQueue> queue;
 
         // A frame goes to the GPU in parts as it is recorded (Flush), so the GPU works while the CPU records the rest.
@@ -260,9 +262,12 @@ namespace gpu::detail
     void WaitForGpu();
     void Transition(plume::RenderCommandList& list, const gpu::Texture& texture, plume::RenderTextureLayout layout,
         plume::RenderBarrierStages stages);
+    // A buffer; nullptr when the driver refuses it (no memory left, a lost device).
+    std::unique_ptr<plume::RenderBuffer> MakeBuffer(const plume::RenderBufferDesc& desc);
     // Upload memory for this frame, `alignment`-aligned; usable as vertex, index and constant data and by address.
     uint64_t AllocateStaging(uint64_t size, plume::RenderBuffer*& buffer, uint64_t alignment = 512);
-    // The mapped memory of the buffer the last AllocateStaging returned (nullptr if it could not be mapped).
+    // The mapped memory of the buffer the last AllocateStaging returned (nullptr if there is none or it could not be
+    // mapped).
     uint8_t* StagingMemory();
     // Vulkan: the descriptor set of the buffer the last AllocateStaging returned (nullptr on the other backends).
     plume::RenderDescriptorSet* StagingSet();

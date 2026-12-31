@@ -365,7 +365,7 @@ gpu::detail::UploadRange gpu::detail::AllocateUpload(uint64_t size, uint64_t ali
     {
         UploadBlock block;
         block.capacity = std::max(size, MinUploadBlockSize);
-        block.buffer = g_context->device->createBuffer(RenderBufferDesc::UploadBuffer(
+        block.buffer = MakeBuffer(RenderBufferDesc::UploadBuffer(
             block.capacity, RenderBufferFlag::VERTEX | RenderBufferFlag::INDEX | RenderBufferFlag::CONSTANT |
                                 RenderBufferFlag::DEVICE_ADDRESSABLE));
         block.memory = block.buffer != nullptr ? static_cast<uint8_t*>(block.buffer->map()) : nullptr;
