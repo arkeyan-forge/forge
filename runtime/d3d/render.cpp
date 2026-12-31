@@ -302,6 +302,23 @@ namespace
     };
     std::unordered_map<uint64_t, HostTexture> g_textures;
 
+    // The game's own textures not drawn for 5 minutes (at 60 FPS): each level puts its textures at other addresses, and
+    // without this every level played stayed in video memory until none was left. One that comes back is read again from
+    // guest memory. Resolved ones stay: the host copy is the only one.
+    void DropUnusedTextures(uint64_t presentedKey)
+    {
+        constexpr uint64_t UnusedFrames = 5 * 60 * 60, Interval = 600;
+        if (g_frame % Interval != 0)
+            return;
+        std::erase_if(g_textures, [&](auto& item) {
+            HostTexture& host = item.second;
+            if (host.resolved || item.first == presentedKey || g_frame - host.checkedFrame < UnusedFrames)
+                return false;
+            gpu::DestroyTexture(host.texture);
+            return true;
+        });
+    }
+
     // The physical address of the depth resolve the game's CPU reads, which WriteBackDepth writes to guest memory (0: none).
     std::atomic<uint32_t> g_cpuReadDepth;
 
@@ -3301,6 +3318,7 @@ PPC_FUNC(GAME_HOOK(D3DDevice_Swap))
         }
         g_stats = {};
         g_frame++;
+        DropUnusedTextures(g_presentedKey);
         if (upscale::FrameEnd())
             DropTargets();
         if (ultrawide::FrameEnd())
