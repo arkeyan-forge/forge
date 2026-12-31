@@ -197,7 +197,7 @@ static void SwitchToVulkan(const char* why)
     else
         fprintf(stderr, "[gpu] could not start the game again: start it again, it will use Vulkan\n");
     LogEnd(logtext::Reason::Restart);
-    std::_Exit(gpu::firstframe::RestartExitCode);
+    PlatformExitProcess(gpu::firstframe::RestartExitCode);
 }
 
 static HostInput MakeHostInput(const RuntimeSettings& settings)
@@ -643,7 +643,7 @@ int main(int argc, char** argv)
             nogpu::Report(title.c_str(), window);
             savebackup::SetGameRunning(false);
             LogEnd(logtext::Reason::Error);
-            std::_Exit(1);
+            PlatformExitProcess(1);
         }
         shaderwait::Wait(TextLanguage() == "fr");
 #ifndef __APPLE__ // macOS: the bundle's icon (Arkeyan-Builder's BundleIcon)
@@ -842,7 +842,7 @@ int main(int argc, char** argv)
                 recompachievements::Finish();
                 PortalShutdown();
                 LogEnd(logtext::Reason::Player);
-                std::_Exit(0);
+                PlatformExitProcess(0);
             }
             // A pad SDL lists twice (host/pad_twin.h): its HIDAPI device takes the MFi one's place, and an MFi device
             // whose HIDAPI twin is open is left out.

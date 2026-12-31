@@ -300,5 +300,5 @@ int main(int argc, char** argv)
     if (!paths.saves.empty())
         savebackup::SetGameRunning(false, paths.saves);
     LogEnd(g_stop ? logtext::Reason::Game : logtext::Reason::Player, code);
-    std::_Exit(code);
+    PlatformExitProcess(code);
 }

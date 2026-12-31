@@ -103,6 +103,10 @@ uint64_t PlatformTimeBaseFrequency();
 // That counter, raw: the guest reads it through ppc_mftb (paused time taken out).
 uint64_t PlatformReadTimeBase();
 
+// The process ends here: no atexit handler, no static destructor and, on Windows, none of the DLLs' own shutdown code. That
+// code runs once the other threads are killed, and a graphics driver then waits for one of them for ever.
+[[noreturn]] void PlatformExitProcess(int code);
+
 // Read-only file for positional reads, safe to use from several threads at once. -1 is never a valid file.
 using PlatformFile = intptr_t;
 constexpr PlatformFile InvalidPlatformFile = -1;

@@ -460,6 +460,8 @@ void PlatformCommitMemory(const void*, size_t) {}
 
 PlatformFile PlatformOpenFile(const char* path) { return open(path, O_RDONLY); }
 
+void PlatformExitProcess(int code) { std::_Exit(code); }
+
 int64_t PlatformReadFile(PlatformFile file, void* buffer, uint32_t size, uint64_t offset)
 {
     return pread(int(file), buffer, size, off_t(offset));

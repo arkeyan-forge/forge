@@ -95,7 +95,7 @@ namespace
         savebackup::SetGameRunning(false, savebackup::Root(ARKEYAN_GAME_ID));
         // The game's threads still run: destroying the statics under them would crash.
         LogEnd(closed ? logtext::Reason::Player : logtext::Reason::Game, code);
-        std::_Exit(code);
+        PlatformExitProcess(code);
     }
 
     // launcher.ini's line of this game, empty when there is none.

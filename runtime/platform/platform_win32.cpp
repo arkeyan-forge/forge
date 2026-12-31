@@ -184,7 +184,7 @@ namespace
         PrintBacktrace();
         if (g_onFaultEnd != nullptr)
             g_onFaultEnd();
-        _Exit(1);
+        PlatformExitProcess(1);
     }
 
     // abort() (the runtime's own fatal errors) does not reach the unhandled-exception filter: same report from SIGABRT.
@@ -194,7 +194,7 @@ namespace
         PrintBacktrace();
         if (g_onFaultEnd != nullptr)
             g_onFaultEnd();
-        _Exit(1);
+        PlatformExitProcess(1);
     }
 
     DWORD WINAPI ThreadMain(void* argument)
@@ -530,6 +530,12 @@ int64_t PlatformReadFile(PlatformFile file, void* buffer, uint32_t size, uint64_
 int PlatformLastError() { return int(GetLastError()); }
 
 void PlatformCloseFile(PlatformFile file) { CloseHandle(reinterpret_cast<HANDLE>(file)); }
+
+void PlatformExitProcess(int code)
+{
+    TerminateProcess(GetCurrentProcess(), UINT(code));
+    std::_Exit(code);
+}
 
 bool PlatformStartAgain(const char* name, const char* value)
 {

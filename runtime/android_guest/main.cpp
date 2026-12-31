@@ -115,7 +115,7 @@ namespace
             savebackup::SetGameRunning(false, g_saves);
         progress::EndSession();
         LogEnd(code != 0 ? logtext::Reason::Error : g_closing ? logtext::Reason::Player : logtext::Reason::Game, code);
-        std::_Exit(code);
+        PlatformExitProcess(code);
     }
 
     void RunActivity()

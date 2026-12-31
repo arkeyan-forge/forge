@@ -117,7 +117,7 @@ namespace
         texpack::LogUse("at exit");
         // The guest's threads still run: destroying the statics under them would crash.
         LogEnd(closed ? logtext::Reason::Player : logtext::Reason::Game, code);
-        std::_Exit(code);
+        PlatformExitProcess(code);
     }
 } // namespace
 
