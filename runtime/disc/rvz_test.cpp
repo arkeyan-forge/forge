@@ -2,6 +2,7 @@
 // Zstandard-compressed, packed, all zeros, padding from its seed, a hash the disc stores differently from its data, a
 // short last hash group; then damaged and crafted images, each refused without reading out of bounds.
 // ./ArkeyanRvzTest [scratch dir] [--disc <image.rvz>] (with a real disc: its files listed, its hashes checked).
+#include "disc/read_whole.h"
 #include "disc/wii_disc.h"
 #include "vfs.h"
 #include <chrono>
@@ -446,6 +447,16 @@ int main(int argc, char** argv)
         EXPECT(wii.Read(0, back.data(), back.size()));
         EXPECT(back == d.data);
         EXPECT(!wii.Read(d.data.size() - 4, back.data(), 8));
+
+        // Reads the computer refuses for a moment are tried again; one that stays refused is a failure.
+        for (const uint32_t failures : { 3u, 1000u })
+        {
+            disc::WiiDisc again;
+            EXPECT(again.Open(good.c_str(), error));
+            disc::g_testReadFailures = failures;
+            EXPECT(again.Read(0, back.data(), back.size()) == (failures == 3) && (failures != 3 || back == d.data));
+            disc::g_testReadFailures = 0;
+        }
 
         // The hash tree holds, with the disc's own odd hash taken from the image; a short last group too.
         const disc::WiiDisc::Check check = wii.Verify();
