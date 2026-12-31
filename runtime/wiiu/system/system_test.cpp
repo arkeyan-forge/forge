@@ -1,6 +1,7 @@
 #include "wiiu/system/system.h"
 #include "disc/wiiu_title.h"
 #include "host/collection/save_backup.h"
+#include "host/profiles.h"
 #include "platform/platform.h"
 #include "wiiu/guest.h"
 #include "wiiu/system/fs.h"
@@ -28,6 +29,14 @@ WIIU_EXPORT(FSWriteFile);
 WIIU_EXPORT(FSCloseFile);
 WIIU_EXPORT(SAVEGetStat);
 WIIU_EXPORT(inet_aton);
+WIIU_EXPORT(SYSLaunchSettings);
+
+// The account's name, which no test reads.
+const std::array<profiles::Profile, 2>& profiles::Current()
+{
+    static const std::array<Profile, 2> none{};
+    return none;
+}
 
 namespace
 {
@@ -153,7 +162,8 @@ namespace
         CHECK(fs::Write(handle, "second", 6) == 6 && fs::Write(handle, "S", 1, 0) == 1);
         CHECK(ReadAll(slot + "a.sav") == "one");
         CHECK(fs::GetStat(slot + "a.sav", stat) == fs::Ok && stat.size == 6);
-        wiiu::system::RequestExit();
+        PPCContext ctx{};
+        wiiu_export_SYSLaunchSettings(ctx, g_memory.base); // the console closes the game for its settings
         CHECK(!wiiu::system::Exiting());
         CHECK(fs::Close(handle) == fs::Ok && wiiu::system::Exiting());
         CHECK(ReadAll(slot + "a.sav") == "Second");

@@ -229,7 +229,7 @@ int main(int argc, char** argv)
     std::chrono::steady_clock::time_point closed{};
     while (g_exitCode < 0)
     {
-        bool close = PressFileQuit();
+        bool close = PressFileQuit() || wiiu::system::Exiting();
         for (SDL_Event event; SDL_PollEvent(&event);)
         {
             HostAudioCheckOutput(&event);
@@ -264,5 +264,5 @@ int main(int argc, char** argv)
         }
     }
     // Asked to end, a game may still end with an error's code.
-    Quit(closed != std::chrono::steady_clock::time_point{} ? 0 : int(g_exitCode));
+    Quit(closed != std::chrono::steady_clock::time_point{} || wiiu::system::Exiting() ? 0 : int(g_exitCode));
 }
