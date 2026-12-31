@@ -1057,8 +1057,8 @@ PPC_FUNC(__imp__NtQueryDirectoryFile)
         else
         {
             std::error_code error;
-            for (const auto& item : fs::directory_iterator(file->hostPath, error))
-                file->listing.emplace_back(item.path().filename().string(), 0);
+            for (fs::directory_iterator item(file->hostPath, error), end; !error && item != end; item.increment(error))
+                file->listing.emplace_back(item->path().filename().string(), 0);
             std::sort(file->listing.begin(), file->listing.end());
         }
         std::erase_if(file->listing, [&](const auto& item) { return !MatchesMask(item.first.c_str(), mask.c_str()); });
