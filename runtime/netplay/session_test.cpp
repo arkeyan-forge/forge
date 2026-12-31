@@ -1356,6 +1356,8 @@ namespace
             Check(first.Dropped() == 2, "zero-length and malformed transport datagrams counted");
             first.Stop();
             Check(!second.WaitReady() && second.Failure().reason == EndReason::Quit, "quit reaches the peer");
+            Check(!first.Failure().fromPeer && second.Failure().fromPeer && second.Failure().established,
+                "the log can say which player left");
             for (unsigned i = 0; i < 1000 && !ended; ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             Check(ended, "end notification reaches the host without another frame");

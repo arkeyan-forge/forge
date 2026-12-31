@@ -2,6 +2,7 @@
 #include "netplay/chacha20.h"
 #include <algorithm>
 #include <bit>
+#include <cstdio>
 
 namespace netplay
 {
@@ -210,6 +211,41 @@ namespace netplay
         hello.crossPlatform = crossPlatform;
         hello.host = host;
         return hello;
+    }
+
+    std::string LogMark(const Nonce& host, const Nonce& join)
+    {
+        constexpr std::string_view label = "arkeyan log mark";
+        Key key{};
+        static_assert(label.size() == key.size());
+        std::copy(label.begin(), label.end(), key.begin());
+        std::array<uint8_t, 32> both{};
+        std::copy(host.begin(), host.end(), both.begin());
+        std::copy(join.begin(), join.end(), both.begin() + 16);
+        const Key tag = Tag(both, key);
+        char text[9];
+        snprintf(text, sizeof(text), "%02x%02x%02x%02x", tag[0], tag[1], tag[2], tag[3]);
+        return text;
+    }
+
+    std::string DescribeHello(const Hello& hello)
+    {
+        std::string out;
+        const auto add = [&out](const char* before, std::span<const char> field) {
+            out += before;
+            for (const char c : field)
+            {
+                if (c == '\0')
+                    break;
+                const bool plain = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                                   std::string_view("._/+-").find(c) != std::string_view::npos;
+                out += plain ? c : '?';
+            }
+        };
+        add("", hello.game);
+        add(" ", hello.runtime);
+        add(", ", hello.platform);
+        return out + ", " + std::to_string(hello.fps) + " FPS";
     }
 
     EndReason CompareHello(const Hello& local, const Hello& remote)

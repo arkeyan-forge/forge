@@ -294,5 +294,20 @@ int main()
         Check(!DecodeRefusal(joining.View(), hello.hello.nonce, dropped), "a hello is not a refusal");
         Check(!EncodeRefusal(joining.View().first(100), refusal), "only a whole hello is refused");
     }
+    {
+        Nonce host{}, join{};
+        host[0] = 1;
+        join[15] = 2;
+        const std::string mark = LogMark(host, join);
+        Check(mark.size() == 8 && mark == LogMark(host, join) && mark != LogMark(join, host) &&
+                  mark.find_first_not_of("0123456789abcdef") == std::string::npos,
+            "one mark a session, the same on both sides");
+        Check(DescribeHello(MakeHello("some", "", "0.1.0", "windows/x64", 60, false, true)) ==
+                  "some 0.1.0, windows/x64, 60 FPS",
+            "a hello in the log");
+        Check(DescribeHello(MakeHello("a\n[end] b", "", std::string(40, 'v'), "os [1:2]", 30, false, true)) ==
+                  "a??end??b " + std::string(32, 'v') + ", os??1?2?, 30 FPS",
+            "a forged hello adds no line to the log");
+    }
     std::puts("protocol: round trips, identity refusals, 100000 malformed packets passed");
 }

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace netplay
@@ -133,6 +134,12 @@ namespace netplay
     Key PasswordKey(std::string_view password);
     Key SessionKey(const Key& password, const Nonce& host, const Nonce& join);
     Key HelloKey(const Key& password, const Hello& hello);
+    // Eight digits both games write in their logs, to put two players' logs side by side. Made from the two hellos'
+    // random numbers alone, which travel in the clear: nothing of the room's code or password is in it.
+    std::string LogMark(const Nonce& host, const Nonce& join);
+    // What a hello says of its game, in one line for the log. The other player's bytes: no letter that a version or a
+    // system does not have.
+    std::string DescribeHello(const Hello& hello);
     bool DecodeHello(std::span<const uint8_t> bytes, const Key& password, Packet& packet, uint64_t& dropped,
         uint64_t* rejected = nullptr);
     // A session's packets after the hellos are encrypted (ChaCha20, a key per session from its key, the nonce from the
