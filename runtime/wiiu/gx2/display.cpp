@@ -107,12 +107,19 @@ namespace wiiu::gx2
             return !picture.Same();
         }
 
+        // The game's thread presents at its swaps, the main one while the game is paused: both can for a moment when it
+        // resumes. One at a time prepares a picture; g_presenting counts the pictures taken out and not yet presented.
+        std::mutex g_screensMutex;
+        std::atomic<uint32_t> g_presenting = 0;
+
         // The two screens in one picture of the window's size.
         gpu::Texture* Compose(gpu::Texture* tv, gpu::Texture* pad, const secondscreen::Options& options)
         {
             static gpu::Texture* image = nullptr;
             static uint32_t width = 0, height = 0;
-            if (image == nullptr || width != g_windowWidth || height != g_windowHeight)
+            // Not while the other thread presents the old one: a later frame does. Once presented it is safe, as
+            // DestroyTexture queues behind that present.
+            if (image == nullptr || ((width != g_windowWidth || height != g_windowHeight) && g_presenting == 0))
             {
                 gpu::DestroyTexture(image);
                 width = g_windowWidth;
@@ -141,9 +148,8 @@ namespace wiiu::gx2
             return image;
         }
 
-        // What both screens show now, as the player wants it (host/second_screen.h). Out of Lock(): a present waits while
-        // the GPU is a frame behind.
-        void PresentScreens()
+        // What both screens show now, as the player wants it (host/second_screen.h), or nullptr. Under g_screensMutex.
+        gpu::Texture* PrepareScreens()
         {
             gpu::Texture *image, *pad;
             {
@@ -160,13 +166,28 @@ namespace wiiu::gx2
             const secondscreen::Options options = secondscreen::Current();
             if ((options.view == secondscreen::View::Inset || options.view == secondscreen::View::Swapped) &&
                 g_windowWidth != 0 && ShowsAnother(image, pad))
-                image = Compose(image, pad, options);
-            else
+                return Compose(image, pad, options);
+            std::lock_guard lock(g_padMutex);
+            g_padRect = {};
+            return image;
+        }
+
+        // The present is out of every lock: it waits while the GPU is a frame behind. `wait` is false on the main thread:
+        // the other one may need it to go on, so it leaves the frame to that one.
+        void PresentScreens(bool wait)
+        {
+            gpu::Texture* image;
             {
-                std::lock_guard lock(g_padMutex);
-                g_padRect = {};
+                std::unique_lock lock(g_screensMutex, std::defer_lock);
+                if (wait)
+                    lock.lock();
+                else if (!lock.try_lock())
+                    return;
+                image = PrepareScreens();
+                g_presenting++;
             }
             gpu::Present(image);
+            g_presenting--;
             SnapshotPresentedFrame();
         }
 
@@ -273,7 +294,7 @@ void PresentPausedGameFrame()
     }
     if (g_heldAtSwap)
         waited = 0;
-    PresentScreens();
+    PresentScreens(false);
 }
 
 WIIU_EXPORT(GX2SwapScanBuffers)
@@ -302,7 +323,7 @@ WIIU_EXPORT(GX2SwapScanBuffers)
         g_flips.Swap(Now());
     }
     SetGameRendering(true);
-    PresentScreens();
+    PresentScreens(true);
     Submitted();
 }
 
