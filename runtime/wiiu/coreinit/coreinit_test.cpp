@@ -572,6 +572,23 @@ namespace
         Call(wiiu_export_MEMFreeToExpHeap, heap, low);
         CHECK(Call(wiiu_export_MEMGetSizeForMBlockExpHeap, low) == 0);
         CHECK(Call(wiiu_export_MEMGetAllocatableSizeForExpHeapEx, heap, 4) >= size - 0x8000);
+        // Heaps made in blocks freed without destroying them: the blocks there now are the outer heap's.
+        uint32_t blocks[8], old[8];
+        for (int i = 0; i < 8; i++)
+        {
+            blocks[i] = Call(wiiu_export_MEMAllocFromExpHeapEx, heap, 0x1000, 0x10);
+            old[i] = Call(wiiu_export_MEMAllocFromExpHeapEx, Call(wiiu_export_MEMCreateExpHeapEx, blocks[i], 0x1000, 0),
+                0x40, 0x10);
+        }
+        for (int i = 0; i < 8; i++)
+            Call(wiiu_export_MEMFreeToExpHeap, heap, blocks[i]);
+        for (int i = 0; i < 8; i++)
+        {
+            CHECK(Call(wiiu_export_MEMAllocFromExpHeapEx, heap, old[i] - blocks[i] - 0x10, 0x10) == blocks[i]);
+            CHECK(Call(wiiu_export_MEMAllocFromExpHeapEx, heap, 0xF90, 0x10) == old[i]);
+            CHECK(Call(wiiu_export_MEMGetSizeForMBlockExpHeap, old[i]) == 0xF90);
+            Call(wiiu_export_MEMDestroyExpHeap, blocks[i]);
+        }
         CHECK(Call(wiiu_export_MEMDestroyExpHeap, heap) == heap && Read(heap) == 0);
         Call(wiiu_export_MEMFreeToFrmHeap, mem1, 3);
         CHECK(Call(wiiu_export_MEMGetAllocatableSizeForFrmHeapEx, mem1, 4) == size);
