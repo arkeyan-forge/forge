@@ -759,6 +759,9 @@ namespace ctr::pica
         const uint64_t key =
             mix(mix(m_codeHash, uint64_t(entry) << 32 | booleans), std::bit_cast<std::array<uint64_t, 2>>(integers)[0]);
         const uint64_t whole = mix(key, std::bit_cast<std::array<uint64_t, 2>>(integers)[1]);
+        // What is left in the code memory of longer programs is in the key too: the same one comes back under new keys.
+        if (m_programs.size() >= MostPrograms)
+            m_programs.clear();
         auto& program = m_programs[whole ^ whole >> 32];
         if (program == nullptr)
         {

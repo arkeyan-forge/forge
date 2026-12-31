@@ -196,7 +196,7 @@ namespace ctr::pica
     void HostRenderer::Begin()
     {
         std::lock_guard lock(m_lock);
-        if (++m_time % 256 == 0)
+        if (SweepDue(++m_time, m_swept))
             std::erase_if(m_textures, [this](const auto& entry) {
                 if (m_time - entry.second.used < KeptLists)
                     return false;

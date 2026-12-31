@@ -4,6 +4,7 @@
 #include "ipc.h"
 #include "services.h"
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
 namespace ctr
@@ -79,7 +80,14 @@ namespace ctr
                         read = offset < total ? std::min(size, total - offset) : 0;
                         if (read != 0 &&
                             !m_host.title->Read(m_host.title->RomFsOffset() + offset, ipc.Base() + address, read))
+                        {
+                            static std::atomic<uint32_t> reports{ 0 }; // the program may ask again for ever
+                            if (reports++ < 8)
+                                Kernel::Log(
+                                    "the game file could not be read at %llX (%llu bytes): is its drive still there?",
+                                    static_cast<unsigned long long>(offset), static_cast<unsigned long long>(read));
                             read = 0;
+                        }
                     }
                     else
                         read = m_host.save.Read(m_path, offset, ipc.Base() + address, uint32_t(size));

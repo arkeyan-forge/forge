@@ -35,6 +35,9 @@ namespace wii
         Thread* Spawn(size_t stackSize, std::function<void()> body);
         // The holder hands the processor to `target` and waits until it is handed back.
         void HandTo(Thread* target);
+        // The holder hands the processor to `target` for good: its place is freed, and its host thread runs no more guest
+        // code.
+        void Leave(Thread* target);
 
         // Queues an event for the holder; any host thread.
         void Post(Event event);

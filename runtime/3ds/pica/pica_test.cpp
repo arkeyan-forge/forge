@@ -741,6 +741,25 @@ namespace
         in[1] = { INFINITY, 2, 3, 4 };
         Expect(Run(s, in, out) && out[0] == Vec{ 9, 9, 9, 9 }, "nor in a sum of products");
     }
+    // What a long session keeps.
+    void Kept()
+    {
+        Shader s;
+        s.SetCode(0, 0x22u << 26); // end
+        for (uint32_t left = 0; left < Shader::MostPrograms * 2; ++left)
+        {
+            s.SetCode(8, left); // a longer program's end, never run
+            s.Prepare(0);
+        }
+        Expect(s.Programs() <= Shader::MostPrograms, "the same program is not kept again for ever");
+
+        // Two steps of the clock a list, from an odd one: no list ever sees a multiple of 256.
+        uint64_t last = 0;
+        unsigned sweeps = 0;
+        for (uint64_t time = 1; time < 4096; time += 2)
+            sweeps += SweepDue(time, last);
+        Expect(sweeps == 15, "the textures no longer drawn are looked for whatever the clock's step");
+    }
     // What a batch adds to one vertex: each has its own numbers, constants and branches.
     void Batches()
     {
@@ -1160,6 +1179,7 @@ int main()
     Inputs();
     Flow();
     Batches();
+    Kept();
     Combiners();
     Sampling();
     FragmentTests();

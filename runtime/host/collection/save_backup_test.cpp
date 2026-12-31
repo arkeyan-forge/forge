@@ -213,6 +213,9 @@ namespace
         entries = List(burst);
         CHECK(entries.size() == 10 && entries.front().stamp == "20261020-100000-15");
         CHECK(entries.back().stamp == "20261020-100000-6" && !HasStamp(entries, "20261020-100000-5"));
+        // A backup folder the system cannot look at (here its name is too long): told, never thrown in a game's thread.
+        const Backup refused = BackupFile(burst, burstFile, std::string(40000, 'a'), false);
+        CHECK(!refused.ok && !refused.error.empty());
         printf("Rotation: the last 10 plus the newest of each of the last 7 days, a second change in its own folder\n");
     }
 

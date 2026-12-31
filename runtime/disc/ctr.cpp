@@ -1,4 +1,5 @@
 #include "disc/ctr.h"
+#include "disc/read_whole.h"
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -146,17 +147,7 @@ namespace disc
     {
         if (m_file == InvalidPlatformFile || offset > m_fileSize || size > m_fileSize - offset)
             return false;
-        auto* bytes = static_cast<uint8_t*>(out);
-        while (size)
-        {
-            const uint32_t piece = uint32_t(std::min<uint64_t>(size, 1u << 30));
-            if (PlatformReadFile(m_file, bytes, piece, offset) != int64_t(piece))
-                return false;
-            bytes += piece;
-            offset += piece;
-            size -= piece;
-        }
-        return true;
+        return ReadWhole(m_file, offset, static_cast<uint8_t*>(out), size);
     }
 
     bool CtrTitle::Open(const char* path, std::string& error)

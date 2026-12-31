@@ -408,7 +408,8 @@ namespace savebackup
         {
             const std::string name = attempt == 0 ? time : time + "-" + std::to_string(attempt + 1);
             destination = root / name / relative;
-            if (!fs::exists(destination))
+            // Refused or broken (a network folder, a denied one) is no reason to throw in a game's thread: the copy fails.
+            if (std::error_code error; !fs::exists(destination, error))
             {
                 backup.stamp = name;
                 break;
