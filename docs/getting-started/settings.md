@@ -393,12 +393,21 @@ The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`
   version, the SoC, the Vulkan driver's name, the memory
 
 The previous session's log is kept next to it as `Arkeyan.prev.log`. Every line is in the file as soon as it is
-printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs; a terminal
-still sees the lines too. `ARKEYAN_LOG=<file>` writes that file instead (test runs: never the player's); an empty
-`ARKEYAN_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
-build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`.
+printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs.
 
-The first lines say what the game runs on (an integrated-GPU PC; the numbers are an example):
+A thread makes the **clear log** from it: the time since the start on each line, lines of one shape folded ("x94 more"),
+one short `[perf]` line a period, `ERROR:` or `WARNING:` on the problems, and a count of the lines left only in the raw
+file. The terminal gets it, and so does the launcher; a game started without either keeps it as `Arkeyan.clear.log`
+(the run before: `Arkeyan.prev.clear.log`).
+
+`ARKEYAN_LOG=<file>` writes that file instead (test runs: never the player's) and the terminal gets the raw lines;
+`ARKEYAN_LOG_CLEAR=1` asks for the clear ones. An empty `ARKEYAN_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
+build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`
+(files, thread, header), `log_text.cpp` (the clear lines, the summary; the launcher has the same file), `log_problem.h`
+(`LogError`, `LogWarning`).
+
+The first lines are the same for every console: what the game runs on, the game, the settings that are not the default
+and the extras (an integrated-GPU PC; the numbers are an example):
 
 ```
 [log] C:\Users\...\AppData\Roaming\Arkeyan\SSA\Arkeyan.log
@@ -413,6 +422,11 @@ The first lines say what the game runs on (an integrated-GPU PC; the numbers are
 [gpu] resolution scale auto: 1 (integrated GPU (shared memory); resolution_scale=1 to 10 sets it)
 [gpu] resolution scale 1: the 3D renders at 1120x704
 ```
+
+An `[end]` line says how the run ended: closed by the player, ended by the game itself, `ERROR: stopped on an error` or
+a crash, with the time since the start. A log without it was cut off (the process was killed, the
+machine stopped). A text made for a report starts with a summary: the game, the end and its reason, the versions, the
+system, the speed, the extras and the problems.
 
 A fault or a fatal error adds, after the `Fault (...)` line, `[crash] where: guest thread N, lr 0x..., r1 0x..., r3 0x...` and, at the end of
 the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`; the F3 menu's "Report a problem" collects the log, the

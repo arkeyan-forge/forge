@@ -470,3 +470,5 @@ int PlatformLastError() { return errno; }
 void PlatformCloseFile(PlatformFile file) { close(int(file)); }
 
 bool PlatformStartAgain(const char*, const char*) { return false; }
+
+void PlatformNameGuestCode(uint32_t (*)(const void*, const void*&)) {}

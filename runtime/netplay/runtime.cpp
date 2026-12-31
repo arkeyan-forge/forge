@@ -25,6 +25,7 @@
 #include "host/profiles.h"
 #include "host/secure_random.h"
 #include "host/log.h"
+#include "host/log_problem.h"
 #include "platform/platform.h"
 #include "memory.h"
 #include "thread.h"
@@ -307,8 +308,7 @@ namespace netplay
         {
             // Not exit(): the guest's threads are running (as at the runtime's other exits).
             fprintf(stderr, "[netplay] refused: %s\n", message);
-            fflush(stderr);
-            std::_Exit(1);
+            LogExit(1);
         }
 
         FILE* Open(const char* path, const char* mode)

@@ -4,6 +4,7 @@
 #include "host/env.h"
 #include "host/debug_screen.h"
 #include "host/gamemenu.h"
+#include "host/log_text.h"
 #include "host/pad_map.h"
 #include "host/settings.h"
 #include "host/window_size.h"
@@ -1095,6 +1096,12 @@ int main()
     for (int row = 0; row < 50; row++)
         panel.Add(Group::Frame, "fps", "30");
     CHECK(panel.count == panel.rows.size());
+
+    // The log's first lines name what differs from the defaults: a new setting's default must be known there too.
+    const std::string changed = logtext::ChangedSettings(DescribeSettings(Parse({}, {}, {}).settings));
+    CHECK(changed == "all as by default");
+    if (changed != "all as by default")
+        printf("not known as defaults: %s\n", changed.c_str());
 
     printf("settings test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

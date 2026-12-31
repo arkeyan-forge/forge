@@ -20,6 +20,27 @@ bool PlatformHasMetalDevice();
 void PlatformInstallFaultHandler(
     void (*onFault)(const char* description, const void* address), void (*onEnd)() = nullptr);
 
+// Windows: names the translated functions of a crash report. `before` gives the guest address and the start of the last
+// one at or before a host address, 0 when there is none. The other systems read the executable's symbols.
+void PlatformNameGuestCode(uint32_t (*before)(const void* address, const void*& start));
+
+// `before` for a translation's table, which ends with a null host.
+template <auto& Table>
+uint32_t GuestFunctionBefore(const void* address, const void*& start)
+{
+    uint32_t guest = 0;
+    uintptr_t nearest = 0;
+    for (const auto* function = &Table[0]; function->host != nullptr; function++)
+        if (const uintptr_t host = reinterpret_cast<uintptr_t>(function->host);
+            host <= reinterpret_cast<uintptr_t>(address) && host > nearest)
+        {
+            nearest = host;
+            guest = uint32_t(function->guest);
+            start = reinterpret_cast<const void*>(function->host);
+        }
+    return guest;
+}
+
 // `size` bytes of zero-filled, readable and writable address space whose pages take host memory once touched.
 // Returns nullptr on failure.
 uint8_t* PlatformReserveMemory(size_t size);

@@ -54,7 +54,7 @@ namespace
     {
         const auto* at = static_cast<const uint8_t*>(address);
         const ctr::Thread* thread = ctr::Kernel::Current();
-        fprintf(stderr, "\n[3ds] %s at %s 0x%llX, thread %u\n", description,
+        fprintf(stderr, "\n[3ds] Fault (%s) at %s 0x%llX, thread %u\n", description,
             g_base != nullptr && at >= g_base && at < g_base + AddressSpace ? "guest address" : "host address",
             static_cast<unsigned long long>(g_base != nullptr && at >= g_base && at < g_base + AddressSpace
                                                 ? uint64_t(at - g_base)
@@ -65,7 +65,10 @@ namespace
     // The game stops: its thread waits here for the process to end.
     [[noreturn]] void StopGame(int code, const std::string& why)
     {
-        fprintf(stderr, "[3ds] %s\n", why.c_str());
+        if (code == 0)
+            fprintf(stderr, "[3ds] %s\n", why.c_str());
+        else
+            LogError("3ds", "%s", why.c_str());
         int running = -1;
         g_exitCode.compare_exchange_strong(running, code);
         for (;;)
@@ -74,13 +77,13 @@ namespace
 
     void Refuse(const std::string& message)
     {
-        fprintf(stderr, "[3ds] %s\n", message.c_str());
+        LogError("3ds", "%s", message.c_str());
         const char* driver = arkeyanenv::Get("SDL_VIDEO_DRIVER");
         if (driver == nullptr || std::string_view(driver) != "offscreen")
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ARKEYAN_WINDOW_TITLE, message.c_str(), nullptr);
     }
 
-    [[noreturn]] void Quit(int code)
+    [[noreturn]] void Quit(int code, bool closed)
     {
         // A save that one of the game's threads is writing, 5 s at most.
         for (int i = 0; i < 500 && g_host.writingSaves > 0; i++)
@@ -90,8 +93,7 @@ namespace
         texpack::LogUse("at exit");
         savebackup::SetGameRunning(false, savebackup::Root(ARKEYAN_GAME_ID));
         // The game's threads still run: destroying the statics under them would crash.
-        fflush(nullptr);
-        LogFinish();
+        LogEnd(closed ? logtext::Reason::Player : logtext::Reason::Game, code);
         std::_Exit(code);
     }
 
@@ -178,11 +180,12 @@ int main(int argc, char** argv)
         return 2;
     }
     LogInit();
-    LogHeader(settings);
+    LogHeader(settings, { ARKEYAN_WINDOW_TITLE, "", "Nintendo 3DS" });
     for (const std::string& warning : warnings)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault, LogFinish);
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<g_armFunctions>);
 
     const std::string file = settings.arguments.empty() ? Setting(config, "", "iso") : settings.arguments[0];
     if (file.empty())
@@ -207,6 +210,7 @@ int main(int argc, char** argv)
     }
     fprintf(stderr, "[3ds] %s, title %016llX\n", title.ProductCode().c_str(),
         static_cast<unsigned long long>(title.ProgramId()));
+    LogGameFile("", datadir::FromText(file));
 
     g_base = PlatformReserveMemory(AddressSpace);
     if (g_base == nullptr)
@@ -313,7 +317,7 @@ int main(int argc, char** argv)
         ctr::display::UpdateInputs();
     }
     KeepView(options.screens.view);
-    Quit(std::max(int(g_exitCode), 0));
+    Quit(std::max(int(g_exitCode), 0), close && g_exitCode < 0);
 }
 
 GuestMemoryUse ReadGuestMemoryUse() { return { g_kernel->LinearUsed(), ctr::LinearSize }; }

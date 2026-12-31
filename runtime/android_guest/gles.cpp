@@ -2,6 +2,7 @@
 // desktop driver does not know.
 #include "host/art/etc1.h"
 #include "guest.h"
+#include "host/log_problem.h"
 #include "window.h"
 #define GL_GLEXT_PROTOTYPES 1
 #include <SDL3/SDL.h>
@@ -86,7 +87,7 @@ namespace android
         if (!missing.empty())
         {
             fprintf(stderr, "the graphics driver has no%s\n", missing.c_str());
-            std::_Exit(1);
+            LogExit(1);
         }
         Log("%s, %s", reinterpret_cast<const char*>(driver::glGetString(GL_RENDERER)),
             reinterpret_cast<const char*>(driver::glGetString(GL_VERSION)));
@@ -125,7 +126,7 @@ namespace android
         if (driver::glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         {
             fprintf(stderr, "the graphics driver refuses a picture of %dx%d\n", width, height);
-            std::_Exit(1);
+            LogExit(1);
         }
         driver::glViewport(0, 0, width, height);
         driver::glScissor(0, 0, width, height);

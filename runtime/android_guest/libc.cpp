@@ -4,6 +4,7 @@
 #include "host/pause.h"
 #include "opensl.h"
 #include "guest_stdio.h"
+#include "host/log_problem.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -474,13 +475,11 @@ ARM_FUNC(imp___stack_chk_fail)
 }
 ANDROID_IMPORT(exit, [](int code) {
     Log("the game exits (%d)", code);
-    fflush(nullptr);
-    std::_Exit(code);
+    LogExit(code);
 })
 ANDROID_IMPORT(_exit, [](int code) {
     Log("the game exits (%d)", code);
-    fflush(nullptr);
-    std::_Exit(code);
+    LogExit(code);
 })
 namespace
 {

@@ -15,6 +15,8 @@
 #include "host/display.h"
 #include "host/gamemenu.h"
 #include "host/input.h"
+#include "host/log_problem.h"
+#include "host/log_text.h"
 #include "host/portal.h"
 #include "host/settings.h"
 #include "host/texture_pack.h"
@@ -40,6 +42,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cpuid.h>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -171,20 +174,23 @@ namespace
         return folder.substr(0, folder.find_last_of(L'\\'));
     }
 
-    // The default resolution scale: 2 on Xbox Series X|S, 1 on Xbox One (and on a PC, where DeviceForm is not "Xbox").
-    uint32_t DefaultScale()
+    // "Xbox Series X", "Xbox One"...; a PC's is another word.
+    std::string DeviceForm()
     {
         Ref<System::Profile::IAnalyticsInfoStatics> analytics;
         HSTRING form = nullptr;
         if (FAILED(GetFactory(L"Windows.System.Profile.AnalyticsInfo", analytics)) ||
             FAILED(analytics->get_DeviceForm(&form)))
-            return 1;
+            return "unknown device";
         UINT32 length = 0;
-        std::wstring text(WindowsGetStringRawBuffer(form, &length));
+        const wchar_t* text = WindowsGetStringRawBuffer(form, &length);
+        const std::string name = Utf8(std::wstring(text, length));
         WindowsDeleteString(form);
-        fprintf(stderr, "[uwp] device form %s\n", Utf8(text).c_str());
-        return text.find(L"Xbox Series") != std::wstring::npos ? 2 : 1;
+        return name;
     }
+
+    // The default resolution scale: 2 on Xbox Series X|S, 1 on Xbox One (and on a PC, where DeviceForm is not "Xbox").
+    uint32_t DefaultScale() { return DeviceForm().find("Xbox Series") != std::string::npos ? 2 : 1; }
 
     // The disc image the package carries (tools/xbox/package.sh names it game.iso), else any .iso next to it.
     std::wstring FindDiscImage(const std::wstring& folder)
@@ -209,6 +215,54 @@ namespace
         else
             fprintf(stderr, "\nFault (%s) at host address %p\n", description, hostAddress);
         PrintGuestLocation();
+    }
+
+    // The first lines and the end of the log, as host/log.cpp writes them on the other systems.
+    const ULONGLONG g_started = GetTickCount64();
+
+    void PrintHeader()
+    {
+        logtext::Header header;
+        SYSTEMTIME now{};
+        GetLocalTime(&now);
+        char started[32];
+        snprintf(started, sizeof(started), "%04u-%02u-%02u %02u:%02u:%02u", now.wYear, now.wMonth, now.wDay, now.wHour,
+            now.wMinute, now.wSecond);
+        header.file = "LocalState\\Arkeyan.log";
+        header.started = started;
+        header.version = ARKEYAN_VERSION;
+        header.build = ARKEYAN_BUILD;
+        header.system = "Windows app (UWP), " + DeviceForm();
+        uint32_t brand[12] = {};
+        for (uint32_t leaf = 0; leaf < 3; leaf++)
+            __get_cpuid(
+                0x80000002 + leaf, &brand[leaf * 4], &brand[leaf * 4 + 1], &brand[leaf * 4 + 2], &brand[leaf * 4 + 3]);
+        header.cpu.assign(reinterpret_cast<const char*>(brand), strnlen(reinterpret_cast<const char*>(brand), 48));
+        SYSTEM_INFO system{};
+        GetNativeSystemInfo(&system);
+        header.cores = int(system.dwNumberOfProcessors);
+        header.avx = __builtin_cpu_supports("avx") != 0;
+        header.avx2 = __builtin_cpu_supports("avx2") != 0;
+        MEMORYSTATUSEX memory{};
+        memory.dwLength = sizeof(memory);
+        if (GlobalMemoryStatusEx(&memory))
+        {
+            header.ramMB = int(memory.ullTotalPhys >> 20);
+            header.freeMB = int(memory.ullAvailPhys >> 20);
+        }
+        header.game = g_gameInfo.name;
+        header.gameVersion = ARKEYAN_GAME_VERSION;
+        header.console = "Xbox 360";
+        fprintf(stderr, "%s", logtext::HeaderLines(header).c_str());
+    }
+
+    void PrintEnd(logtext::Reason reason)
+    {
+        static std::atomic<bool> said{ false };
+        char line[160];
+        logtext::EndLine(line, reason, 0, double(GetTickCount64() - g_started) / 1000);
+        if (!said.exchange(true))
+            fputs(line, stderr);
     }
 
     int16_t Axis(double value) { return int16_t(std::lround(std::clamp(value, -1.0, 1.0) * 32767.0)); }
@@ -447,17 +501,20 @@ namespace
             std::wstring disc = FindDiscImage(InstallFolder());
             if (disc.empty())
             {
-                fprintf(stderr, "[uwp] no disc image (game.iso) in %s\n", Utf8(InstallFolder()).c_str());
+                LogError("uwp", "no disc image (game.iso) in %s", Utf8(InstallFolder()).c_str());
+                PrintEnd(logtext::Reason::Error);
                 return S_OK;
             }
             std::string discPath = Utf8(disc);
             fprintf(stderr, "[uwp] disc image %s, swap chain %ux%u\n", discPath.c_str(), width, height);
 
             PlatformInit();
-            PlatformInstallFaultHandler(OnFault);
+            PlatformInstallFaultHandler(OnFault, [] { PrintEnd(logtext::Reason::Crash); });
+            PlatformNameGuestCode(GuestFunctionBefore<PPCFuncMappings>);
             if (!g_disc.Open(discPath.c_str()))
             {
-                fprintf(stderr, "%s is not an Xbox 360 game disc image\n", discPath.c_str());
+                LogError("disc", "%s is not an Xbox 360 game disc image", discPath.c_str());
+                PrintEnd(logtext::Reason::Error);
                 return S_OK;
             }
             g_memory.Reserve();
@@ -518,9 +575,11 @@ namespace
             if (g_closed)
             {
                 netplay::Finish();
+                PrintEnd(logtext::Reason::Player);
                 std::_Exit(0);
             }
             fprintf(stderr, "Main thread exited with 0x%08X\n", mainThread->exitCode);
+            PrintEnd(logtext::Reason::Game);
             return S_OK;
         }
 
@@ -570,6 +629,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     {
         _wfreopen((localState + L"\\Arkeyan.log").c_str(), L"w", stderr);
         setvbuf(stderr, nullptr, _IONBF, 0); // complete at all times: the log can be downloaded while the game runs
+        PrintHeader(); // the settings follow once they are read (UwpApplySettings)
         UwpSetPreferencePath(Utf8(localState) + "\\");
         // The game's data folder (datadir.h: art, portraits, saves) is LocalState: the app cannot write the
         // computer's %APPDATA%, and the console has none.

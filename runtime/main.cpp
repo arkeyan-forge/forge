@@ -196,7 +196,7 @@ static void SwitchToVulkan(const char* why)
         fprintf(stderr, "[gpu] restarting with Vulkan: a new copy of the game started\n");
     else
         fprintf(stderr, "[gpu] could not start the game again: start it again, it will use Vulkan\n");
-    fflush(stderr);
+    LogEnd(logtext::Reason::Restart);
     std::_Exit(gpu::firstframe::RestartExitCode);
 }
 
@@ -524,7 +524,7 @@ int main(int argc, char** argv)
     if (parsed && !settings.help && !settings.version && !settings.listGamepads)
     {
         LogInit();
-        LogHeader(settings);
+        LogHeader(settings, { game.name, ARKEYAN_GAME_VERSION, "Xbox 360" });
         if (!firstLaunch.empty())
             fprintf(stderr, "%s\n", firstLaunch.c_str());
     }
@@ -582,11 +582,12 @@ int main(int argc, char** argv)
     gameoptions::Apply(::game::Current(), settings, arkeyanenv::Get("ARKEYAN_NO_FPS_CAP") == nullptr);
 
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault, LogFinish);
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<PPCFuncMappings>);
 
     if (!g_disc.Open(discPath.c_str()))
     {
-        fprintf(stderr, "%s is not an Xbox 360 game disc image\n", discPath.c_str());
+        LogError("disc", "%s is not an Xbox 360 game disc image", discPath.c_str());
         savebackup::SetGameRunning(false);
         return 1;
     }
@@ -595,6 +596,7 @@ int main(int argc, char** argv)
     writewatch::Init(g_memory.base, 0x100000000ull);
     {
         const std::vector<uint8_t> xex = g_disc.ReadAll("default.xex");
+        LogGameFile(XexEdition(xex), datadir::FromText(discPath));
         g_module = LoadXex(xex);
         LoadAchievements(xex);
     }
@@ -640,7 +642,7 @@ int main(int argc, char** argv)
         {
             nogpu::Report(title.c_str(), window);
             savebackup::SetGameRunning(false);
-            fflush(nullptr);
+            LogEnd(logtext::Reason::Error);
             std::_Exit(1);
         }
         shaderwait::Wait(TextLanguage() == "fr");
@@ -797,7 +799,7 @@ int main(int argc, char** argv)
                 progress::EndSession();
                 netplay::Finish();
                 recompachievements::Finish();
-                std::_Exit(0);
+                LogExit(0);
             }
             SDL_Delay(16);
             continue;
@@ -839,6 +841,7 @@ int main(int argc, char** argv)
                 netplay::Finish();
                 recompachievements::Finish();
                 PortalShutdown();
+                LogEnd(logtext::Reason::Player);
                 std::_Exit(0);
             }
             // A pad SDL lists twice (host/pad_twin.h): its HIDAPI device takes the MFi one's place, and an MFi device
@@ -1058,6 +1061,5 @@ int main(int argc, char** argv)
     netplay::Finish();
     recompachievements::Finish();
     PortalShutdown();
-    LogFinish();
-    std::_Exit(0);
+    LogExit(0);
 }

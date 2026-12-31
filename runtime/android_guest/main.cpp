@@ -18,6 +18,7 @@
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include "host/launcher.h"
+#include "host/log.h"
 #include "host/collection/catalogue.h"
 #include "host/local_portal.h"
 #include "host/portal_backend.h"
@@ -38,7 +39,6 @@
 #include <thread>
 #ifdef __ANDROID__
 #include "host/android_device.h"
-#include "host/runtime_names.h"
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_main.h> // main becomes the SDL_main the game's activity calls
 #endif
@@ -98,7 +98,8 @@ namespace
     {
         const ArmContext& ctx = Current().ctx;
         const uint64_t guest = uint64_t(static_cast<const uint8_t*>(address) - g_base);
-        fprintf(stderr, "[android] %s at %s%llX, thread %u (%s); last call from before %08X, r0 %08X r1 %08X sp %08X\n",
+        fprintf(stderr,
+            "[android] Fault (%s) at %s%llX, thread %u (%s); last call from before %08X, r0 %08X r1 %08X sp %08X\n",
             description, guest < 0x100000000ull ? "guest " : "",
             static_cast<unsigned long long>(guest < 0x100000000ull ? guest : uint64_t(address)), Current().id,
             Current().name.c_str(), ctx.r[14], ctx.r[0], ctx.r[1], ctx.r[13]);
@@ -112,7 +113,7 @@ namespace
         if (!g_saves.empty())
             savebackup::SetGameRunning(false, g_saves);
         progress::EndSession();
-        fflush(nullptr);
+        LogEnd(code != 0 ? logtext::Reason::Error : g_closing ? logtext::Reason::Player : logtext::Reason::Game, code);
         std::_Exit(code);
     }
 
@@ -232,23 +233,21 @@ int main(int argc, char** argv)
     if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // these games' own are in the program, compiled
         return 0;
 #ifdef __ANDROID__
-    // An app has no terminal: the log goes to the data root, beside the other games' (settings.md).
     androiddevice::UseAppStorage();
     // The phone games are played sideways, whichever way the device is turned.
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-    if (const fs::path folder = datadir::Game(game::Id); !folder.empty())
-    {
-        std::error_code made;
-        fs::create_directories(folder, made);
-        if (freopen(datadir::Text(folder / runtime_names::Log).c_str(), "w", stderr) != nullptr)
-            setvbuf(stderr, nullptr, _IOLBF, 0);
-    }
 #endif
+    const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+    if (!monoaot::Asked()) // the kit, which reads what the program prints
+    {
+        LogInit();
+        LogHeader(ToyboxSettings(config, argv[0]), { game::Title, ARKEYAN_GAME_VERSION, "Android" });
+    }
     LaunchPaths paths;
     std::string error;
     if (const int code = ResolveLaunchPaths(argc, argv, game::Id, GameFolder(), paths, error); code != 0)
     {
-        fprintf(stderr, "[android] %s\n", error.c_str());
+        LogError("android", "%s", error.c_str());
         return code;
     }
     // One copy of the game at a time, its marker taken at once: two copies would write the same saves, and the launcher
@@ -287,9 +286,10 @@ int main(int argc, char** argv)
         (g_armLayout.imageEnd + 0xFFF) & ~0xFFFu, game::Package);
     std::ofstream(HostPath("/proc/self/maps"), std::ios::binary) << map;
     StartProcess(paths.image);
-    PlatformInstallFaultHandler(OnFault);
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<g_armFunctions>);
     const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");
-    const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+    LogGameFile("", paths.obb);
     const Settings settings = ReadSettings(config, game::Id, language != nullptr ? language : "", game::Languages);
     SetLanguage(settings.language);
     g_textLanguage = settings.language;
