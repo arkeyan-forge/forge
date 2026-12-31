@@ -17,6 +17,7 @@
 #include "host/launcher.h"
 #include "host/log.h"
 #include "host/machine_state.h"
+#include "host/portal.h"
 #include "host/portal_backend.h"
 #include "host/second_screen.h"
 #include "host/settings.h"
@@ -84,7 +85,7 @@ namespace
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ARKEYAN_WINDOW_TITLE, message.c_str(), nullptr);
     }
 
-    [[noreturn]] void Quit(int code, bool closed)
+    [[noreturn]] void Quit(int code, logtext::Reason reason)
     {
         // A save that one of the game's threads is writing, 5 s at most.
         for (int i = 0; i < 500 && g_host.writingSaves > 0; i++)
@@ -94,7 +95,7 @@ namespace
         texpack::LogUse("at exit");
         savebackup::SetGameRunning(false, savebackup::Root(ARKEYAN_GAME_ID));
         // The game's threads still run: destroying the statics under them would crash.
-        LogEnd(closed ? logtext::Reason::Player : logtext::Reason::Game, code);
+        LogEnd(reason, code);
         PlatformExitProcess(code);
     }
 
@@ -140,6 +141,8 @@ portalprompt::Prompt ctr::ReadPortalPrompt()
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--portal-probe")
+        return PortalProbeMain();
     if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // these games' own are in the program, compiled
         return 0;
     datadir::MigrateOnce();
@@ -292,11 +295,16 @@ int main(int argc, char** argv)
                 consoleinput::OnEvent(event);
         }
         HostAudioCheckOutput(nullptr);
+        if (gpu::Lost())
+        {
+            nogpu::ReportLost(ARKEYAN_WINDOW_TITLE, window);
+            Quit(1, logtext::Reason::Error);
+        }
         consoleinput::Pump();
         ctr::display::UpdateInputs();
         secondscreen::Update(); // the inputs first: the game reads them in a moment
     }
-    Quit(std::max(int(g_exitCode), 0), close && g_exitCode < 0);
+    Quit(std::max(int(g_exitCode), 0), close && g_exitCode < 0 ? logtext::Reason::Player : logtext::Reason::Game);
 }
 
 GuestMemoryUse ReadGuestMemoryUse() { return { g_kernel->LinearUsed(), ctr::LinearSize }; }

@@ -1501,6 +1501,8 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
     return true;
 }
 
+bool gpu::Lost() { return detail::DeviceLost() && !g_firstFrame.watching; }
+
 void gpu::SetFirstFrameFallback(void (*fallback)(const char* why)) { g_firstFrame.fallback = fallback; }
 
 const char* gpu::BackendName() { return g_backendName; }

@@ -81,6 +81,9 @@ namespace
         Expect(Start() + lacks + Played + Closed, "gpu-lacks", Kind::Picture, Sureness::Likely, "missing textures.");
         Expect(Start() + "[gpu] the GPU device is lost: no more rendering until the app restarts\n" + Closed,
             "device-lost", Kind::Picture, Sureness::Sure);
+        Expect(Start() + Played + "[gpu] the GPU device is lost: no more rendering until the app restarts\n" +
+                   "[end] ERROR: stopped on an error (the lines above say which), after 2 min\n\n# exit code 1\n",
+            "device-lost", Kind::Picture, Sureness::Sure);
         Expect(
             Start() + "[gpu] no Vulkan device\n\n# exit code 1\n", "no-graphics-card", Kind::Picture, Sureness::Sure);
         Expect(Start() + "[gpu] no D3D12 device\n[gpu] Vulkan on Card, swapchain output\n" + Played + Closed, "nothing",

@@ -6,6 +6,8 @@
 #include "platform/platform.h"
 #include "ppc_recomp_shared.h"
 #include "wii/translated_bounds.h"
+#include "gpu/gpu.h"
+#include "gpu/no_gpu.h"
 #include "vfs.h"
 #include "disc/wii_disc.h"
 #include "wii/audio_out.h"
@@ -15,6 +17,7 @@
 #include "host/log.h"
 #include "host/local_portal.h"
 #include "host/portal.h"
+#include "host/portal_backend.h"
 #include "host/settings.h"
 #include "host/toybox.h"
 #include "wii/executable.h"
@@ -202,6 +205,8 @@ extern "C" void ppc_spin_hint() {}
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--portal-probe")
+        return PortalProbeMain();
     if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // these games' own are in the program, compiled
         return 0;
     const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
@@ -258,7 +263,7 @@ int main(int argc, char** argv)
         return stopEarly();
     g_base = base;
     PortalSetKeepRealCopies(GameSetting(config, "portal", "keep_real_copies") == "1");
-    wii::SetHidPortal(localportal::Start());
+    wii::SetHidPortal(localportal::Start(CreateUsbPortal));
     ToyboxSetKeys(settings.toyboxKeys, settings.toyboxTab);
     wii::video::SetInputSettings(&settings);
     // The launcher's volume for this game, as the Xbox host reads it ([<game>.audio] volume).
@@ -283,22 +288,26 @@ int main(int argc, char** argv)
         wii::StopBoot(1);
     });
     // The main thread keeps the window's events (SDL wants them there) until the game stops or the window closes.
+    bool lost = false;
     std::unique_lock lock(g_stopMutex);
     while (!g_stopped.wait_for(lock, std::chrono::milliseconds(10), [] { return g_stop; }))
     {
         lock.unlock();
         const bool open = wii::video::Pump();
+        lost = gpu::Lost();
+        if (lost)
+            nogpu::ReportLost(ARKEYAN_WINDOW_TITLE, wii::video::Window());
         lock.lock();
-        if (!open)
+        if (!open || lost)
             break;
     }
     // The guest's threads are still running: returning would destroy the statics they use under them (a closed window
     // ended in an abort). The NAND's files are written as the game writes them; only the logs need flushing.
-    const int code = g_stop ? g_stopCode : 0;
+    const int code = lost ? 1 : g_stop ? g_stopCode : 0;
     wii::gx::Queue().Shutdown();
     PortalShutdown();
     if (!paths.saves.empty())
         savebackup::SetGameRunning(false, paths.saves);
-    LogEnd(g_stop ? logtext::Reason::Game : logtext::Reason::Player, code);
+    LogEnd(lost ? logtext::Reason::Error : g_stop ? logtext::Reason::Game : logtext::Reason::Player, code);
     PlatformExitProcess(code);
 }

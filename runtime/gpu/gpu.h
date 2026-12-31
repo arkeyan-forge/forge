@@ -59,6 +59,10 @@ namespace gpu
     // pixel size, or is width x height without a window.
     bool Init(SDL_Window* window, uint32_t width = 0, uint32_t height = 0);
 
+    // The graphics card or its driver stopped answering: nothing more is drawn. The host says so and closes the game
+    // (gpu/no_gpu.h). False while the watch on D3D12's first frames may still switch the game to Vulkan.
+    bool Lost();
+
     // The automatic drop to 30's default for a player who never set fps_auto_fallback, from Init's adapter: off on
     // discrete GPUs (the auto scale's "discrete GPU" cases), where 60 is rarely out of reach and each switch stutters;
     // on for integrated, virtual and Apple GPUs, and before Init. `why` names the case.

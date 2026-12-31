@@ -773,6 +773,17 @@ int main(int argc, char** argv)
     activedevice::Arbiter arbiter;
     if (automatic)
         glyphs::FollowDevices(&arbiter);
+    const auto closeGame = [](logtext::Reason reason, int code) {
+        gamemenu::RememberWindowSize();
+        savebackup::SetGameRunning(false);
+        progress::EndSession();
+        texpack::LogUse("at exit"); // _Exit skips atexit handlers
+        netplay::Finish();
+        recompachievements::Finish();
+        PortalShutdown();
+        LogEnd(reason, code);
+        PlatformExitProcess(code);
+    };
     gpu::framestats::RegisterThread(gpu::framestats::Thread::Main, PlatformThreadCpuClock());
     while (true)
     {
@@ -806,6 +817,11 @@ int main(int argc, char** argv)
         }
 
         glyphs::RunTestScript();
+        if (gpu::Lost())
+        {
+            nogpu::ReportLost(g_gameInfo.name, window);
+            closeGame(logtext::Reason::Error, 1);
+        }
         if (window != nullptr)
             FollowWindowShape(window);
         HostAudioCheckOutput(nullptr);
@@ -833,17 +849,7 @@ int main(int argc, char** argv)
             // everything at exit.
             if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
                 (event.type == SDL_EVENT_WINDOW_HIDDEN && IsWindowGone()))
-            {
-                gamemenu::RememberWindowSize();
-                savebackup::SetGameRunning(false);
-                progress::EndSession();
-                texpack::LogUse("at exit"); // _Exit skips atexit handlers
-                netplay::Finish();
-                recompachievements::Finish();
-                PortalShutdown();
-                LogEnd(logtext::Reason::Player);
-                PlatformExitProcess(0);
-            }
+                closeGame(logtext::Reason::Player, 0);
             // A pad SDL lists twice (host/pad_twin.h): its HIDAPI device takes the MFi one's place, and an MFi device
             // whose HIDAPI twin is open is left out.
             if (event.type == SDL_EVENT_GAMEPAD_ADDED)

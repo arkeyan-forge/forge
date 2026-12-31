@@ -1,7 +1,8 @@
 #pragma once
 
-// No graphics API started (gpu::Init said no) or no window opened: the game says so and closes, instead of running on
-// behind a black window. A host calls Report, then ends with a non-zero code (docs/runtime/gpu/plume_backends.md).
+// No graphics API started (gpu::Init said no), no window opened, or the graphics card stopped answering during the game
+// (gpu::Lost): the game says so and closes, instead of running on behind a black or frozen window. A host calls Report or
+// ReportLost, then ends with a non-zero code (docs/runtime/gpu/plume_backends.md).
 #include "host/video_driver.h"
 #include <algorithm>
 #include <string>
@@ -28,6 +29,10 @@ namespace nogpu
         return text + (named.empty() ? "" : "\n") + "If your card supports it, update its driver.";
     }
 
+    inline constexpr const char* LostMessage =
+        "The game has to close: the graphics card stopped answering.\n\n"
+        "Start the game again. If it happens again, update the graphics card's driver or lower the resolution scale.";
+
     // A test run has nobody to close a box. `videoDriver`: the SDL video driver asked for, null when none is.
     inline bool ShowsBox(const char* videoDriver)
     {
@@ -37,4 +42,6 @@ namespace nogpu
     // On the host's main thread: closes `window` (null: it did not open), logs the graphics cards (Windows) and shows
     // the error box.
     void Report(const char* title, SDL_Window* window);
+    // On the host's main thread, gpu::Lost: the box over `window`, which the game's threads still use.
+    void ReportLost(const char* title, SDL_Window* window);
 }

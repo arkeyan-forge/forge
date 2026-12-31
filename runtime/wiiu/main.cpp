@@ -116,7 +116,7 @@ namespace
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ARKEYAN_WINDOW_TITLE, message.c_str(), nullptr);
     }
 
-    [[noreturn]] void Quit(int code, bool closed)
+    [[noreturn]] void Quit(int code, logtext::Reason reason)
     {
         // A save that another of the game's threads is writing, 5 s at most.
         for (int i = 0; i < 500 && wiiu::system::WritingSaves(); i++)
@@ -126,7 +126,7 @@ namespace
         texpack::Flush();
         texpack::LogUse("at exit");
         // The guest's threads still run: destroying the statics under them would crash.
-        LogEnd(closed ? logtext::Reason::Player : logtext::Reason::Game, code);
+        LogEnd(reason, code);
         PlatformExitProcess(code);
     }
 } // namespace
@@ -147,6 +147,8 @@ extern "C" void ppc_spin_hint() { std::this_thread::yield(); }
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--portal-probe")
+        return PortalProbeMain();
     if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // before any of the player's files is touched
         return gpu::PrepareShaders();
     datadir::MigrateOnce();
@@ -253,6 +255,11 @@ int main(int argc, char** argv)
                 wiiu::input::OnEvent(event);
         }
         HostAudioCheckOutput(nullptr);
+        if (gpu::Lost())
+        {
+            nogpu::ReportLost(ARKEYAN_WINDOW_TITLE, window);
+            Quit(1, logtext::Reason::Error);
+        }
         wiiu::input::Pump();
         secondscreen::Update();
         int width = 0, height = 0;
@@ -272,7 +279,7 @@ int main(int argc, char** argv)
             wiiu::system::RequestExit();
         }
         if (closed != std::chrono::steady_clock::time_point{} && now - closed > std::chrono::seconds(3))
-            Quit(0, true);
+            Quit(0, logtext::Reason::Player);
         if (reportEvery.count() > 0 && now - reported >= reportEvery)
         {
             reported = now;
@@ -281,5 +288,6 @@ int main(int argc, char** argv)
     }
     // Asked to end, a game may still end with an error's code.
     const bool asked = closed != std::chrono::steady_clock::time_point{};
-    Quit(asked || wiiu::system::Exiting() ? 0 : int(g_exitCode), asked);
+    Quit(asked || wiiu::system::Exiting() ? 0 : int(g_exitCode),
+        asked ? logtext::Reason::Player : logtext::Reason::Game);
 }

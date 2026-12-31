@@ -65,3 +65,10 @@ void nogpu::Report(const char* title, SDL_Window* window)
     if (ShowsBox(SDL_GetHint(SDL_HINT_VIDEO_DRIVER)))
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message.c_str(), nullptr);
 }
+
+void nogpu::ReportLost(const char* title, SDL_Window* window)
+{
+    fprintf(stderr, "%s\n", LostMessage);
+    if (ShowsBox(SDL_GetHint(SDL_HINT_VIDEO_DRIVER)))
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, LostMessage, window);
+}

@@ -203,6 +203,12 @@ Vulkan on Windows, Metal on macOS, Vulkan elsewhere) and, on Windows, names the 
   checks the text and when the box shows.
 - **Not on the UWP host**: consoles always have D3D12, and SDL has no message box there.
 
+## When the graphics card stops answering during a game: a message, then the game closes
+A removed (D3D12) or lost (Vulkan) device can draw nothing more. The four hosts ask `gpu::Lost()` in their main loop, show
+`nogpu::ReportLost`'s box over the window, close as the window's cross does (saves being written are waited for) and end
+with exit code **1**; the log keeps the reason (`device-lost` in the report's verdict). While the watch on D3D12's first
+frames runs (next section), its switch to Vulkan comes first. Not on the UWP host. On Metal nothing reports a lost device [?].
+
 ## When D3D12 shows nothing: Vulkan instead [?] (2026-11-11, issue #27)
 A Windows player's Trap Team played its sound on a black screen in D3D12 (the 0.9.5 default) and worked in Vulkan (GPU and
 log not known yet). Whatever the cause, `gpu/first_frame.h` now guards D3D12's first frames, on desktop Windows only, when
