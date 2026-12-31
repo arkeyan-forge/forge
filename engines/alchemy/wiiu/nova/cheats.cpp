@@ -31,6 +31,13 @@ namespace
         change(fill, base);
     }
 
+    // What the game's own function `test` says of an actor.
+    bool Ask(PPCContext& ctx, uint8_t* base, const char* test, uint32_t actor)
+    {
+        const uint32_t function = wiiu::SymbolAddress(test);
+        return function != 0 && actor != 0 && wiiu::CallGuest(ctx, base, function, { actor }) != 0;
+    }
+
     // On the thread that brings a Skylander in, while "Revive" is on.
     thread_local bool t_arriving = false;
 
@@ -43,12 +50,16 @@ namespace
     }
 }
 
-// The debug god mode's test: it keeps the heroes from a hit.
+// (damage in progress, its victim first): the debug god mode's test (cheat_rules.h, GodMode).
 WIIU_ORIGINAL(HandleDamageModificationViaGeneric__19CActorProcessDamageFv);
 WIIU_HOOK(HandleDamageModificationViaGeneric__19CActorProcessDamageFv)
 {
+    const uint32_t victim = g_memory.Read<uint32_t>(ctx.r3.u32);
+    const bool on = cheats::On(cheats::Invincible);
+    const bool player = on && Ask(ctx, base, "getPlayer__6CActorCFv", victim);
+    const bool vehicle = on && Ask(ctx, base, "IsPlayerVehicle__6CActorCFv", victim);
     if (const uint32_t flag = wiiu::SymbolAddress("mGodMode__6CActor"); flag != 0)
-        g_memory.Write<uint8_t>(flag, cheats::On(cheats::Invincible) ? 1 : 0);
+        g_memory.Write<uint8_t>(flag, alchemy::GodMode(on, player, vehicle) ? 1 : 0);
     WIIU_CALL_ORIGINAL(HandleDamageModificationViaGeneric__19CActorProcessDamageFv);
 }
 
