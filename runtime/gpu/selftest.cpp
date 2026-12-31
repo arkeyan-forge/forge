@@ -3,12 +3,15 @@
 // letterboxed rectangle (or the filled one, its sides past the output), black elsewhere. Writes <dir>/gpu_<case>_{actual,expected}.ppm when given a directory.
 // Then two producer threads at once ("producers"), the texture threads beside the render thread's index and vertex
 // staging ("upload threads"), BC textures sampled and decoded ("block textures"), images the driver refuses ("refused
-// images", "refused buffers"), and FSR 3 through the running backend ("fsr"). Exit code 0 when every case matches.
+// images", "refused buffers", "refused console draws"), and FSR 3 through the running backend ("fsr"). Exit code 0
+// when every case matches.
 #include "d3d/upscale_math.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/draw.h"
 #include "gpu/fsr/framegen.h"
 #include "gpu/gpu.h"
+#include "gpu/gx.h"
+#include "gpu/pica.h"
 #include "gpu/present_rect.h"
 #include "gpu/upscale.h"
 #include <SDL3/SDL.h>
@@ -446,6 +449,62 @@ namespace
         gpu::Shutdown();
         SetVariable("ARKEYAN_GPU_TEST_BUFFER_FAIL", "");
         printf("refused buffers: %s\n", pass ? "left out" : "not left out");
+        return pass;
+    }
+
+    // The Wii's and the 3DS's draws (gpu/gx.h, gpu/pica.h) with images, then buffers, the driver refuses.
+    bool RunRefusedConsoleDraws()
+    {
+        bool pass = true;
+        for (const char* what : { "ARKEYAN_GPU_TEST_TEXTURE_FAIL", "ARKEYAN_GPU_TEST_BUFFER_FAIL" })
+        {
+            const bool images = std::string_view(what) == "ARKEYAN_GPU_TEST_TEXTURE_FAIL";
+            SetVariable(what, images ? "3" : "1"); // the third image is `sampled`
+            if (!gpu::Init(nullptr, BlocksWidth, BlocksHeight))
+                return false;
+            gpu::Texture* colour = gpu::CreateTexture({ .width = 8,
+                .height = 8,
+                .format = gpu::Format::R8G8B8A8_UNORM,
+                .usage = gpu::TextureUsage::Sampled | gpu::TextureUsage::RenderTarget });
+            gpu::Texture* depth = gpu::CreateTexture({ .width = 8,
+                .height = 8,
+                .format = gpu::Format::D32_FLOAT_S8_UINT,
+                .usage = gpu::TextureUsage::DepthStencil });
+            gpu::Texture* sampled =
+                gpu::CreateTexture({ .width = 8, .height = 8, .format = gpu::Format::R8G8B8A8_UNORM });
+            const std::vector<uint32_t> texels(64, 0xFFFFFFFF);
+            const std::vector<gpu::GxVertex> gxVertices(3);
+            const std::vector<gpu::PicaVertex> picaVertices(3);
+            const uint16_t indices[3] = { 0, 1, 2 };
+            const plume::RenderRect all(0, 0, 8, 8);
+            gpu::UploadTexture(sampled, texels.data(), 32);
+            for (uint32_t frame = 0; frame < 3; frame++)
+            {
+                gpu::GxDrawDesc gx;
+                gx.colour = colour;
+                std::fill(std::begin(gx.textures), std::end(gx.textures), sampled);
+                gx.scissor = all;
+                gx.vertices = gxVertices;
+                pass &= gpu::GxDraw(gx);
+                gpu::PicaDrawDesc pica;
+                pica.colour = colour;
+                pica.depth = depth;
+                pica.textures[0] = sampled;
+                pica.viewport = plume::RenderViewport(0, 0, 8, 8);
+                pica.scissor = all;
+                pica.vertices = picaVertices;
+                pica.indices = indices;
+                gpu::PicaDraw(pica);
+                gpu::PicaCopy({ .source = sampled, .target = colour, .area = all });
+                gpu::Present(colour);
+            }
+            gpu::GxFinish();
+            for (gpu::Texture* texture : { colour, depth, sampled })
+                gpu::DestroyTexture(texture);
+            gpu::Shutdown();
+            SetVariable(what, "");
+        }
+        printf("refused console draws: %s\n", pass ? "left out" : "not left out");
         return pass;
     }
 }
@@ -940,6 +999,7 @@ int main(int argc, char** argv)
     pass &= RunBlockTextures();
     pass &= RunRefusedImages();
     pass &= RunRefusedBuffers();
+    pass &= RunRefusedConsoleDraws();
     pass &= RunFsr(directory);
     pass &= RunFrameGeneration(directory);
     printf("%s\n", pass ? "PASS" : "FAIL");

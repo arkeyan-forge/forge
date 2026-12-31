@@ -202,8 +202,7 @@ namespace
         {
             auto instance = std::make_unique<Instance>();
             instance->set = g.builder.create(g_context->device.get());
-            instance->constants = g_context->device->createBuffer(
-                RenderBufferDesc::UploadBuffer(ConstantBytes, RenderBufferFlag::CONSTANT));
+            instance->constants = MakeBuffer(RenderBufferDesc::UploadBuffer(ConstantBytes, RenderBufferFlag::CONSTANT));
             if (instance->set == nullptr || instance->constants == nullptr)
                 return false;
             instance->mapped = static_cast<uint8_t*>(instance->constants->map());

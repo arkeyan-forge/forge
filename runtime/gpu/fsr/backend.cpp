@@ -406,7 +406,7 @@ namespace
         if (d.type == FFX_RESOURCE_TYPE_BUFFER)
         {
             // A structured buffer: width bytes, height the stride. Zeroed at the next execution (FI's counters start at 0).
-            resource->buffer = g_context->device->createBuffer(RenderBufferDesc::DefaultBuffer(
+            resource->buffer = MakeBuffer(RenderBufferDesc::DefaultBuffer(
                 std::max(d.width, 16u), RenderBufferFlag::STORAGE | RenderBufferFlag::UNORDERED_ACCESS));
             if (resource->buffer == nullptr)
             {

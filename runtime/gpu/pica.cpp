@@ -185,8 +185,7 @@ namespace
         if (which == ring.buffers.size())
         {
             auto made = std::make_unique<MappedBuffer>();
-            made->buffer = g_context->device->createBuffer(
-                RenderBufferDesc::UploadBuffer(uint64_t(each) * size, RenderBufferFlag::STORAGE));
+            made->buffer = MakeBuffer(RenderBufferDesc::UploadBuffer(uint64_t(each) * size, RenderBufferFlag::STORAGE));
             if (made->buffer == nullptr)
                 return nullptr;
             made->memory = static_cast<uint8_t*>(made->buffer->map());
