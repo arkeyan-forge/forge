@@ -1,48 +1,18 @@
 #pragma once
 
 // Where the console's two screens go in the window, and the pad as the console's inputs (docs/runtime/3ds/screens.md).
-#include "gpu/present_rect.h"
 #include "host.h"
 #include "host/commands.h"
 #include "host/input.h"
+#include "host/screen_places.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <string_view>
 
 namespace ctr::screens
 {
     constexpr float TopAspect = 400.0f / 240.0f, BottomAspect = 320.0f / 240.0f;
     constexpr float WidestAspect = 2.4f; // the 21:9 monitors'; a wider window has bars
-
-    // How the two screens share the window; the key goes from one to the next.
-    enum class View : uint32_t
-    {
-        Inset,   // the bottom screen in a corner of the top one
-        Swapped, // the top screen in a corner of the bottom one
-        TopOnly,
-    };
-    constexpr View Next(View view) { return View((uint32_t(view) + 1) % 3); }
-    constexpr const char* ViewNames[] = { "inset", "swapped", "top" };
-
-    struct Options
-    {
-        View view = View::Inset;
-        bool left = false, above = false; // the inset's corner: the bottom right one
-        uint32_t size = 25;               // its height, a percentage of the window's
-    };
-    // The launcher's words: "bottom_right", "bottom_left", "top_right", "top_left".
-    inline void SetCorner(Options& options, std::string_view corner)
-    {
-        options.left = corner.ends_with("left");
-        options.above = corner.starts_with("top");
-    }
-
-    using Rect = gpu::presentrect::Rect;
-    struct Placement
-    {
-        Rect top{}, bottom{}; // no width: not shown
-    };
 
     // How much longer than the console's the top screen's view is, to fill a window of this shape.
     inline float Widen(uint32_t width, uint32_t height, bool wide)
@@ -52,22 +22,10 @@ namespace ctr::screens
         return std::clamp(float(width) / float(height), TopAspect, WidestAspect) / TopAspect;
     }
 
-    inline Placement Place(uint32_t width, uint32_t height, float widen, const Options& options)
+    inline secondscreen::Placement Place(
+        uint32_t width, uint32_t height, float widen, const secondscreen::Options& options)
     {
-        const auto fit = [&](float aspect) {
-            return gpu::presentrect::Fit(uint32_t(std::lround(aspect * 6000)), 6000, width, height, false);
-        };
-        const auto inset = [&](float aspect) {
-            const uint32_t high = height * std::clamp(options.size, 10u, 50u) / 100,
-                           wide = std::min(uint32_t(std::lround(float(high) * aspect)), width);
-            const int32_t margin = int32_t(height / 40);
-            return Rect{ options.left ? margin : int32_t(width - wide) - margin,
-                options.above ? margin : int32_t(height - high) - margin, wide, high };
-        };
-        const float top = TopAspect * widen;
-        if (options.view == View::Swapped)
-            return { inset(top), fit(BottomAspect) };
-        return { fit(top), options.view == View::Inset ? inset(BottomAspect) : Rect{} };
+        return secondscreen::Place(width, height, TopAspect * widen, BottomAspect, options, false);
     }
 
     // By their places: the bottom button is the console's B, the right one its A.

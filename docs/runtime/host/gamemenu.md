@@ -90,6 +90,7 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 |---|---|---|---|
 | Game | Commands | opens the Controls page, below: **at once** | `[<game>.input]` `key_<action>`, `pad_<button>` |
 | Video | Fullscreen | at once (`SDL_SetWindowFullscreen`) | `[<game>.video] fullscreen` |
+| Video | GamePad screen, or Bottom screen (Wii U and 3DS games) | at once | `[<game>.video] screens` ([second_screen.md](second_screen.md)) |
 | Video | Frame rate (30, 60; 0.9.4: no limit above 60, an older one shows as 60, `gamemenu::NormalFrameRate`) | at once (`SetFrameRateLimit`) | `[<game>.video] fps_limit` |
 | Video | Drop to 30 FPS when needed (only at 60) | at once (`SetFpsAutoFallback`) | `[<game>.video] fps_auto_fallback` |
 | Video | Resolution scale *, Texture filtering * | at the next start | `resolution_scale`, `anisotropy` of `[<game>.video]` |
@@ -169,8 +170,8 @@ the mouse, and keyboard/pad navigation reveals the selected row. A notice reserv
 | Pad of a stick direction (the moves, Spyro's Adventure's right stick) | nothing to choose: it says the stick stays | |
 | Mouse (only with the switch on, else it says so) | waits for the next mouse button or wheel tick ("Click or scroll"; Escape cancels); that click does nothing else (`Model::Waiting::MouseButton`) | `mouse_<action>=<mouse name>` (`host/mouse.h`); the action that had the button gets `none` |
 | Mouse row | flips the switch | `mouse=1` / `0` |
-| A pad shortcut | waits for one physical button for the wheel, or two buttons in order for a combination, the same one twice to use it alone (release between presses; Escape cancels); X removes Add, Clear or Take off | `[input] pad_wheel=back`, `pad_toybox=back+y`, `pad_menu=back+start` by default, `pad_toybox_add`, `pad_toybox_clear` `none` (shown as "-"); shared by every game |
-| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`, `key_toybox_takeoff` (F6, F7, F8, F9 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6) |
+| A pad shortcut | waits for one physical button for the wheel, or two buttons in order for a combination, the same one twice to use it alone (release between presses; Escape cancels); X removes Add, Clear or Take off | `[input] pad_wheel=back`, `pad_toybox=back+y`, `pad_menu=back+start` by default, `pad_toybox_add`, `pad_toybox_clear`, `pad_screens` (Change screens, Wii U games only) `none` (shown as "-"); shared by every game |
+| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`, `key_toybox_takeoff` (F6, F7, F8, F9 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6); in the Wii U games `key_screens` too (Change screens, `none` when not set) |
 
 - **Same file and rules as Arkeyan Launcher** (`host/commands.cpp`). `[input]` is the global layout every game inherits; a change
   here is the running game's own line in `[<game>.input]` (a key equal to the global one removes the line, so the game follows the

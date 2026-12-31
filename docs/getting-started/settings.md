@@ -209,6 +209,9 @@ or triggers on the keyboard.)
   player's Skylander (both halves of a swapper) and leaves every other figure. Saved keys apply on startup and immediately after
   rebinding in F3 > Commands; they are shared by every game, so a game's Reset leaves them. Files without these lines keep
   the defaults.
+- **A console's second screen** (3DS and Wii U games): `[<game>.video] screens`, `inset_corner`, `inset_size` and
+  `screens_window`, with the shortcuts `[input] key_screens` and `pad_screens` (Wii U games; none by default):
+  [../runtime/host/second_screen.md](../runtime/host/second_screen.md).
 - **Toy Box and menu pad shortcuts**: shared `[input] pad_wheel=back`, `pad_toybox=back+y`,
   `pad_menu=back+start` by default. The wheel takes one physical button; the Toy Box and F3 menu take one alone
   (`y`) or two, first held and then second pressed. Choose any of `a b x y lb rb lt rt start back ls rs dpad_up

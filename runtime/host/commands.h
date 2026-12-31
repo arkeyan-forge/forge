@@ -4,9 +4,9 @@
 // keyboard key, pad button and mouse button, stored as Arkeyan Launcher stores them (its launcher/game_keys.cpp). [input]
 // is the layout every game inherits (key_<action>=<SDL scancode name>, pad_<button>=<button>|none, mouse=0|1,
 // mouse_<action>=<mouse name>|none, rumble_p1/p2) and the Toy Box's keys (key_toybox, key_toybox_add, key_toybox_clear,
-// key_toybox_takeoff)
-// and physical pad shortcuts (pad_wheel, pad_toybox, pad_menu, pad_toybox_add, pad_toybox_clear, pad_toybox_takeoff; shared only, never
-// remapped); [<game>.input] holds the game's own lines, which win. The page itself is host/toybox/menu.cpp.
+// key_toybox_takeoff, and key_screens)
+// and physical pad shortcuts (pad_wheel, pad_toybox, pad_menu, pad_toybox_add, pad_toybox_clear, pad_toybox_takeoff,
+// pad_screens; shared only, never remapped); [<game>.input] holds the game's own lines, which win. The page itself is host/toybox/menu.cpp.
 #include "host/launcher.h"
 #include "host/mouse.h"
 #include "host/pad_map.h"
@@ -52,11 +52,12 @@ namespace commands
     // The pad button whose job `button` does: the game's line, else [input]'s, else its own; -1 for none.
     int PadTarget(const LauncherConfig& config, std::string_view game, int button);
 
-    // The Toy Box's keys (all games): open it, add the next figure, clear the portal; F6, F7, F8 when not set. While
-    // key_toybox is not set Tab opens it too (ToyboxTab).
-    inline constexpr int ToyboxKeyCount = 4;
+    // The host's keys (all games): the Toy Box's, open it, add the next figure, clear the portal, take off the Skylander
+    // (F6 to F9 when not set; while key_toybox is not set Tab opens it too, ToyboxTab), then "Change screens", a Wii U
+    // game's (none when not set).
+    inline constexpr int ToyboxKeyCount = 5, ScreensKey = 4;
     inline constexpr const char* ToyboxLines[ToyboxKeyCount] = { "key_toybox", "key_toybox_add", "key_toybox_clear",
-        "key_toybox_takeoff" };
+        "key_toybox_takeoff", "key_screens" };
     std::string ToyboxKey(const LauncherConfig& config, int which);
     bool ToyboxTab(const LauncherConfig& config);
     // A shortcut button that does a job in the game: the row of that job, rows.size() for a job no row names (the D-pad),
@@ -101,7 +102,7 @@ namespace commands
         std::string keys[22]; // per g_keyActions entry
         PadMap padMap;
         mouse::Bindings mouse;
-        std::string toyboxKeys[ToyboxKeyCount] = { "F6", "F7", "F8", "F9" };
+        std::string toyboxKeys[ToyboxKeyCount] = { "F6", "F7", "F8", "F9", "none" };
         bool toyboxTab = true;
         toybox::pad::Bindings toyboxPad;
     };

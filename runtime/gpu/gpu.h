@@ -175,10 +175,11 @@ namespace gpu
     // CollectReadback returns the latest one the GPU has finished (two frames after its request, once the GPU thread's
     // frame end has waited for it), false when there is none new. `convert` runs on the GPU thread when it finishes:
     // it turns the pixels (width x height, row-major) into what CollectReadback returns. One request per frame.
+    // `rgba`: whole RGBA8 pixels instead, at step 1 (a console's second screen, host/second_screen.h).
     using ReadbackConvert =
         std::function<void(const uint32_t* pixels, uint32_t width, uint32_t height, std::vector<uint32_t>& out)>;
     // Returns the request's number, for TakeReadback.
-    uint64_t RequestReadback(const Texture* texture, uint32_t step, ReadbackConvert convert);
+    uint64_t RequestReadback(const Texture* texture, uint32_t step, ReadbackConvert convert, bool rgba = false);
     bool CollectReadback(std::vector<uint32_t>& data);
     // Online play (docs/runtime/host/netplay.md, step 0d): finished read-backs are kept by request instead, and
     // TakeReadback waits for the one asked (at most a GPU frame), so the guest reads the same frame's depth on both

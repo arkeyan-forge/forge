@@ -16,10 +16,11 @@ namespace toybox::pad
         ToyboxAdd,
         ToyboxClear,
         ToyboxTakeOff,
+        Screens,
         Count
     };
     inline constexpr const char* Lines[Count] = { "pad_wheel", "pad_toybox", "pad_menu", "pad_toybox_add",
-        "pad_toybox_clear", "pad_toybox_takeoff" };
+        "pad_toybox_clear", "pad_toybox_takeoff", "pad_screens" };
     // The buttons a shortcut can use: g_padButtons, then "home", which no game reads and no remap moves.
     inline constexpr int HomeButton = PadButtonCount, ButtonCount = PadButtonCount + 1;
     int ButtonIndex(std::string_view name); // -1 when it is none
@@ -33,10 +34,10 @@ namespace toybox::pad
     struct Bindings
     {
         std::array<Binding, Count> buttons = { Binding{ 9, -1 }, Binding{ 9, 3 }, Binding{ 9, 8 }, Binding{ -1, -1 },
-            Binding{ -1, -1 }, Binding{ -1, -1 } };
+            Binding{ -1, -1 }, Binding{ -1, -1 }, Binding{ -1, -1 } };
         bool operator==(const Bindings&) const = default;
     };
-    // Add, Clear and Take off may be unbound by the player; the others always keep a binding in the menus.
+    // Add, Clear, Take off and Change screens may be unbound by the player; the others always keep a binding in the menus.
     inline constexpr bool CanUnbind(int action) { return action >= ToyboxAdd; }
     Binding Parse(int action, std::string_view value);
     std::string Format(Binding binding);
@@ -49,7 +50,7 @@ namespace toybox::pad
     };
     struct Events
     {
-        bool wheel = false, toybox = false, menu = false, add = false, clear = false, takeOff = false;
+        bool wheel = false, toybox = false, menu = false, add = false, clear = false, takeOff = false, screens = false;
         bool confirm = false; // the physical wheel button was released (also clears ownership after leaving the wheel)
         GamepadState hide, tap; // game-side buttons/triggers, after remapping
     };

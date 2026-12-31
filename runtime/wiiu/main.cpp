@@ -16,6 +16,7 @@
 #include "host/log.h"
 #include "host/pause.h"
 #include "host/portal.h"
+#include "host/second_screen.h"
 #include "host/settings.h"
 #include "host/shader_wait.h"
 #include "host/texture_pack.h"
@@ -233,13 +234,15 @@ int main(int argc, char** argv)
         for (SDL_Event event; SDL_PollEvent(&event);)
         {
             HostAudioCheckOutput(&event);
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+            if (event.type == SDL_EVENT_QUIT ||
+                (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && !secondscreen::IsFor(event)))
                 close = true;
             else
                 wiiu::input::OnEvent(event);
         }
         HostAudioCheckOutput(nullptr);
         wiiu::input::Pump();
+        secondscreen::Update();
         int width = 0, height = 0;
         if (SDL_GetWindowSizeInPixels(window, &width, &height) &&
             (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) == 0)

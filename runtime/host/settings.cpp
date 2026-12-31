@@ -295,11 +295,11 @@ namespace
             return false;
         }
 
-        // key_toybox, key_toybox_add, key_toybox_clear, key_toybox_takeoff: the Toy Box's keys.
+        // key_toybox, key_toybox_add, key_toybox_clear, key_toybox_takeoff: the Toy Box's keys; key_screens.
         bool ToyboxKey(const std::string& source, const std::string& name, const std::string& value)
         {
             static const char* const Names[] = { "key_toybox", "key_toybox_add", "key_toybox_clear",
-                "key_toybox_takeoff" };
+                "key_toybox_takeoff", "key_screens" };
             for (size_t i = 0; i < std::size(Names); i++)
             {
                 if (name != Names[i])
@@ -426,7 +426,7 @@ namespace
                 set.Bool(file, "mouse", value, s.mouse.enabled);
             else if (key.starts_with("mouse_"))
                 set.Mouse(file, key.substr(6), value);
-            else if (key.starts_with("key_toybox"))
+            else if (key.starts_with("key_toybox") || key == "key_screens")
                 set.ToyboxKey(file, key, value);
             else if (key.starts_with("key_"))
                 set.Key(file, key.substr(4), value);

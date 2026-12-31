@@ -15,7 +15,7 @@ namespace
         }
     }
 
-    bool Inside(const ctr::screens::Rect& rect, uint32_t width, uint32_t height)
+    bool Inside(const secondscreen::Rect& rect, uint32_t width, uint32_t height)
     {
         return rect.x >= 0 && rect.y >= 0 && uint32_t(rect.x) + rect.width <= width &&
                uint32_t(rect.y) + rect.height <= height;
@@ -25,6 +25,7 @@ namespace
 int main()
 {
     using namespace ctr::screens;
+    using namespace secondscreen;
 
     Expect(Widen(1920, 1080, true) > 1.066f && Widen(1920, 1080, true) < 1.067f, "16:9 widens the view a little");
     Expect(Widen(2560, 1080, true) > 1.42f && Widen(2560, 1080, true) < 1.43f, "21:9 widens it more");
@@ -38,26 +39,32 @@ int main()
             SetCorner(options, corner);
             options.view = View::Inset;
             const Placement at = Place(width, height, Widen(width, height, true), options);
-            Expect(Inside(at.top, width, height) && Inside(at.bottom, width, height), "both screens in the window");
-            Expect(at.bottom.height == height / 4 && at.top.height > height / 2, "a small screen over a large one");
-            Expect((uint32_t(at.bottom.x) < width / 2) == options.left &&
-                       (uint32_t(at.bottom.y) < height / 2) == options.above,
+            Expect(Inside(at.first, width, height) && Inside(at.second, width, height), "both screens in the window");
+            Expect(at.second.height == height / 4 && at.first.height > height / 2, "a small screen over a large one");
+            Expect((uint32_t(at.second.x) < width / 2) == options.left &&
+                       (uint32_t(at.second.y) < height / 2) == options.above,
                 "the corner asked for");
         }
     const Placement full = Place(1920, 1080, Widen(1920, 1080, true), {});
-    Expect(full.top.x == 0 && full.top.y == 0 && full.top.width == 1920 && full.top.height == 1080, "no bars at 16:9");
+    Expect(full.first.x == 0 && full.first.y == 0 && full.first.width == 1920 && full.first.height == 1080,
+        "no bars at 16:9");
     options = {};
     options.view = View::Swapped;
     const Placement swapped = Place(1920, 1080, 1, options);
-    Expect(swapped.bottom.height == 1080 && swapped.bottom.width == 1440 && swapped.top.height == 270, "swapped");
-    options.view = View::TopOnly;
-    Expect(Place(1920, 1080, 1, options).bottom.width == 0, "the top screen alone");
-    Expect(Next(View::Inset) == View::Swapped && Next(View::Swapped) == View::TopOnly &&
-               Next(View::TopOnly) == View::Inset,
-        "the key goes round");
+    Expect(swapped.second.height == 1080 && swapped.second.width == 1440 && swapped.first.height == 270, "swapped");
+    options.view = View::Hidden;
+    Expect(Place(1920, 1080, 1, options).second.width == 0, "the top screen alone");
+    for (const View beside : { View::Inset, View::Window })
+        Expect(Next(beside, beside) == View::Swapped && Next(View::Swapped, beside) == View::Hidden &&
+                   Next(View::Hidden, beside) == beside,
+            "the key goes round, by a window only for the player who chose one");
+    options.view = View::Window;
+    const Placement alone = Place(1920, 1080, 1, options);
+    Expect(
+        alone.second.width == 0 && alone.first.height == 1080, "the bottom screen's own window leaves the top alone");
     options.size = 1000;
     options.view = View::Inset;
-    Expect(Place(1920, 1080, 1, options).bottom.height == 540, "half the window at most");
+    Expect(Place(1920, 1080, 1, options).second.height == 540, "half the window at most");
 
     GamepadState pad;
     pad.buttons = Button::A | Button::Y | Button::DpadLeft;

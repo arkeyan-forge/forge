@@ -203,6 +203,17 @@ int main()
     CHECK(event.takeOff && !event.toybox && !event.clear && !event.add);
     bindings.buttons[Toybox] = Bindings{}.buttons[Toybox];
     bindings.buttons[ToyboxTakeOff] = Parse(ToyboxTakeOff, "none");
+    CHECK(Bindings{}.buttons[Screens] == (Binding{ -1, -1 }) && CanUnbind(Screens) && Line("pad_screens") == Screens);
+    {
+        Bindings screens;
+        screens.buttons[Screens] = Parse(Screens, "back+x");
+        State fresh;
+        fresh.Step(screens, Press("back"), map, 1);
+        GamepadState both = Press("back");
+        both.buttons |= Button::X;
+        const Events changed = fresh.Step(screens, both, map, 2);
+        CHECK(changed.screens && !changed.takeOff && !changed.toybox);
+    }
     for (Context context : { Context::Overlay, Context::Wheel })
     {
         state = {};

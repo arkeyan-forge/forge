@@ -788,6 +788,9 @@ target_include_directories(ArkeyanMouseTest PRIVATE .)
 # The game window's size (host/window_size.h; no SDL, no game data): ./ArkeyanWindowSizeTest
 add_executable(ArkeyanWindowSizeTest host/window_size_test.cpp host/window_size.cpp)
 target_include_directories(ArkeyanWindowSizeTest PRIVATE .)
+# Where a console's two screens go, and the second one's window (no SDL, no game data): ./ArkeyanSecondScreenTest
+add_executable(ArkeyanSecondScreenTest host/second_screen_test.cpp)
+target_include_directories(ArkeyanSecondScreenTest PRIVATE .)
 
 # Settings parser test (launcher.ini, environment, command line; no game data needed): ./ArkeyanSettingsTest
 add_executable(ArkeyanSettingsTest host/settings_test.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
@@ -1112,7 +1115,7 @@ arkeyan_quality(ArkeyanLocalPortal)
 # The devices of the Wii U and the 3DS hosts, with the Toy Box and the F3 menu (host/console_input.h).
 add_library(ArkeyanConsoleInput STATIC host/console_input.cpp host/console_menu.cpp host/input.cpp host/mouse_input.cpp
     host/player_devices.cpp host/active_device.cpp host/report.cpp host/gamemenu_debug.cpp host/machine_state.cpp
-    host/perf_log.cpp)
+    host/perf_log.cpp host/second_screen.cpp)
 target_include_directories(ArkeyanConsoleInput PUBLIC .)
 # The game's id is the program's (ARKEYAN_GAME_ID): each program compiles host/local_portal.cpp, the portal's functions.
 # The Toy Box, then its defaults for what these hosts do not have (online play, movies, a game without an adapter).

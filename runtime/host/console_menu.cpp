@@ -17,6 +17,7 @@
 #include "host/log.h"
 #include "host/machine_state.h"
 #include "host/report.h"
+#include "host/second_screen.h"
 #include "host/settings.h"
 #include "host/toybox_host.h"
 #include "kernel/video.h"
@@ -124,7 +125,18 @@ bool d3d::TryCountTextures(size_t& count)
 
 namespace gamemenu
 {
-    const Values& Current() { return g_values; }
+    const Values& Current()
+    {
+        if (const secondscreen::Screen* screen = secondscreen::Started())
+        {
+            g_values.screensTitle = screen->title;
+            g_values.screensFrench = screen->french;
+            g_values.screensShortcut = screen->shortcut;
+            g_values.screensWindow = secondscreen::WindowOffered();
+            g_values.screens = uint32_t(g_values.screensWindow ? secondscreen::Chosen() : secondscreen::Current().view);
+        }
+        return g_values;
+    }
 
     bool SetVolume(uint32_t percent)
     {
@@ -198,6 +210,14 @@ namespace gamemenu
         g_values.vsync = on;
         return SaveForNextStart("vsync", on ? "1" : "0");
     }
+
+    bool SetScreens(uint32_t view)
+    {
+        secondscreen::Choose(secondscreen::View(view));
+        fprintf(stderr, "[gamemenu] screens = %s\n", secondscreen::ViewNames[view]);
+        return secondscreen::Save();
+    }
+    void ChangeScreens() { secondscreen::Change(); }
 
     bool SetSkipIntroMovies(bool on)
     {

@@ -14,6 +14,7 @@
 #include "host/portal.h"
 #include "host/portal_backend.h"
 #include "host/portal_speaker.h"
+#include "host/second_screen.h"
 #include "host/texture_pack.h"
 #include "game.h"
 #include "platform/platform.h"
@@ -320,10 +321,11 @@ namespace
         Pump();
     }
 
-    void Click(bool down, float x, float y)
+    void Click(bool down, float x, float y, SDL_Window* window = nullptr)
     {
         SDL_Event event{};
         event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        event.button.windowID = SDL_GetWindowID(window);
         event.button.button = SDL_BUTTON_LEFT;
         event.button.down = down;
         event.button.x = x;
@@ -338,6 +340,41 @@ namespace
         CHECK(Call(wiiu_export_VPADRead, { 0, g_status, 16, g_status + 0x800 }) == 1);
         CHECK(g_memory.Read<uint32_t>(g_status + 0x800) == 0);
         return g_memory.Read<uint32_t>(g_status);
+    }
+
+    // The GamePad's screen: hidden at first, in its own window once chosen, touched there, and hidden by its close button.
+    void GamePadWindow()
+    {
+        using secondscreen::View;
+        CHECK(secondscreen::Current().view == View::Hidden);
+        Press(SDL_SCANCODE_F10); // key_screens
+        CHECK(secondscreen::Current().view == View::Inset);
+        CHECK(gamemenu::Current().screensTitle != nullptr && gamemenu::Current().screensWindow);
+        CHECK(gamemenu::SetScreens(uint32_t(View::Window)));
+        secondscreen::Update();
+        SDL_Window* pad = secondscreen::Window();
+        CHECK(pad != nullptr);
+        if (pad == nullptr)
+            return;
+        SDL_SetWindowSize(pad, 640, 360);
+        SDL_SyncWindow(pad);
+        Click(true, 160, 90, pad);
+        VpadHold();
+        CHECK(g_memory.Read<uint16_t>(g_status + 0x56) == 1);
+        CHECK(g_memory.Read<uint16_t>(g_status + 0x52) == 320 && g_memory.Read<uint16_t>(g_status + 0x54) == 180);
+        // The window closes under the finger: the touch ends, and the game goes on.
+        SDL_Event close{};
+        close.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        close.window.windowID = SDL_GetWindowID(pad);
+        CHECK(secondscreen::IsFor(close) && OnEvent(close));
+        secondscreen::Update();
+        Pump();
+        VpadHold();
+        CHECK(g_memory.Read<uint16_t>(g_status + 0x56) == 0);
+        CHECK(secondscreen::Window() == nullptr && secondscreen::Current().view == View::Hidden);
+        Press(SDL_SCANCODE_F10);
+        CHECK(secondscreen::Current().view == View::Window); // the player's choice, not the corner
+        secondscreen::Choose(View::Hidden);
     }
 
     void Controllers(const fs::path& scratch)
@@ -393,6 +430,7 @@ namespace
         g_menuLevel = true;
         CHECK(MenuTakesTouches());
         g_menuLevel = false;
+        GamePadWindow();
 
         // The Toy Box takes the keyboard while it is open.
         Press(SDL_SCANCODE_F6);
@@ -449,7 +487,9 @@ int main()
     SetVariable("ARKEYAN_PRESS", "a:0:600");
     SetVariable("ARKEYAN_PRESS2", "start:0:600");
     SetVariable("ARKEYAN_TOYBOX_SCRIPT", "hold=Q*600:0");
-    std::ofstream(scratch / "launcher.ini") << "[input]\nkey_lb = Q\n[superchargers_wiiu]\nnightmare_from_start = 1\n";
+    SetVariable("ARKEYAN_SECOND_SCREEN_SNAPSHOT", datadir::Text(scratch / "second")); // a window without a display
+    std::ofstream(scratch / "launcher.ini")
+        << "[input]\nkey_lb = Q\nkey_screens = F10\n[superchargers_wiiu]\nnightmare_from_start = 1\n";
 
     PlatformInit();
     g_memory.Reserve();
@@ -471,6 +511,8 @@ int main()
     Portal(scratch);
     Controllers(scratch);
     Stop();
+    const std::string left = Read(scratch / "launcher.ini");
+    CHECK(left.find("screens=top") != std::string::npos && left.find("screens_window=") != std::string::npos);
     SDL_DestroyWindow(window);
 
     printf("%d checks, %d failures\n", g_checks, g_failures);

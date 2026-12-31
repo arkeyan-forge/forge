@@ -1,9 +1,11 @@
 #include "wiiu/gx2/commands.h"
 #include "wiiu/gx2/flip_queue.h"
+#include "wiiu/gx2/same_picture.h"
 #include "wiiu/gx2/vertex_format.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 using namespace wiiu::gx2;
 
@@ -192,8 +194,39 @@ static void Flips()
     CHECK(isNear(run(flips, now), 300));
 }
 
+static void ScreensAlike()
+{
+    std::vector<uint32_t> pixels(SamePicture::Pixels);
+    const auto fill = [&](uint32_t tv, uint32_t pad) {
+        for (size_t i = 0; i < pixels.size(); i++)
+            pixels[i] = i % (size_t(SamePicture::Width) * 2) < SamePicture::Width ? tv : pad;
+    };
+    SamePicture picture;
+    CHECK(picture.Same());
+    fill(0xFF404040, 0xFF484848); // one picture at two sizes
+    for (int i = 0; i < 100; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+    fill(0xFF404040, 0xFFC0A080); // a page of the GamePad's own, once it lasted
+    for (int i = 0; i < 7; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+    picture.Read(pixels);
+    CHECK(!picture.Same());
+    fill(0xFF000000, 0x00000000); // the alpha is nobody's
+    for (int i = 0; i < 8; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+    fill(0, ~0u);
+    pixels.pop_back(); // not such a pair
+    for (int i = 0; i < 20; i++)
+        picture.Read(pixels);
+    CHECK(picture.Same());
+}
+
 int main()
 {
+    ScreensAlike();
     Lists();
     HardwareLists();
     Packing();

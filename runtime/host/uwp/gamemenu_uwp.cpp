@@ -101,6 +101,8 @@ bool gamemenu::SetVsync(bool on)
     g_values.vsync = on;
     return true;
 }
+bool gamemenu::SetScreens(uint32_t) { return false; }
+void gamemenu::ChangeScreens() {}
 bool gamemenu::SetSkipIntroMovies(bool on)
 {
     g_values.skipIntroMovies = on;
