@@ -571,6 +571,7 @@ arkeyan_add_tests(ArkeyanReadbackQueueTest)
 # A fault report names the recompiled function it stopped in (dladdr finds sub_XXXXXXXX): ./ArkeyanCrashSymbolsTest
 if(NOT WIN32)
     add_executable(ArkeyanCrashSymbolsTest platform/crash_symbols_test.cpp)
+    target_include_directories(ArkeyanCrashSymbolsTest PRIVATE .)
     set_target_properties(ArkeyanCrashSymbolsTest PROPERTIES ENABLE_EXPORTS ON)
 endif()
 
