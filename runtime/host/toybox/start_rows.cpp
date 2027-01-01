@@ -20,6 +20,7 @@ namespace startrows
             { nullptr, "", "four_players", "0" },
             { nullptr, "", "share_pickups", "1" },
             { nullptr, ".video", "window_size", "" },
+            { "portal", "", "mode", "auto" },
             { nullptr, ".audio", "portal_sound_device", "" },
             { "portal", "", "toybox_auto_open", "1" },
             { "portal", "", "keep_real_copies", "0" },
@@ -119,6 +120,12 @@ namespace startrows
             else if (saved = windowsize::Format(size);
                 std::ranges::find(row.choices, saved, &Choice::value) == row.choices.end())
                 row.choices.push_back({ saved }); // the launcher's Custom
+            break;
+        case Id::PortalMode:
+            row.choices = { { "auto", "Automatic", "Automatique" }, { "emulated", "Virtual", "Virtuel" },
+                { "real", "Real", "Vrai" } };
+            if (saved == "hid" || saved == "usb") // an older version's
+                saved = "real";
             break;
         case Id::PortalOutput:
             if (!offer.portalOutput)

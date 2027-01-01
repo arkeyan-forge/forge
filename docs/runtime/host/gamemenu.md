@@ -1,6 +1,6 @@
 # The in-game menu (F3), the problem report and where a crash happened
 
-> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
+> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, Portal, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
 
 Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
@@ -13,7 +13,7 @@ Check: `tools/regress/f3menu.sh`, `tools/regress/f3commands.sh`, `ArkeyanCommand
 
 Since 0.9.0 (2026-11-06, the owner's redesign "in the launcher's look"; the look: [ingame_ui.md](ingame_ui.md)) F3 opens a
 **side panel** on the right of the screen, the game visible on its left, and the panel opens **full screens beside a rail**:
-Toy Box, Achievements, Settings, Controls (the Commands page) and Performance (the debug screen over the game). Every
+Toy Box, Achievements, Settings, Extras, Controls (the Commands page), Portal and Performance (the debug screen over the game). Every
 behaviour of the old single menu is kept: the same settings, keys, saved values, log lines and report.
 
 | Open | Close |
@@ -66,15 +66,15 @@ Up and Down move (round the ends), A or Enter does the row, B or Esc closes; the
 it, a click does it. Toasts show on the left of the panel, over the game.
 
 **The pages beside the rail** (`Model::OpenPage`, `look::Page`): the rail on the left lists Toy Box, Achievements, Settings,
-Extras, Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), then
+Extras, Controls, Portal and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), then
 under a line **Report a problem** (the Report dialog over the page shown, so the Toy Box opened alone reaches it; not on a host
 with no F3 menu), the profile at its bottom; a click on a row opens it. **The pad** reaches it too (`Model::railFocus`): **Left** from a page's
 leftmost element (the Toy Box's first seat, grid column, search field or empty state; Achievements' first column; Controls'
 first column; a Settings row with no value to change, the others keep Left for their value) puts the focus ring on the rail's
-row of the page shown; **Up / Down** walk the seven rows, **A** opens one, **Right** or **B** give the focus back to the page,
+row of the page shown; **Up / Down** walk the eight rows, **A** opens one, **Right** or **B** give the focus back to the page,
 where it was (the Toy Box stays open); the page's own focus ring hides and the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
-after among Achievements, Settings, Extras and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
+after among Achievements, Settings, Extras, Controls and Portal (`look::PageStep`), except where they already mean something: the Toy Box's
 seats, Achievements' tabs. Performance turns the debug screen on (Compact) and goes back to the game to show it; on again, it
 turns it off.
 
@@ -114,8 +114,7 @@ The `*` rows that only write `launcher.ini` are in `host/toybox/start_rows.h` (`
 values and defaults, read when the page opens, shown with the value saved (not the one this run started with). A row with
 nothing to choose is not shown.
 
-**Extras** (Bonus in French; `Page::Extras`, the same list as Settings with `Model::extras` set, `OnExtras` picks its
-rows): what saves time or changes the game's rules, apart from the settings. **Mods**: Skip the start-up logos
+**Extras** (Bonus in French; `Page::Extras`, the same list as Settings, `PageOf` picks its rows): what saves time or changes the game's rules, apart from the settings. **Mods**: Skip the start-up logos
 * (`skip_intro_movies` of `[<game>.video]`, at the next start), HUD position (a game with `game::Adapter::hudEdge`,
 Spyro's Adventure: a slider by 10, the players' panels toward the corners at once, `[<game>] hud_edge`; greyed "Not online"
 online, where it is 0), Nightmare from start * (`[<game>] nightmare_from_start`; online, the host's), Players 3 and 4 * and
@@ -125,6 +124,19 @@ switch per cheat the game offers, then Complete this save ([cheats.md](cheats.md
 for this game yet". **Chests** (Imaginators, `game::Adapter::chestRows`; not online): one row per kind, the number that waits to
 be added to the save played last, changed by one (`chests::Folder::Ask`, the launcher's `chests_add.txt`; greyed until
 `chests.txt` names a save).
+
+**Portal** (Portail in French; `Page::Portal`, the same list again), so that a player who never opens Arkeyan Launcher can
+set a real portal up:
+- **Test the portal**: its value is the portal's state, the right panel says what to do. It is read from the reader the game
+  already has (`PortalReal`: plugged in, the model from its answer to `R`, whether the game takes that model), never by a
+  second one, which would fight the game for the device. For a portal the game could not open, `PortalSystemProblem` gives
+  the reason: on Windows the driver each portal is on (listed, nothing opened), on Linux the missing udev rule. Looked at when
+  the page opens, on A and four times a second for a change of the game's own state.
+- **Portal to use** * (Automatic, Virtual, Real): `[portal] mode`, shared by the games.
+- **Set up the portal** (Windows, an Xbox 360 portal without WinUSB): starts the launcher that started the game
+  (`ARKEYAN_LAUNCHER_EXE`) as `--portal-driver` behind Windows' administrator prompt, never before the press, and shows its
+  answer (`host/portal_setup.h`, its exit codes). Without that launcher the row is not there and the test names Arkeyan
+  Launcher's page. The game takes the portal at its next start.
 
 "*" rows apply at the next start (the right panel says so). **F3 opens the menu when it is released alone**; held with G, T,
 C or R it is the debug screen's key instead (below); Shift+F3 cycles the debug screen Off, Compact, Full in play.

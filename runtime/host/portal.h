@@ -1,6 +1,7 @@
 #pragma once
 
 #include "host/figures/figure_data.h"
+#include "host/portal_identity.h"
 #include "netplay/protocol.h"
 #include <cstddef>
 #include <cstdint>
@@ -134,6 +135,21 @@ PortalLightState PortalLight();
 // How many times the title reset the portal (`R`, any portal): it does when it loads (Giants in bursts); the Toy Box's
 // figures start over then (host/toybox/in_play.h).
 uint64_t PortalResets();
+
+// The real portal the game reads, for the F3 menu's Portal page: what its own reader knows, nothing opened or asked.
+struct PortalRealState
+{
+    bool real = false;      // there is one to read: plugged in when the game started, or waited for
+    bool connected = false; // plugged in now
+    bool answered = false;  // it gave its id
+    const char* model = nullptr; // from that id; null: unknown
+    PortalVerdict verdict = PortalVerdict::Unknown; // what this game does with that model
+    bool operator==(const PortalRealState&) const = default;
+};
+PortalRealState PortalReal();
+
+PortalProblem PortalSystemProblem();
+
 // True if the colour is not black.
 inline bool PortalLightOn(const PortalLightState& light) { return light.set && (light.r | light.g | light.b) != 0; }
 

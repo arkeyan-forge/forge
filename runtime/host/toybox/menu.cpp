@@ -14,6 +14,7 @@
 #include "host/toybox/start_rows.h"
 #include "host/profiles.h"
 #include "host/portal.h"
+#include "host/portal_setup.h"
 #include "host/screen_places.h"
 #include "netplay/session_runtime.h"
 #include <SDL3/SDL.h>
@@ -75,11 +76,16 @@ namespace toybox
             FpsCounter,
             DebugScreen,
             PerfLog,
+            PortalTest, // the Portal page's: no section
+            PortalUse,
+            PortalSetup,
             RowCount
         };
 
         std::string SectionOf(int row)
         {
+            if (row >= PortalTest)
+                return {};
             return row <= Voices            ? L("Game", "Jeu")
                    : row <= SharePickups    ? L("Mods", "Mods")
                    : row <= CompleteSave    ? L("Cheats", "Triches")
@@ -95,9 +101,9 @@ namespace toybox
             { ButtonPictures, startrows::Id::ButtonPictures }, { Language, startrows::Id::Language },
             { Voices, startrows::Id::Voices }, { Nightmare, startrows::Id::Nightmare },
             { FourPlayers, startrows::Id::FourPlayers }, { SharePickups, startrows::Id::SharePickups },
-            { WindowSize, startrows::Id::WindowSize }, { PortalOutput, startrows::Id::PortalOutput },
-            { AutoOpen, startrows::Id::AutoOpen }, { KeepCopies, startrows::Id::KeepCopies },
-            { ShareCollection, startrows::Id::ShareCollection } };
+            { WindowSize, startrows::Id::WindowSize }, { PortalUse, startrows::Id::PortalMode },
+            { PortalOutput, startrows::Id::PortalOutput }, { AutoOpen, startrows::Id::AutoOpen },
+            { KeepCopies, startrows::Id::KeepCopies }, { ShareCollection, startrows::Id::ShareCollection } };
         startrows::Row g_startRows[size_t(startrows::Id::Count)]; // as read when the page opened
 
         const std::pair<int, startrows::Id>* StartRowOf(int row)
@@ -213,7 +219,12 @@ namespace toybox
         std::string OnOff(bool on) { return on ? L("On", "Oui") : L("Off", "Non"); }
 
         bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
-        bool OnExtras(int row) { return row >= SkipIntro && row <= ChestLast; }
+        look::Page PageOf(int row)
+        {
+            return row >= PortalTest                      ? look::Page::Portal
+                   : row >= SkipIntro && row <= ChestLast ? look::Page::Extras
+                                                          : look::Page::Settings;
+        }
         bool IsGpuExtra(int row)
         {
             return row == AutoFallback || (row >= Upscaler && row <= FrameGeneration) || row == Speakers;
@@ -233,17 +244,120 @@ namespace toybox
                    (!netplay::Online() || (row != FourPlayers && row != SharePickups));
         }
 
+        // The Portal page: what keeps a plugged-in portal from the game, looked at when the page opens, on Test the portal
+        // and when the setup ends; the rest is read as it is drawn.
+        PortalProblem g_portalProblem = PortalProblem::None;
+        PortalRealState g_portalSeen;
+        portalsetup::State g_portalSetupSeen = portalsetup::State::Idle;
+        void LookAtPortal()
+        {
+            g_portalSeen = PortalReal();
+            g_portalProblem = g_portalSeen.connected ? PortalProblem::None : PortalSystemProblem();
+            fprintf(stderr, "[gamemenu] portal: %s, %s, problem %d\n", g_portalSeen.real ? "real" : "virtual",
+                g_portalSeen.answered    ? "answers"
+                : g_portalSeen.connected ? "plugged in"
+                                         : "not plugged in",
+                int(g_portalProblem));
+        }
+
+        bool PortalSetupShown()
+        {
+            return portalsetup::Now() != portalsetup::State::Idle ||
+                   (g_portalProblem == PortalProblem::NeedsWinUsb && portalsetup::Available());
+        }
+
+        // Test the portal: its state in a word or two, and what to do about it.
+        std::pair<const char*, std::string> PortalVerdictText()
+        {
+            const PortalRealState& portal = g_portalSeen;
+            if (portal.connected)
+            {
+                if (!portal.answered && !netplay::Online() && PortalResets() > 0)
+                    return { L("Not answering", "Ne répond pas"),
+                        L("The game gets no answer from it. Unplug it, then plug it in again.",
+                            "Le jeu n'en reçoit aucune réponse. Débranchez-le, puis rebranchez-le.") };
+                std::string text = portal.model != nullptr ? std::string(portal.model) + ". " : std::string();
+                text += portal.verdict == PortalVerdict::Rejected
+                            ? L("This game rejects this portal.", "Ce jeu refuse ce portail.")
+                            : L("The game uses it.", "Le jeu l'utilise.");
+                return { L("Real portal", "Vrai portail"), text };
+            }
+            switch (g_portalProblem)
+            {
+            case PortalProblem::NeedsWinUsb:
+                return { L("Needs a driver", "Pilote à installer"),
+                    portalsetup::Available()
+                        ? L("This Xbox 360 portal needs a Windows driver, set once: Set up the portal, below.",
+                              "Ce portail Xbox 360 a besoin d'un pilote Windows, à installer une fois : Configurer le "
+                              "portail, plus bas.")
+                        : L("This Xbox 360 portal needs a Windows driver, set once in Arkeyan Launcher: Settings > "
+                            "Portal.",
+                              "Ce portail Xbox 360 a besoin d'un pilote Windows, à installer une fois dans Arkeyan "
+                              "Launcher : Réglages > Portail.") };
+            case PortalProblem::OtherDriver:
+                return { L("Wrong driver", "Mauvais pilote"),
+                    L("In Device Manager, uninstall the portal and its driver, then plug it in again.",
+                        "Dans le Gestionnaire de périphériques, désinstallez le portail et son pilote, puis "
+                        "rebranchez-le.") };
+            case PortalProblem::NoDriver:
+                return { L("No driver", "Aucun pilote"),
+                    L("Windows has no driver for this portal.", "Windows n'a pas de pilote pour ce portail.") };
+            case PortalProblem::NoPermission:
+                return { L("Not allowed", "Accès refusé"),
+                    L("Linux needs the portal's udev rule: see the README.",
+                        "Linux a besoin de la règle udev du portail : voir le README.") };
+            case PortalProblem::None: break;
+            }
+            if (portal.real)
+                return { L("Not plugged in", "Non branché"),
+                    L("Plug it in to use it.", "Branchez-le pour l'utiliser.") };
+            return { L("Virtual portal", "Portail virtuel"),
+                L("Your figures are in the Toy Box. For a real portal, plug it in and start the game again.",
+                    "Vos figurines sont dans la Toy Box. Pour un vrai portail, branchez-le et relancez le jeu.") };
+        }
+
+        const char* PortalSetupText()
+        {
+            switch (portalsetup::Now())
+            {
+            case portalsetup::State::Done:
+                return L("The portal is ready. Start the game again to use it.",
+                    "Le portail est prêt. Relancez le jeu pour l'utiliser.");
+            case portalsetup::State::Replug:
+                return L("Almost done: unplug the portal, plug it in, then start the game again.",
+                    "Presque fini : débranchez le portail, rebranchez-le, puis relancez le jeu.");
+            case portalsetup::State::Gone:
+                return L("Windows sees no portal to set up. Plug it in, then test it again.",
+                    "Windows ne voit aucun portail à configurer. Branchez-le, puis refaites le test.");
+            case portalsetup::State::NoDriver:
+                return L("This Windows doesn't have the driver. Nothing was changed.",
+                    "Ce Windows n'a pas le pilote. Rien n'a été changé.");
+            case portalsetup::State::Refused:
+                return L("Windows refused the driver. The portal isn't set up.",
+                    "Windows a refusé le pilote. Le portail n'est pas configuré.");
+            case portalsetup::State::Declined:
+                return L("Windows didn't get your permission. Nothing was changed.",
+                    "Windows n'a pas reçu votre accord. Rien n'a été changé.");
+            case portalsetup::State::Late:
+                return L("Windows is taking a long time. Test the portal again in a minute.",
+                    "Windows prend beaucoup de temps. Testez de nouveau le portail dans une minute.");
+            case portalsetup::State::Idle:
+            case portalsetup::State::Running: break;
+            }
+            return L("Windows will ask for your permission.", "Windows vous demandera votre accord.");
+        }
+
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
         // only for a game whose portal has a speaker, the graphics API only on desktop Windows, the cheats the game has
-        // (none: a note). `extras`: the Extras page's rows, else Settings'.
-        std::vector<int> ShownRows(bool extras)
+        // (none: a note).
+        std::vector<int> ShownRows(look::Page page)
         {
             const gamemenu::Values& v = gamemenu::Current();
             const bool noCheats = (v.cheatsOffered & cheats::All) == 0 && !v.completeSaveOffered;
             std::vector<int> shown;
             for (int row = 0; row < RowCount; row++)
-                if (OnExtras(row) == extras && (row != NoCheats || noCheats) &&
-                    (row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
+                if (PageOf(row) == page && (row != PortalSetup || PortalSetupShown()) &&
+                    (row != NoCheats || noCheats) && (row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
                     (row != PortalSound || gamemenu::Current().portalSoundShown) &&
                     (row != Screens || gamemenu::Current().screensTitle != nullptr) &&
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
@@ -578,7 +692,7 @@ namespace toybox
     {
         switch (screen)
         {
-        case Screen::Settings: return extras ? look::Page::Extras : look::Page::Settings;
+        case Screen::Settings: return listPage;
         case Screen::Achievements: return look::Page::Achievements;
         case Screen::Commands: return look::Page::Controls;
         default: return look::Page::ToyBox;
@@ -609,14 +723,20 @@ namespace toybox
             break;
         case look::Page::Settings:
         case look::Page::Extras:
+        case look::Page::Portal:
             open = true;
             screen = Screen::Settings;
-            extras = page == look::Page::Extras;
+            listPage = page;
             settingsRow = 0;
             settingsScroll = 0;
             settingsFollowed = -1;
             LoadStartRows();
-            fprintf(stderr, "[gamemenu] %s opened\n", extras ? "extras" : "settings");
+            fprintf(stderr, "[gamemenu] %s opened\n",
+                page == look::Page::Extras   ? "extras"
+                : page == look::Page::Portal ? "portal"
+                                             : "settings");
+            if (page == look::Page::Portal)
+                LookAtPortal();
             break;
         case look::Page::Controls: OpenCommands(); break;
         case look::Page::Performance:
@@ -632,6 +752,18 @@ namespace toybox
         case look::Page::Count: break;
         }
         fromMenu = back;
+        m_dirty = true;
+    }
+
+    void Model::FollowPortal()
+    {
+        if (!open || screen != Screen::Settings || listPage != look::Page::Portal)
+            return;
+        const portalsetup::State setup = portalsetup::Now();
+        if (setup == g_portalSetupSeen && PortalReal() == g_portalSeen)
+            return;
+        g_portalSetupSeen = setup;
+        LookAtPortal();
         m_dirty = true;
     }
 
@@ -788,9 +920,6 @@ namespace toybox
 
     namespace
     {
-        // The Settings page's rows: every row shown, in Row's order (the first of a section carries its heading).
-        std::vector<int> ShownSettings(bool extras) { return ShownRows(extras); }
-
         template <class T>
         int IndexOf(const T* list, size_t count, T value)
         {
@@ -811,13 +940,13 @@ namespace toybox
         }
     }
 
-    int Model::SettingsRowTotal() const { return int(ShownSettings(extras).size()); }
+    int Model::SettingsRowTotal() const { return int(ShownRows(listPage).size()); }
 
     std::vector<MenuRow> Model::SettingsRows() const
     {
         std::vector<MenuRow> all = MenuRows();
         std::vector<MenuRow> rows;
-        for (int row : ShownSettings(extras))
+        for (int row : ShownRows(listPage))
         {
             MenuRow shown = all[size_t(row)];
             shown.section = SectionOf(row);
@@ -875,6 +1004,12 @@ namespace toybox
             OnOff(gamemenu::PerfLogOn()),
             L("A CSV line per frame in the logs folder, for a report.",
                 "Une ligne CSV par image dans le dossier des journaux, pour un rapport."));
+        const auto [portalState, portalHelp] = PortalVerdictText();
+        rows[PortalTest] = row(Kind::Action, L("Test the portal", "Tester le portail"), portalState, "");
+        rows[PortalTest].help = portalHelp;
+        rows[PortalSetup] = row(Kind::Action, L("Set up the portal", "Configurer le portail"),
+            portalsetup::Now() == portalsetup::State::Running ? L("Setting up...", "Configuration...") : "",
+            PortalSetupText());
         rows[Commands] = row(Kind::Action, L("Commands", "Commandes"), "",
             L("The keyboard, pad and mouse keys of the game.",
                 "Les touches du clavier, de la manette et de la souris."));
@@ -1031,6 +1166,9 @@ namespace toybox
         startRow(WindowSize, L("Window size", "Taille de la fenêtre"),
             L("Last used: as it was when the game closed.",
                 "La dernière : celle qu'elle avait à la fermeture du jeu."));
+        startRow(PortalUse, L("Portal to use", "Portail à utiliser"),
+            L("Automatic: a real portal if one is plugged in when the game starts, else the virtual one.",
+                "Automatique : un vrai portail s'il est branché au démarrage du jeu, sinon le portail virtuel."));
         startRow(PortalOutput, L("Portal sound output", "Sortie du son du portail"),
             L("Where the computer plays the traps' voices, such as a controller's speaker.",
                 "Où l'ordinateur joue la voix des pièges, comme le haut-parleur d'une manette."));
@@ -1101,7 +1239,7 @@ namespace toybox
     void Model::FocusSettingsRow(int row, int step)
     {
         settingsRow = std::clamp(row, 0, SettingsRowTotal() - 1);
-        MenuStep(ShownSettings(extras)[size_t(settingsRow)], step);
+        MenuStep(ShownRows(listPage)[size_t(settingsRow)], step);
         m_dirty = true;
     }
 
@@ -1121,9 +1259,9 @@ namespace toybox
                 FocusRail();
                 break;
             }
-            MenuStep(ShownSettings(extras)[size_t(settingsRow)], command == Command::Left    ? -1
-                                                                 : command == Command::Right ? 1
-                                                                                             : 0);
+            MenuStep(ShownRows(listPage)[size_t(settingsRow)], command == Command::Left    ? -1
+                                                               : command == Command::Right ? 1
+                                                                                           : 0);
             break;
         case Command::PreviousSection:
         case Command::NextSection:
@@ -1243,6 +1381,11 @@ namespace toybox
                     fprintf(stderr, "[gamemenu] complete this save: asked\n");
                     Toast(L("The save will be completed", "La sauvegarde va être terminée"), 5);
                 } });
+            return;
+        case PortalTest: LookAtPortal(); return;
+        case PortalSetup:
+            if (step == 0)
+                portalsetup::Start();
             return;
         default:
             if (const auto* start = StartRowOf(row))

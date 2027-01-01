@@ -418,6 +418,15 @@ int main()
             xbox{ 0x1430, 0x1F17, 0, "xusb22", "" }, xboxWinusb{ 0x1430, 0x1F17, 0, "WinUSB", "" },
             xboxNone{ 0x1430, 0x1F17, -1, "", "" }, xboxLibusbK{ 0x1430, 0x1F17, -1, "libusbK", "" };
         CHECK(WindowsDriverProblem(hid, false).empty() && WindowsDriverProblem(composite, false).empty());
+        // The F3 menu's word for each: the launcher sets up Activision's Xbox 360 portal, and no other device of theirs.
+        WindowsUsbNode guitar{ 0x1430, 0x4748, 0, "xusb22", "" }, otherXbox{ 0x24C6, 0xFA00, 0, "xusb22", "" },
+            zadig{ 0x1430, 0x0150, -1, "libusbK", "" };
+        CHECK(ProblemOf(hid, false) == PortalProblem::None && ProblemOf(xboxWinusb, false) == PortalProblem::None);
+        CHECK(ProblemOf(xbox, false) == PortalProblem::NeedsWinUsb);
+        CHECK(ProblemOf(xboxNone, false) == PortalProblem::NeedsWinUsb);
+        CHECK(ProblemOf(none, false) == PortalProblem::NoDriver && ProblemOf(guitar, false) == PortalProblem::None);
+        CHECK(ProblemOf(zadig, false) == PortalProblem::OtherDriver);
+        CHECK(ProblemOf(otherXbox, false) == PortalProblem::OtherDriver);
         // A HID portal on WinUSB is used through it (0.9.6); on libusb0 or libusbK (a Trap Team Wii portal Zadig moved
         // to libusb0, which came back after an uninstall) the way back, with the driver package's name when known.
         CHECK(WindowsDriverProblem(winusb, false).empty() && WindowsDriverProblem(winusb, true).empty());

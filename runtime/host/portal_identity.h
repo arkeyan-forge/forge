@@ -27,6 +27,17 @@ enum class PortalVerdict
     Unknown,  // no id, or nothing is known about this game with this model
 };
 
+// Why the system keeps a plugged-in portal from the game. Windows: its driver (the devices are listed, nothing opened).
+// Linux: the last open was refused.
+enum class PortalProblem
+{
+    None,
+    NeedsWinUsb, // an Xbox 360 portal: host/portal_setup.h
+    OtherDriver, // a tool such as Zadig put it on a driver the game cannot use
+    NoDriver,
+    NoPermission, // Linux: no udev rule
+};
+
 // The model whose id starts `id`; null if the id is not in the table.
 const PortalModel* FindPortalModel(const uint8_t* id, size_t length);
 
@@ -51,6 +62,10 @@ const PortalModel& LocalPortalModel(std::string_view game);
 // One line for the log and the launcher: "01 28 Spyro's Adventure portal (Xbox 360)", or "02 7F unknown portal".
 // With a game: "...; Spyro's Adventure: works" / ": the game rejects it (...)".
 std::string DescribePortal(const char* game, const uint8_t* id, size_t length);
+
+struct PortalRealState;
+// PortalReal's answer from the id a real portal gave (`length` 0: none yet).
+PortalRealState RealPortalState(bool connected, const char* game, const uint8_t* id, size_t length);
 
 // The id in a portal's answer to 'R' (`report` starts at the 'R'): four bytes when the table has that four-byte id,
 // else two. False if the report is not an 'R' answer or is too short.

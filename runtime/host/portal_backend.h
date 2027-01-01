@@ -5,6 +5,7 @@
 #include "host/portal_identity.h"
 #include "host/portal_slots.h"
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <deque>
@@ -68,6 +69,8 @@ std::string ProbeHidPortals(std::vector<PortalProbe>& portals);
 std::string ProbeUsbPortals(std::vector<PortalProbe>& portals);
 // Lines for the Test result about what the system has that may be a portal (Windows: host/windows_devices.h).
 std::vector<std::string> ProbeNotes();
+// Linux: the last open of a portal was refused (no udev rule), for PortalSystemProblem.
+inline std::atomic<bool> g_portalNotPermitted{ false };
 
 bool LoadFigure(const std::string& path, FigureData& data);
 // Rewrites the first 1 KB of the dump (a temporary renamed over it); never creates a file.

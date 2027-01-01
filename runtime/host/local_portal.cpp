@@ -109,6 +109,12 @@ namespace
             std::lock_guard lock(m_mutex);
             return m_traffic.Light();
         }
+        // The real portal's id, empty before its first answer.
+        std::pair<std::array<uint8_t, 4>, size_t> Id()
+        {
+            std::lock_guard lock(m_mutex);
+            return { { m_id[0], m_id[1], m_id[2], m_id[3] }, m_idLength };
+        }
         uint64_t Resets()
         {
             std::lock_guard lock(m_mutex);
@@ -405,6 +411,14 @@ PortalSlotSeen PortalSeen(int slot) { return g_observed.Seen(slot); }
 PortalLightState PortalLight() { return g_observed.Light(); }
 
 uint64_t PortalResets() { return g_observed.Resets(); }
+
+PortalRealState PortalReal()
+{
+    if (g_async == nullptr)
+        return {};
+    const auto [id, length] = g_observed.Id();
+    return RealPortalState(g_async->IsConnected(), ARKEYAN_GAME_ID, id.data(), length);
+}
 
 // shortcut: always the computer's sound, never a real portal's own speaker; WriteSound takes the Xbox 360's coded
 // blocks, so a real Traptanium portal here needs a way to send it samples.

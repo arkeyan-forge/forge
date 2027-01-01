@@ -466,7 +466,8 @@ namespace toybox
             Flag,
             Quit,
             Lock,
-            Plus
+            Plus,
+            Portal
         };
 
         void DrawIcon(Icon icon, ImVec2 c, float size, uint32_t rgb, float stroke = 2, int alpha = 255)
@@ -551,6 +552,10 @@ namespace toybox
             case Icon::Plus:
                 line(5, 12, 19, 12);
                 line(12, 5, 12, 19);
+                break;
+            case Icon::Portal: // seen from above: its rim and where the figures stand
+                arc(12, 12, 9.5f, 0, 2 * Pi);
+                arc(12, 12, 5, 0, 2 * Pi);
                 break;
             }
         }
@@ -1394,9 +1399,10 @@ namespace toybox
                 size -= 1;
             Text(g_title, size, ImVec2(x + 12, RailPadTop), Look::Accent, title);
             static const Icon Icons[] = { Icon::ToyBox, Icon::Trophy, Icon::Sliders, Icon::Plus, Icon::Gamepad,
-                Icon::Activity };
+                Icon::Portal, Icon::Activity };
             const std::string labels[] = { "Toy Box", L("Achievements", "Succès"), L("Settings", "Réglages"),
-                L("Extras", "Bonus"), L("Controls", "Commandes"), L("Performance", "Performances") };
+                L("Extras", "Bonus"), L("Controls", "Commandes"), L("Portal", "Portail"),
+                L("Performance", "Performances") };
             const Page current = model.CurrentPage();
             for (int i = 0; i < model.RailPages(); i++)
             {
@@ -4943,14 +4949,16 @@ namespace toybox
             }
         }
 
-        // The Settings and Extras pages: one list in groups (the focused row's value as a stepper), and what the setting does, its cost
-        // and when it applies on the right.
+        // The Settings, Extras and Portal pages: one list in groups (the focused row's value as a stepper), and what the
+        // setting does, its cost and when it applies on the right.
         void DrawSettings(Model& model)
         {
             using namespace look;
             using look::CanvasWidth, look::CanvasHeight;
             DrawRail(model);
-            PageTitle(model.extras ? L("Extras", "Bonus") : L("Settings", "Réglages"),
+            PageTitle(model.listPage == Page::Extras   ? L("Extras", "Bonus")
+                      : model.listPage == Page::Portal ? L("Portal", "Portail")
+                                                       : L("Settings", "Réglages"),
                 L("Saved as you change them", "Enregistré à chaque changement"));
             std::vector<MenuRow> rows = model.SettingsRows();
             if (rows.empty())
@@ -5032,6 +5040,8 @@ namespace toybox
                 if (row.kind == MenuRow::Kind::Action)
                 {
                     Chevron(ImVec2(right - 6, cy), 12, focused ? Colour::Text : Colour::TextDim, 0);
+                    TextMiddle(g_black, Type::Body, right - 24 - Measure(g_black, Type::Body, row.value).x, cy,
+                        Colour::Text, row.value);
                     continue;
                 }
                 if (!focused)
