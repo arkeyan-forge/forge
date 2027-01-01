@@ -14,6 +14,7 @@
 #include "host/cheats.h"
 #include "host/settings.h"
 #include "host/toybox.h"
+#include "player_pads.h"
 #include "player_text.h"
 #include "tether.h"
 #include <cmath>
@@ -324,6 +325,15 @@ namespace
                 g_memory.Read<uint32_t>(game::PortalManager + 52), g_memory.Read<uint32_t>(game::PortalManager + 60),
                 g_memory.Read<uint32_t>(game::FigureTable + 4));
     }
+}
+
+int ssaplayers::PlayerOfUser(int user)
+{
+    uint32_t users[4] = { 0, 1, 2, 3 };
+    if (g_memory.base != nullptr)
+        for (int record = 0; record < 4; record++)
+            users[record] = RecordUser(record);
+    return PlayerOfRecords(users, uint32_t(user), g_join.index, g_join.record);
 }
 
 namespace

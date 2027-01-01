@@ -173,6 +173,9 @@ namespace game
         bool playOnline = true;
         // The F3 menu's "HUD position" ([<game>] hud_edge): the game moves its players' panels by HudEdge().
         bool hudEdge = false;
+        // The game's player (0 to 3) a user's pad plays, read from its memory every frame: a game may make Player 1 of the
+        // pad that pressed Start. nullptr: the game's players are the users.
+        int (*PlayerOfUser)(int user) = nullptr;
     };
 
     // The adapter of the game being built, defined by games/<id>/adapter.cpp.

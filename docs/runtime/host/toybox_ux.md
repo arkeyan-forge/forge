@@ -565,6 +565,11 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 
 - **Both gamepads open them**, with the same buttons (hold View, View + Y, View + Start); the keys open them for the
   keyboard's player. The Toy Box and the wheel open on the opener's first seat: Player 2's for Player 2.
+- **Whose seat**: the one of the Skylander that pad plays. The game may make Player 1 of the second gamepad (the one that
+  pressed Start at the title), so its adapter says which player a pad's user plays (`game::Adapter::PlayerOfUser`, kept in
+  `Owner::plays`): Spyro's Adventure ([players.md](../../engines/lux/players.md), "Who is Player 1") and Giants
+  ([boot.md](../../../games/giants/docs/boot.md)). The others take Player 1 for the first gamepad, which is wrong there
+  too when the second one starts Swap Force or Trap Team [?]. Online, the seats are the computers'.
 - **The player who opened it drives it** until it closes: their pad, and their keys and mouse when the keyboard is theirs
   (`host/toybox/owner.h`, `ArkeyanToyboxOwnerTest`). The other player keeps playing (nothing pauses); their shortcuts do
   nothing meanwhile and stay away from the game. With the keyboard as a player, a pad's menu leaves the keys and the

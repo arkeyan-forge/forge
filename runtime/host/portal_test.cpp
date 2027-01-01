@@ -11,6 +11,7 @@
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_stdinc.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <deque>
 #include <cstdio>
@@ -971,6 +972,19 @@ int main()
               (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifyGiants("203_PortalError_TagTypeNotOnPortal", "Portal Control - Portal - 0 - Idle P2 Only") ==
               (Prompt{ Kind::Player, 2 }));
+        // Which pad plays which player.
+        CHECK(GiantsControllerUser("physical controller 1") == 0 && GiantsControllerUser("physical controller 4") == 3);
+        CHECK(GiantsControllerUser("physical controller 5") == -1 && GiantsControllerUser("controller 1") == -1);
+        const auto plays = [](int player1User, int player2User, std::array<int, 4> players) {
+            for (int user = 0; user < 4; user++)
+                if (GiantsPlayerOfUser(user, player1User, player2User) != players[size_t(user)])
+                    return false;
+            return true;
+        };
+        CHECK(plays(-1, -1, { 0, 1, 2, 3 }) && plays(0, -1, { 0, 1, 2, 3 }) && plays(0, 1, { 0, 1, 2, 3 }));
+        CHECK(plays(1, 0, { 1, 0, 2, 3 }));
+        CHECK(plays(1, -1, { 1, 0, 2, 3 })); // the first pad has not joined: Player 2's place is its
+        CHECK(plays(2, 0, { 1, 2, 0, 3 }));
         CHECK(ClassifyGiants("301_PortalError_ToyMissing", "") == (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifyGiants("304_PortalError_NeedsRemoval_Minion", "Portal Control - Portal - 0 - Idle P2 Only") ==
               (Prompt{ Kind::Player, 2 }));

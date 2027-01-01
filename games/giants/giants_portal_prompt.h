@@ -21,6 +21,17 @@ namespace portalprompt
     constexpr std::string_view GiantsErrorVariable = "portal error string", GiantsStateVariable = "current state name";
     constexpr std::string_view GiantsPortalStatePrefix = "Portal Control - ";
 
+    // Which pad plays which player: the script list "player data" (+0x18 its storage: +8 the count, +0x14 the items,
+    // +0x18 their type) holds the players' "Player Joined Data" in order. A record's storage (+0x18) has its members at
+    // +0x14; the 61st, "controller", is a ScriptReference to "physical controller 1" to "4", the pads' users.
+    constexpr uint32_t GiantsScriptListVtable = 0x820DF2A8, GiantsListStorageVtable = 0x820DF480,
+                       GiantsStructureVtable = 0x820E1038, GiantsStructureStorageVtable = 0x820DD630,
+                       GiantsTypeVtable = 0x820E0F50, GiantsControllerVtable = 0x820E1640;
+    constexpr uint32_t GiantsStorageOffset = 0x18, GiantsCountOffset = 8, GiantsItemsOffset = 0x14,
+                       GiantsItemTypeOffset = 0x18, GiantsControllerMember = 60;
+    constexpr std::string_view GiantsPlayersList = "player data", GiantsPlayerType = "Player Joined Data",
+                               GiantsControllerVariable = "controller", GiantsControllerPrefix = "physical controller ";
+
     // The prompt for what the title shows: the key of the portal message on screen ("" for none) and the state's name.
     // A figure is asked for (203 TagTypeNotOnPortal, 301 ToyMissing, 304 NeedsRemoval_Minion) by player 1, or by
     // player 2 in the states named "... P2 ..."; the other portal messages (too many toys, locations, data) are not requests.
@@ -28,4 +39,9 @@ namespace portalprompt
     // True while the game brings a figure in: the states "Portal Control - Magic Moment - 1" to "- 4 - Show Minion"; a
     // swap made then is often dropped (docs/runtime/host/toybox_ux.md, "A quick swap the game missed"). Not "Z - Canceled".
     bool GiantsArriving(std::string_view stateName);
+    // The user (0 to 3) of a controller's name, -1 for any other name.
+    int GiantsControllerUser(std::string_view name);
+    // The player (0 to 3) a user plays, from the users of Players 1 and 2 (-1: not in yet). A pad that plays nobody
+    // gets the place left free.
+    int GiantsPlayerOfUser(int user, int player1User, int player2User);
 }

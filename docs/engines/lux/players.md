@@ -11,12 +11,14 @@
   index at +28. `AIPad` and `RemotePad` return -1 there. The controller factory `sub_826EF920` gives a new `PlayerPad`
   the index the level manager holds at +128 (`LevelManager_Get`, `sub_82808C60`), kept only if it is 0 to 3.
 - **That index** is written by `sub_827166A8` (index in r4) before a player's character is built; its retry
-  `sub_827190B0` passes the index kept at +156 of the same object. Where the first index comes from (which pad, which
-  figure) is not found yet.
+  `sub_827190B0` passes the index kept at +156 of the same object.
 - **Pads**: four pad records of 252 bytes from `0x82BC8DE8` (`PadButtons` - 148 in `games/ssa/addresses.h`); record
   i reads the controller at its +4, set to i at start (`sub_828545B8`). A `PlayerPad` with index p reads record p.
   `sub_82854808` (a r3, b r4, force r5) swaps records a and b, so a pad that joins moves into its player's record: the
   game's player number is not the pad's controller.
+- **Who is Player 1** [V] (2027-01-01): at the title, `sub_82805AB0` takes the first pad that presses and swaps its
+  record into record 0. With only the second pad pressing, the users of records 0 to 3 went from 0, 1, 2, 3 to 1, 0, 2, 3
+  until the end. The Toy Box asks for the player of a pad's user (`game::Adapter::PlayerOfUser`, `games/ssa/player_pads.h`).
 - **Joining** [V] (2026-12-15, three pads): `sub_827E9780` (the portal update, called by `sub_827EB1D8`) looks at the
   four pads; for one with A held it takes the first free player slot of **two** (`cmpwi r30,8` at `0x827E9828`), sets
   that player's bit in the figure table's word at +8 (2 for Player 1, 4 for Player 2) and swaps the pad's record into
