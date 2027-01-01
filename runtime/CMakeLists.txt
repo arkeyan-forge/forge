@@ -85,7 +85,6 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/portable.cpp
     host/xex_title.cpp
     host/collection/achievements.cpp
-    host/collection/chests.cpp
     host/log.cpp
     host/gamemenu.cpp
     host/gamemenu_debug.cpp
@@ -292,10 +291,10 @@ arkeyan_quality(ArkeyanGlyphDraw)
 # offline defaults (no online session, no F3 menu, no game adapter); the Xbox host defines it all and links only
 # ArkeyanToybox.
 add_library(ArkeyanToybox STATIC host/toybox.cpp host/toybox/add_list.cpp host/toybox/draw.cpp host/toybox/grid.cpp
-    host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/trap_villain.cpp
-    host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
+    host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/start_rows.cpp
+    host/toybox/trap_villain.cpp host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
     host/imgui_software.cpp host/commands.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/mouse.cpp
-    host/profiles.cpp host/collection/presence.cpp host/portal_prompt.cpp host/touch.cpp)
+    host/profiles.cpp host/collection/chests.cpp host/collection/presence.cpp host/portal_prompt.cpp host/touch.cpp)
 target_include_directories(ArkeyanToybox PUBLIC .)
 # The collection, the art and the disc (ArkeyanHostFiles) come from the host: the Xbox host compiles its own.
 target_link_libraries(ArkeyanToybox PUBLIC ArkeyanGlyphDraw ArkeyanRecompGpu ArkeyanNetplay fmt::fmt imgui SDL3::SDL3-static)
@@ -417,6 +416,11 @@ target_include_directories(ArkeyanToyboxStripTest PRIVATE .)
 # A card's name line: the element icon, the name, the type icon, centred (host/toybox/name_row.h): ./ArkeyanToyboxNameRowTest
 add_executable(ArkeyanToyboxNameRowTest host/toybox/name_row_test.cpp)
 target_include_directories(ArkeyanToyboxNameRowTest PRIVATE .)
+
+# The F3 menu's settings for the next start (host/toybox/start_rows.h): ./ArkeyanStartRowsTest
+add_executable(ArkeyanStartRowsTest host/toybox/start_rows_test.cpp host/toybox/start_rows.cpp host/window_size.cpp)
+target_include_directories(ArkeyanStartRowsTest PRIVATE .)
+arkeyan_add_tests(ArkeyanStartRowsTest)
 
 # The Edit screen's rows, upgrades inline, typed numbers (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
 add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)

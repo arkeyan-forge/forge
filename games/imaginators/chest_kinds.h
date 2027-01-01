@@ -1,5 +1,6 @@
 #pragma once
 
+#include "host/collection/chests.h"
 #include <array>
 #include <cstdint>
 #include <string_view>
@@ -27,6 +28,17 @@ namespace imaginators
             names[i] = ChestKinds[i].name;
         return names;
     }();
+
+    // Their names in the game's menu.
+    constexpr std::array<chests::MenuKind, ChestKinds.size()> ChestRows = { { { ChestKinds[0].name, "Imaginite Chest",
+                                                                                  "Coffre d'Imaginite" },
+        { ChestKinds[1].name, "Copper Chest", "Coffre de cuivre" },
+        { ChestKinds[2].name, "Bronze Chest", "Coffre de bronze" },
+        { ChestKinds[3].name, "Silver Chest", "Coffre d'argent" }, { ChestKinds[4].name, "Gold Chest", "Coffre d'or" },
+        { ChestKinds[5].name, "Platinum Chest", "Coffre de platine" },
+        { ChestKinds[6].name, "Bronze Mystery Chest", "Coffre mystère de bronze" },
+        { ChestKinds[7].name, "Silver Mystery Chest", "Coffre mystère d'argent" },
+        { ChestKinds[8].name, "Gold Mystery Chest", "Coffre mystère d'or" } } };
 
     struct LootRoll
     {

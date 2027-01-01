@@ -448,7 +448,7 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
   successful block reply. A portal reset during a read logs how many blocks had arrived when the reset interrupted it.
   The reply time includes the time spent in the backend queue and the wait for the game's next portal poll.
 - **One block command at a time.** A real portal holds one: a second `Q` sent before the first is answered gets the first
-  one's data under its own block number, then its own [V, a Wii Traptanium portal on Windows]. Trap Team then showed "a toy
+  one's data under its own block number, then its own [V] (Wii Traptanium portal, Windows). Trap Team then showed "a toy
   on the portal had a problem", two toys could change places after a reset and a copy could hold a wrong block. So the
   game's `Q` and `W` wait (250 ms at most) for the answer to one of ours, ours wait for the game's, and after a reset the
   toys are identified one after the other.

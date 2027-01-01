@@ -4,6 +4,7 @@
 // as SuperChargers'; its 3D button prompts follow the device too (glyphs::Prompt). The game asks for present interval 2 and paces itself on it, as SuperChargers and Swap Force:
 // presentIntervalPacesGame (at fps_limit 60 it held 33.3 ms a frame without it) [V]. Its menus are Gui projects, which the
 // pointer reads (menus.cpp).
+#include "chest_kinds.h"
 #include "game.h"
 #include "host/cheats.h"
 #include "mash_prompts.h"
@@ -142,7 +143,8 @@ namespace
         IntroMovies, false, imaginators::SetTextLanguage, {}, GlyphImages, true, { 1280, 720 },
         AlchemySetNightmareFromStart, nullptr, 0, {}, InputRows, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {},
         true, false, 0.5f, guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile,
-        cheats::Gold | cheats::Invincible | cheats::Gates | cheats::Revive | cheats::Multiplier, true };
+        cheats::Gold | cheats::Invincible | cheats::Gates | cheats::Revive | cheats::Multiplier, true, nullptr, true,
+        false, false, false, imaginators::ChestRows };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

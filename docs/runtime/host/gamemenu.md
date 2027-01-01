@@ -79,7 +79,7 @@ seats, Achievements' tabs. Performance turns the debug screen on (Compact) and g
 turns it off.
 
 **Settings** (`Screen::Settings`, `DrawSettings`, `Model::SettingsRows`): one list in sections (Game, Video,
-Audio, Debug; French Jeu, Vidéo, Audio, Débogage) as headings; the focused row shows its value as a stepper (the value between
+Audio, Toy Box, Debug; French Jeu, Vidéo, Audio, Toy Box, Débogage) as headings; the focused row shows its value as a stepper (the value between
 two chevrons, its place among the values as small steps under it; the mouse steps with the chevrons' halves, a click elsewhere
 does the row as A does). The right panel says what the focused setting does in one line, its cost to the graphics card (0 to 5
 steps, for the rows where it matters: resolution scale, texture filtering, edge smoothing, frame rate) and "Applies at the next
@@ -89,7 +89,10 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Section | Row | Applies | Saved in launcher.ini |
 |---|---|---|---|
 | Game | Commands | opens the Controls page, below: **at once** | `[<game>.input]` `key_<action>`, `pad_<button>` |
+| Game | Controllers *, Button pictures * | at the next start | `[input] device`, `glyphs` (shared by the games) |
+| Game | Game language *, Voices * (the disc's, when it has more than one; no Voices where they come with the text, `game::Adapter::oneLanguage`) | at the next start | `[<game>] language`, `voice_language` |
 | Video | Fullscreen | at once (`SDL_SetWindowFullscreen`) | `[<game>.video] fullscreen` |
+| Video | Window size * (not on Android and Xbox) | at the next start | `[<game>.video] window_size`, none: the size it last had |
 | Video | GamePad screen, or Bottom screen (Wii U and 3DS games) | at once | `[<game>.video] screens` ([second_screen.md](second_screen.md)) |
 | Video | Frame rate (30, 60; 0.9.4: no limit above 60, an older one shows as 60, `gamemenu::NormalFrameRate`) | at once (`SetFrameRateLimit`) | `[<game>.video] fps_limit` |
 | Video | Drop to 30 FPS when needed (only at 60) | at once (`SetFpsAutoFallback`) | `[<game>.video] fps_auto_fallback` |
@@ -100,19 +103,28 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Video | VSync * | at the next start | `vsync` of `[<game>.video]` |
 | Audio | Volume (0-100, steps of 10) | at once: a gain on every audio frame (`HostAudioSetVolume`) | `[<game>.audio] volume` |
 | Audio | Portal sound (only a game whose portal has a speaker: Trap Team) | at once (`PortalSetSound`): the traps' voices, on the Traptanium portal or the computer ([portal.md](portal.md), "The speaker") | `[<game>.audio] portal_sound` (on by default) |
+| Audio | Portal sound output * (with Portal sound on) | at the next start | `[<game>.audio] portal_sound_device`, none: the game's own |
 | Audio | Speakers (Auto, Stereo, 5.1; Auto shows the layout of this run, "Auto (5.1)") * | at the next start: the device is opened and the title told once ([audio_xma_xaudio.md](../xbox360/audio_xma_xaudio.md#51-the-speakers-setting)) | `[<game>.audio] speakers` (auto by default) |
+| Toy Box | Auto-open Toy Box *, Keep a copy of real toys *, Share the collection * | at the next start | `[portal] toybox_auto_open`, `keep_real_copies`, `[collection] share` (shared by the games) |
 | Debug | FPS counter | at once: a small readout, top right of the TV safe area (frames presented over the last half second, `gpu::FramesPresented`) | `[<game>.video] show_fps` |
 | Debug | Debug screen (Off, Compact, Full) | at once, below; any level hides the separate FPS counter | `[<game>.video] debug_screen` (0, 1, 2; off by default) |
 | Debug | Record a performance log | at once, below; not saved (this run only) | |
+
+The `*` rows that only write `launcher.ini` are in `host/toybox/start_rows.h` (`ArkeyanStartRowsTest`): the launcher's keys,
+values and defaults, read when the page opens, shown with the value saved (not the one this run started with). A row with
+nothing to choose is not shown.
 
 **Extras** (Bonus in French; `Page::Extras`, the same list as Settings with `Model::extras` set, `OnExtras` picks its
 rows): what saves time or changes the game's rules, apart from the settings. **Mods**: Skip the start-up logos
 * (`skip_intro_movies` of `[<game>.video]`, at the next start), HUD position (a game with `game::Adapter::hudEdge`,
 Spyro's Adventure: a slider by 10, the players' panels toward the corners at once, `[<game>] hud_edge`; greyed "Not online"
-online, where it is 0), and online Nightmare from start (set by the host). A
+online, where it is 0), Nightmare from start * (`[<game>] nightmare_from_start`; online, the host's), Players 3 and 4 * and
+Shared pickups * (`four_players`, `share_pickups`; a game with `LocalPlayers`, `sharePickups`; not online). A
 tweak saves time and gives nothing; a cheat changes what the game gives or its rules. **Cheats**: one
 switch per cheat the game offers, then Complete this save ([cheats.md](cheats.md)); a game with neither shows "No cheats
-for this game yet".
+for this game yet". **Chests** (Imaginators, `game::Adapter::chestRows`; not online): one row per kind, the number that waits to
+be added to the save played last, changed by one (`chests::Folder::Ask`, the launcher's `chests_add.txt`; greyed until
+`chests.txt` names a save).
 
 "*" rows apply at the next start (the right panel says so). **F3 opens the menu when it is released alone**; held with G, T,
 C or R it is the debug screen's key instead (below); Shift+F3 cycles the debug screen Off, Compact, Full in play.

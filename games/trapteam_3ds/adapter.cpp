@@ -12,7 +12,8 @@ namespace
         .glyphTextures = {},
         .introMovies = {},
         .inputRows = ctr::screens::Commands,
-        .playOnline = false };
+        .playOnline = false,
+        .oneLanguage = true };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
