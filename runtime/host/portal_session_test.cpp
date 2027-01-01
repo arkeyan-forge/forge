@@ -219,32 +219,6 @@ namespace
         EXPECT(Read(root / "save" / "portal.txt") == state);
     }
 
-    class FakeUsbPortal final : public PortalBackend
-    {
-    public:
-        const char* Name() const override { return "fake usb"; }
-        bool IsConnected() override { return g_plugged; }
-        bool IsOpen() override { return g_plugged; }
-        bool Write(const uint8_t*, size_t) override { return true; }
-        size_t Read(uint8_t*, size_t) override { return 0; }
-        static inline bool g_plugged = false;
-    };
-    std::unique_ptr<PortalBackend> CreateFakeUsb() { return std::make_unique<FakeUsbPortal>(); }
-
-    // The Xbox consoles' portals, on a host that gives the function that finds them.
-    void Usb()
-    {
-        SetVariable("ARKEYAN_PORTAL", "usb");
-        EXPECT(
-            localportal::Start(nullptr) != nullptr && PortalIsEmulated()); // a host without it keeps the emulated one
-        FakeUsbPortal::g_plugged = true;
-        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && PortalIsConnected());
-        FakeUsbPortal::g_plugged = false;
-        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && !PortalIsConnected());
-        SetVariable("ARKEYAN_PORTAL", "none");
-        localportal::Start(nullptr);
-    }
-
     // The emulated portal's report until `check` holds (the portal sends a status report every 20 ms once active).
     template <typename Check>
     bool ReadUntil(Check check, int polls = 100)
@@ -258,6 +232,47 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         return false;
+    }
+
+    class FakeUsbPortal final : public PortalBackend
+    {
+    public:
+        const char* Name() const override { return "fake usb"; }
+        bool IsConnected() override { return g_plugged; }
+        bool IsOpen() override { return g_plugged; }
+        bool Write(const uint8_t*, size_t) override { return true; }
+        size_t Read(uint8_t* report, size_t) override
+        {
+            if (!g_answers)
+                return 0;
+            const uint8_t answer[] = { 'R', 0x01, 0x28 };
+            memcpy(report, answer, sizeof(answer));
+            return sizeof(answer);
+        }
+        static inline bool g_plugged = false, g_answers = false;
+    };
+    std::unique_ptr<PortalBackend> CreateFakeUsb() { return std::make_unique<FakeUsbPortal>(); }
+
+    // The Xbox consoles' portals, on a host that gives the function that finds them.
+    void Usb()
+    {
+        SetVariable("ARKEYAN_PORTAL", "usb");
+        EXPECT(
+            localportal::Start(nullptr) != nullptr && PortalIsEmulated()); // a host without it keeps the emulated one
+        EXPECT(PortalReal() == PortalRealState{});
+        FakeUsbPortal::g_plugged = true;
+        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && PortalIsConnected());
+        // The Portal page: plugged in, then named once it answered the game.
+        EXPECT(PortalReal().real && PortalReal().connected && !PortalReal().answered);
+        FakeUsbPortal::g_answers = true;
+        g_attached = localportal::Start(CreateFakeUsb);
+        EXPECT(ReadUntil([] { return PortalReal().answered; }));
+        EXPECT(PortalReal().model != nullptr && PortalReal().verdict == PortalVerdict::Unknown);
+        FakeUsbPortal::g_plugged = FakeUsbPortal::g_answers = false;
+        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && PortalIsMixed() && !PortalIsConnected());
+        EXPECT(PortalReal().real && !PortalReal().connected && !PortalReal().answered);
+        SetVariable("ARKEYAN_PORTAL", "none");
+        localportal::Start(nullptr);
     }
 
     bool Key(SDL_Scancode scancode, bool repeat = false)

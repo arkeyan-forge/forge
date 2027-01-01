@@ -193,6 +193,7 @@ namespace toybox::look
         Settings,
         Extras, // the tweaks and the cheats: Settings' list, other rows
         Controls,
+        Portal, // the real portal: Settings' list, other rows
         Performance,
         Count
     };
@@ -212,10 +213,10 @@ namespace toybox::look
     inline float FooterTop() { return CanvasHeight() - FooterHeight; }
 
     // LB / RB on a page with no other use for them (Achievements' tabs aside): the page before or after among
-    // Achievements, Settings, Extras and Controls, round the end. The Toy Box keeps LB / RB for its seats.
+    // Achievements, Settings, Extras, Controls and Portal, round the end. The Toy Box keeps LB / RB for its seats.
     inline Page PageStep(Page page, int step)
     {
-        constexpr Page Cycle[] = { Page::Achievements, Page::Settings, Page::Extras, Page::Controls };
+        constexpr Page Cycle[] = { Page::Achievements, Page::Settings, Page::Extras, Page::Controls, Page::Portal };
         constexpr int n = int(std::size(Cycle));
         int at = 0;
         for (int i = 0; i < n; i++)

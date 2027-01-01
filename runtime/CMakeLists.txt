@@ -294,7 +294,7 @@ add_library(ArkeyanToybox STATIC host/toybox.cpp host/toybox/add_list.cpp host/t
     host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/start_rows.cpp
     host/toybox/trap_villain.cpp host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
     host/imgui_software.cpp host/commands.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/mouse.cpp
-    host/profiles.cpp host/collection/chests.cpp host/collection/presence.cpp host/portal_prompt.cpp host/touch.cpp)
+    host/profiles.cpp host/collection/chests.cpp host/collection/presence.cpp host/portal_prompt.cpp host/portal_setup.cpp host/touch.cpp)
 target_include_directories(ArkeyanToybox PUBLIC .)
 # The collection, the art and the disc (ArkeyanHostFiles) come from the host: the Xbox host compiles its own.
 target_link_libraries(ArkeyanToybox PUBLIC ArkeyanGlyphDraw ArkeyanRecompGpu ArkeyanNetplay fmt::fmt imgui SDL3::SDL3-static)
@@ -1327,7 +1327,7 @@ target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid SD
 # The Toy Box on the Wii host's event pump, an emulated portal in scratch folders: ./ArkeyanWiiToyboxTest
 add_executable(ArkeyanWiiToyboxTest wii/toybox_test.cpp host/local_portal.cpp write_watch.cpp)
 target_compile_definitions(ArkeyanWiiToyboxTest PRIVATE ARKEYAN_GAME_ID="test")
-target_link_libraries(ArkeyanWiiToyboxTest PRIVATE ArkeyanWiiGpu ArkeyanWiiPortalHid ArkeyanToybox ArkeyanToyboxHost SDL3::Headers)
+target_link_libraries(ArkeyanWiiToyboxTest PRIVATE ArkeyanWiiGpu ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal SDL3::Headers)
 arkeyan_quality(ArkeyanWiiToyboxTest)
 add_executable(ArkeyanWiiHidTest wii/hid_test.cpp)
 target_link_libraries(ArkeyanWiiHidTest PRIVATE ArkeyanWii)

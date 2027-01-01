@@ -94,6 +94,14 @@ int main()
         "the controllers");
     Check(Read(Id::ButtonPictures, config, "a", offer).at == 2, "the older name of the Xbox One pictures");
 
+    // The portal to use: the launcher's three, an older version's two ways to a real one shown as Real.
+    LauncherConfig portal;
+    Check(Values(Read(Id::PortalMode, portal, "a", offer)) == "auto|emulated|real", "the portals");
+    Write(Id::PortalMode, portal, "a", "real");
+    Check(portal["portal"]["mode"] == "real" && Read(Id::PortalMode, portal, "a", offer).at == 2, "a real portal");
+    portal["portal"]["mode"] = "hid";
+    Check(Read(Id::PortalMode, portal, "a", offer).at == 2, "an older version's real portal");
+
     if (g_failures == 0)
         puts("PASS: the settings for the next start");
     return g_failures == 0 ? 0 : 1;

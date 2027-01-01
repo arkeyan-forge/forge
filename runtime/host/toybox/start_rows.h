@@ -19,6 +19,7 @@ namespace startrows
         FourPlayers,
         SharePickups,
         WindowSize,
+        PortalMode,
         PortalOutput,
         AutoOpen,
         KeepCopies,

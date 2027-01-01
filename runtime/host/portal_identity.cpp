@@ -168,6 +168,18 @@ std::string DescribePortal(const char* game, const uint8_t* id, size_t length)
     return text;
 }
 
+PortalRealState RealPortalState(bool connected, const char* game, const uint8_t* id, size_t length)
+{
+    PortalRealState state{ .real = true, .connected = connected };
+    if (!connected || length == 0)
+        return state;
+    const PortalModel* model = FindPortalModel(id, length);
+    state.answered = true;
+    state.model = model != nullptr ? model->name : nullptr;
+    state.verdict = PortalVerdictFor(game, id, length);
+    return state;
+}
+
 bool PortalIdFromReset(const uint8_t* report, size_t size, uint8_t id[4], size_t& length)
 {
     if (size < 3 || report[0] != 'R')

@@ -402,10 +402,12 @@ namespace toybox
         float settingsScroll = 0;
         // The row the list last scrolled to: the wheel's scroll stays until the focus moves (-1: follow it now).
         int settingsFollowed = -1;
-        bool extras = false; // the list shows the Extras page's rows (tweaks, cheats), not Settings'
+        // Whose rows the list shows: Settings', Extras' (tweaks, cheats) or Portal's.
+        look::Page listPage = look::Page::Settings;
         void FocusSettingsRow(int row, int step); // the mouse: focus it, then step -1 / +1 or 0 (do it)
         // A page beside the rail (from the F3 menu, the rail or LB / RB). `fromMenu`: B comes back to the panel.
         void OpenPage(look::Page page);
+        void FollowPortal(); // the Portal page: redrawn when the portal or its setup changes
         look::Page CurrentPage() const; // the page shown (the Toy Box for its own screens)
         bool fromMenu = false; // the full screen was opened from the F3 menu: B goes back to it
         void Leave(); // B on a page beside the rail: back to the F3 menu when it opened it, else close

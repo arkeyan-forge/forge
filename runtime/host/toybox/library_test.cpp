@@ -3,6 +3,7 @@
 // usage: ArkeyanToyboxLibraryTest (SDL's dummy video; scratch folders from ARKEYAN_TEST_DIR or the temp folder)
 #include "host/portal.h"
 #include "host/portal_backend.h"
+#include "host/portal_setup.h"
 #include "host/toybox.h"
 #include "host/toybox/model.h"
 #include "host/toybox_host.h"
@@ -90,6 +91,8 @@ bool PortalSeatWritable(int) { return true; }
 PortalSlotSeen PortalSeen(int) { return {}; }
 PortalLightState PortalLight() { return {}; }
 uint64_t PortalResets() { return 0; }
+PortalRealState PortalReal() { return {}; }
+PortalProblem PortalSystemProblem() { return PortalProblem::None; }
 bool PortalLogEnabled() { return false; }
 int PortalOnlineSlot(int, int) { return -1; }
 bool LoadFigure(const std::string&, FigureData&) { return false; }
@@ -104,8 +107,26 @@ static void SetVariable(const char* name, const std::string& value)
 #endif
 }
 
+// The launcher's answers to the portal's setup (its portal_driver.h): anything else is a refusal.
+static void CheckSetupAnswers()
+{
+    using portalsetup::FromExitCode, portalsetup::State;
+    CHECK(FromExitCode(0x20000001) == State::Done && FromExitCode(0x20000002) == State::Replug);
+    CHECK(FromExitCode(0x20000003) == State::Gone && FromExitCode(0x20000004) == State::NoDriver);
+    CHECK(FromExitCode(0x20000006) == State::Declined && FromExitCode(0x20000007) == State::Late);
+    for (uint32_t other : { 0u, 1u, 0x20000000u, 0x20000005u, 0x20000008u, 0xC0000005u })
+        CHECK(FromExitCode(other) == State::Refused);
+    // Nothing to ask without a launcher, or with a path that is not one.
+    CHECK(!portalsetup::Available());
+    SetVariable("ARKEYAN_LAUNCHER_EXE", "launcher.exe");
+    CHECK(!portalsetup::Available());
+    portalsetup::Start();
+    CHECK(portalsetup::Now() == State::Idle);
+}
+
 int main()
 {
+    CheckSetupAnswers();
     const char* base = getenv("ARKEYAN_TEST_DIR"); // NOLINT(concurrency-mt-unsafe)
     std::filesystem::path scratch =
         std::filesystem::path(base != nullptr ? base : std::filesystem::temp_directory_path().string()) /
