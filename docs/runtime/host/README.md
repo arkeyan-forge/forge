@@ -19,6 +19,7 @@ runtime's own first-run window. The window, input and audio output are covered i
 | `runtime/host/collection/` | the shared collection: catalogue, collection, icons, json, datadir, save backups; the achievements' XDBF reader and cache (`achievements`), the unlocks and play time (`progress`) |
 | `runtime/host/toybox.cpp`, `runtime/host/toybox/{model,draw}.*`, `runtime/host/imgui_software.cpp` | the Toy Box |
 | `runtime/host/toybox_link.*`, `toybox_socket.*`, `toybox_remote.*` | the link to the launcher's Toy Box window ([toybox_link.md](toybox_link.md)) |
+| `runtime/host/room_link.*`, `room_client.*`, `toybox/room_rows.h` | the online room in F3, kept by the launcher ([netplay.md](netplay.md#the-room-in-the-games-menu-xbox)) |
 | (design, 0.10.0) | online play in input lockstep, the deterministic netplay mode, rooms ([netplay.md](netplay.md)) |
 | `runtime/host/art/` | the disc's pictures (Lux `strm`/APKF, Alchemy IGA/IGZ, Xenos texture decoding, the PNG cache) |
 | `runtime/host/profiles.*`, `runtime/kernel/xam_user.cpp` | the player profiles (name, picture, XUID) served as the console's gamer profiles |

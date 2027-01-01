@@ -50,7 +50,9 @@ can keep playing, but nothing will be saved.** The guest's game save becomes rea
 locally owned figures still retain their progress. Timeout or a lost connection has the same solo continuation;
 desync still ends the game. See [netplay.md](netplay.md#step-3-session-setup-game-side).
 
-In solo play **Play online** asks **Close the game and open Online in the launcher?** Confirmation writes
+In solo play **Play online** opens the **Online** page, below, when the launcher that started the game keeps rooms for it
+([netplay.md](netplay.md#the-room-in-the-games-menu-xbox)). Without one (a game started by hand, Android, a launcher before
+0.10.4) it asks **Close the game and open Online in the launcher?** Confirmation writes
 `<save dir>/open-online.txt`, containing the game id and one newline, and takes the normal quit-to-launcher path.
 A failed marker write keeps the game open and reports the failure.
 A game without online sessions (`Adapter::playOnline` false) has no such row.
@@ -66,17 +68,25 @@ Up and Down move (round the ends), A or Enter does the row, B or Esc closes; the
 it, a click does it. Toasts show on the left of the panel, over the game.
 
 **The pages beside the rail** (`Model::OpenPage`, `look::Page`): the rail on the left lists Toy Box, Achievements, Settings,
-Extras, Controls, Portal and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), then
+Extras, Controls, Portal, Performance and Online (the page shown is lit in the accent; Performance has a dot while the debug screen is on; Online only with a launcher that keeps rooms), then
 under a line **Report a problem** (the Report dialog over the page shown, so the Toy Box opened alone reaches it; not on a host
 with no F3 menu), the profile at its bottom; a click on a row opens it. **The pad** reaches it too (`Model::railFocus`): **Left** from a page's
 leftmost element (the Toy Box's first seat, grid column, search field or empty state; Achievements' first column; Controls'
 first column; a Settings row with no value to change, the others keep Left for their value) puts the focus ring on the rail's
-row of the page shown; **Up / Down** walk the eight rows, **A** opens one, **Right** or **B** give the focus back to the page,
+row of the page shown; **Up / Down** walk its rows, **A** opens one, **Right** or **B** give the focus back to the page,
 where it was (the Toy Box stays open); the page's own focus ring hides and the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
-after among Achievements, Settings, Extras, Controls and Portal (`look::PageStep`), except where they already mean something: the Toy Box's
+after among Achievements, Settings, Extras, Controls, Portal and Online (`look::PageStep`), except where they already mean something: the Toy Box's
 seats, Achievements' tabs. Performance turns the debug screen on (Compact) and goes back to the game to show it; on again, it
 turns it off.
+
+**Online** (`AddRoomRows`; which row shows when: `toybox/room_rows.h`) is a list like Settings. With no room: **Open a room**,
+**Join a room** (the keyboard page, filled with the clipboard's text when it can be a code), **Open my router** and
+**Cross-platform sessions**. In a room: **Your friend** (here, ready, their figures), **I'm ready** (asks first: the game
+closes at the start, and what it has not saved is lost), **Start** (host), **Your figures** (the Toy Box), **Copy the room
+code**, **Show the code** (off each time the page opens: a stream must not show it), **New code** while nobody is in,
+**Connection** and **Leave the room**. What went wrong, in the launcher's words, comes first in the focused row's help, and
+as a toast.
 
 **Settings** (`Screen::Settings`, `DrawSettings`, `Model::SettingsRows`): one list in sections (Game, Video,
 Audio, Toy Box, Debug; French Jeu, Vidéo, Audio, Toy Box, Débogage) as headings; the focused row shows its value as a stepper (the value between

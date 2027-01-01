@@ -292,6 +292,7 @@ arkeyan_quality(ArkeyanGlyphDraw)
 add_library(ArkeyanToybox STATIC host/toybox.cpp host/toybox/add_list.cpp host/toybox/draw.cpp host/toybox/grid.cpp
     host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/start_rows.cpp
     host/toybox/trap_villain.cpp host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
+    host/room_link.cpp host/room_client.cpp
     host/imgui_software.cpp host/commands.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/mouse.cpp
     host/profiles.cpp host/collection/chests.cpp host/collection/presence.cpp host/portal_prompt.cpp host/portal_setup.cpp host/touch.cpp)
 target_include_directories(ArkeyanToybox PUBLIC .)
@@ -1092,6 +1093,16 @@ target_include_directories(ArkeyanToyboxLinkTest PRIVATE .)
 target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ArkeyanArtReader)
 if(WIN32)
     target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ws2_32)
+endif()
+
+# The online room's link: its messages and the game's end on the loopback, with a small launcher of the test, and when the rows
+# of the F3 > Online page show (no game data needed): ./ArkeyanRoomLinkTest
+add_executable(ArkeyanRoomLinkTest host/room_link_test.cpp host/room_link.cpp host/room_client.cpp host/toybox_link.cpp
+    host/toybox_socket.cpp)
+target_include_directories(ArkeyanRoomLinkTest PRIVATE .)
+target_link_libraries(ArkeyanRoomLinkTest PRIVATE ArkeyanArtReader)
+if(WIN32)
+    target_link_libraries(ArkeyanRoomLinkTest PRIVATE ws2_32)
 endif()
 
 # RecompLauncher's channel (host/recomp_achievements.h): unlocks, saves loaded, Casual, a connection lost, against a small

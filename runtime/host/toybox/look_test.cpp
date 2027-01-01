@@ -178,6 +178,7 @@ int main()
     CHECK(PageStep(Page::Controls, 1) == Page::Portal && PageStep(Page::Portal, -1) == Page::Controls);
     CHECK(PageStep(Page::Portal, 1) == Page::Achievements && PageStep(Page::Achievements, -1) == Page::Portal);
     CHECK(PageStep(Page::ToyBox, 1) == Page::Settings);
+    CHECK(PageStep(Page::Portal, 1, true) == Page::Online && PageStep(Page::Online, 1, true) == Page::Achievements);
 
     // Settings: the list scrolls only as far as the focused row needs, never past its ends.
     CHECK(ListScroll(0, 50, 900, 500, 0) == 0); // the first row: no scroll
