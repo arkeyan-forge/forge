@@ -182,7 +182,7 @@ for game in "${games[@]}"; do
     case $game in
         ssa) [ -n "${SSA_ISO:-}" ] && play ssa 100 "$ssa_press" ARKEYAN_LEVEL=level_027 ;;
         giants) [ -n "${GIANTS_ISO:-}" ] && { play giants 100 "$(python3 -I "$root/tools/regress/giants_press.py" 100)"
-            live giants 95 "$(python3 -I "$root/tools/regress/giants_press.py" 95)" 7; } ;;
+            live giants 95 "$(python3 -I "$root/tools/regress/giants_press.py" 95)" 10; } ;;
         swapforce) [ -n "${SWAPFORCE_ISO:-}" ] && play swapforce 90 "$swapforce_press" ARKEYAN_PORTAL_PLACE=new:9 ;;
         trapteam) [ -n "${TRAPTEAM_ISO:-}" ] && route trapteam trapteam_chapters TRAPTEAM_ISO ;;
         superchargers) [ -n "${SUPERCHARGERS_ISO:-}" ] && route superchargers superchargers_lobby SUPERCHARGERS_ISO ;;

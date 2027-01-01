@@ -120,6 +120,26 @@ namespace
         CHECK(fs::exists(request));
         fs::remove_all(folder, error);
 
+        // The game's menu: nothing to ask before a slot is known, then one chest at a time up to the limit.
+        chests::Folder menu(folder);
+        CHECK(!menu.Waiting(Kinds) && !menu.Ask(0, 1, Kinds));
+        CHECK(menu.WriteStatus({ 1, { 90, 0, 0 }, 6 }, Kinds));
+        CHECK(menu.Waiting(Kinds) == (chests::Request{ 1, { 0, 0, 0 } }));
+        CHECK(!menu.Ask(1, -1, Kinds) && !fs::exists(request));
+        CHECK(menu.Ask(1, 1, Kinds) && menu.Ask(1, 1, Kinds) && menu.Ask(2, 1, Kinds));
+        CHECK(!menu.Ask(0, 1, Kinds)); // 96 in the pile, 3 waiting
+        CHECK(menu.Waiting(Kinds) == (chests::Request{ 1, { 0, 2, 1 } }));
+        CHECK(menu.Ask(1, -1, Kinds));
+        claimed = menu.Claim(1, Kinds);
+        CHECK(claimed && claimed->counts == (std::vector<int>{ 0, 1, 1 }));
+        // The last one taken back leaves no file; those the launcher asked for another slot are left alone.
+        CHECK(menu.Ask(0, 1, Kinds) && menu.Ask(0, -1, Kinds) && !fs::exists(request));
+        WriteText(request, "slot=2\nsmall=3\n");
+        CHECK(menu.Waiting(Kinds)->slot == 2 && !menu.Ask(0, 1, Kinds) && !menu.Ask(0, -1, Kinds));
+        CHECK(savebackup::ReadFile(request) == "slot=2\nsmall=3\n");
+        CHECK(std::distance(fs::directory_iterator(folder), fs::directory_iterator()) == 2); // nothing left behind
+        fs::remove_all(folder, error);
+
         // No folder (no player folder known): nothing written, nothing claimed.
         chests::Folder none{ fs::path() };
         CHECK(!none.WriteStatus(pile, Kinds));
