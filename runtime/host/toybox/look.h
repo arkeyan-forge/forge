@@ -195,6 +195,7 @@ namespace toybox::look
         Controls,
         Portal, // the real portal: Settings' list, other rows
         Performance,
+        Online, // the online room: Settings' list, other rows. Last: only behind a launcher that keeps the room
         Count
     };
     constexpr float RailWidth = 232, RailPadTop = 28, RailPadX = 16, RailRowHeight = 46, RailGap = 6;
@@ -213,11 +214,13 @@ namespace toybox::look
     inline float FooterTop() { return CanvasHeight() - FooterHeight; }
 
     // LB / RB on a page with no other use for them (Achievements' tabs aside): the page before or after among
-    // Achievements, Settings, Extras, Controls and Portal, round the end. The Toy Box keeps LB / RB for its seats.
-    inline Page PageStep(Page page, int step)
+    // Achievements, Settings, Extras, Controls, Portal and, when it is there, Online, round the end. The Toy Box keeps
+    // LB / RB for its seats.
+    inline Page PageStep(Page page, int step, bool online = false)
     {
-        constexpr Page Cycle[] = { Page::Achievements, Page::Settings, Page::Extras, Page::Controls, Page::Portal };
-        constexpr int n = int(std::size(Cycle));
+        constexpr Page Cycle[] = { Page::Achievements, Page::Settings, Page::Extras, Page::Controls, Page::Portal,
+            Page::Online };
+        const int n = int(std::size(Cycle)) - (online ? 0 : 1);
         int at = 0;
         for (int i = 0; i < n; i++)
             if (Cycle[i] == page)

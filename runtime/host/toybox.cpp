@@ -27,6 +27,7 @@
 #include "host/toybox/look.h"
 #include "host/toybox/wheel_keys.h"
 #include "host/toybox/wheel_stick.h"
+#include "host/room_client.h"
 #include "host/toybox_remote.h"
 #include "vfs.h"
 #include <SDL3/SDL.h>
@@ -895,6 +896,8 @@ void ToyboxInit(SDL_Window* window)
     LoadScript();
     // The launcher's Toy Box window talks to this game (host/toybox_remote.h).
     toyboxremote::Start(PortalSessionFolder(), ToyboxGameId());
+    if (game::Current().playOnline && !netplay::Online())
+        roomclient::Start(ToyboxGameId());
     fprintf(stderr,
         "[toybox] hold %s or View: quick swap wheel; %s or View + Y: the Toy Box; F3 or View + Start: the game menu\n",
         SDL_GetScancodeName(g_keys.tab ? SDL_SCANCODE_TAB : g_keys.open), SDL_GetScancodeName(g_keys.open));

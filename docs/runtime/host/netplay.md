@@ -622,7 +622,8 @@ figures keep the normal handoff.
 Every session end writes `<ARKEYAN_SAVE_DIR>/online-ended.txt` as `reason=<code>`, including solo continuation: **quit**
 for a peer's leave, **timeout** for a timeout or lost connection, **desync** for a failed repair. Startup refusal and
 other end codes remain `protocol`, `game`, `image`, `runtime`, `platform`, `fps`, `seats`, `password`, `transport` and `invalid`. Setup removes a stale end
-marker. In solo F3, **Play online** confirms before writing `<save dir>/open-online.txt` (the game id and newline)
+marker. In solo F3, **Play online** opens the room's page ([below](#the-room-in-the-games-menu-xbox)) or, without a
+launcher that keeps rooms, confirms before writing `<save dir>/open-online.txt` (the game id and newline)
 and posting the normal quit event, so the launcher can open this game's Online page.
 
 [V] Tests were added before implementation, failing first against the missing protocol, statistics, continuation,
@@ -1238,6 +1239,25 @@ and 7.7 ms (scale 1 and 2). Alone at scale 1 the render thread waited 4.6 ms a f
 
 Not measured yet: two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
 refreshes), the other five games.
+
+## The room in the game's menu [Xbox]
+
+F3 > Online opens or joins a room without the launcher's window. The launcher that started the game keeps the room (its
+`Lobby`, its router request, its codes); the game draws it and sends what the player does.
+
+- **The link** (`host/room_link.h`, the same file in the launcher): the launcher listens on the loopback and gives the game
+  `ARKEYAN_ROOM_LINK="<port> <token>"`; `roomclient` (`host/room_client.h`, one thread) connects and says hello with the
+  version, the token and the game's id. Refused or dropped, the page goes and "Play online" quits to the launcher as
+  before. An online session gets no link: its room is over.
+- **The messages**: the game sends actions (`host`, `join`, `leave`, `ready`, `start`, `newcode`, `router`, `cross`); the
+  launcher sends the whole room each time it changes, toasts, and `open` when the page must show by itself (a room set up
+  again after a session).
+- **The start**: the host's launcher closes its game, reads the save, the figures and the settings again and sends them if they
+  changed, then starts the session; the guest's closes its game on the host's start. So the session has what the
+  player last saved. What the game had not saved is lost, which "I'm ready" says.
+- **The room closes** when the game quits with nothing started.
+
+`ArkeyanRoomLinkTest`: the messages both ways, a refused version, a dropped connection, which rows show.
 
 ## Testing a bad network
 

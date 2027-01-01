@@ -15,6 +15,8 @@
 #include "host/profiles.h"
 #include "host/portal.h"
 #include "host/portal_setup.h"
+#include "host/room_client.h"
+#include "host/toybox/room_rows.h"
 #include "host/screen_places.h"
 #include "netplay/session_runtime.h"
 #include <SDL3/SDL.h>
@@ -79,6 +81,8 @@ namespace toybox
             PortalTest, // the Portal page's: no section
             PortalUse,
             PortalSetup,
+            RoomFirst, // the Online page's, in roomrows::Row's order
+            RoomLast = RoomFirst + int(roomrows::Row::Count) - 1,
             RowCount
         };
 
@@ -221,7 +225,8 @@ namespace toybox
         bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
         look::Page PageOf(int row)
         {
-            return row >= PortalTest                      ? look::Page::Portal
+            return row >= RoomFirst                       ? look::Page::Online
+                   : row >= PortalTest                    ? look::Page::Portal
                    : row >= SkipIntro && row <= ChestLast ? look::Page::Extras
                                                           : look::Page::Settings;
         }
@@ -316,6 +321,15 @@ namespace toybox
                     "Vos figurines sont dans la Toy Box. Pour un vrai portail, branchez-le et relancez le jeu.") };
         }
 
+        // The Online page: the room as the launcher last said it, changed between two draws only (Model::FollowRoom).
+        roomlink::Room g_room;
+        bool g_showRoomCode = false;
+
+        bool RoomRowShown(int row)
+        {
+            return row < RoomFirst || (row <= RoomLast && roomrows::Shown(roomrows::Row(row - RoomFirst), g_room));
+        }
+
         const char* PortalSetupText()
         {
             switch (portalsetup::Now())
@@ -356,7 +370,7 @@ namespace toybox
             const bool noCheats = (v.cheatsOffered & cheats::All) == 0 && !v.completeSaveOffered;
             std::vector<int> shown;
             for (int row = 0; row < RowCount; row++)
-                if (PageOf(row) == page && (row != PortalSetup || PortalSetupShown()) &&
+                if (PageOf(row) == page && (row != PortalSetup || PortalSetupShown()) && RoomRowShown(row) &&
                     (row != NoCheats || noCheats) && (row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
                     (row != PortalSound || gamemenu::Current().portalSoundShown) &&
                     (row != Screens || gamemenu::Current().screensTitle != nullptr) &&
@@ -630,6 +644,11 @@ namespace toybox
                 const bool again = playOnline && netplay::SessionContinues();
                 if (playOnline && online)
                     return;
+                if (playOnline && !again && roomclient::Available())
+                {
+                    OpenPage(look::Page::Online);
+                    return;
+                }
                 Ask({ again        ? L("Close the game and play together again?", "Fermer le jeu et rejouer ensemble ?")
                       : playOnline ? L("Close the game and open Online in the launcher?",
                                          "Fermer le jeu et ouvrir En ligne dans le launcher ?")
@@ -724,6 +743,7 @@ namespace toybox
         case look::Page::Settings:
         case look::Page::Extras:
         case look::Page::Portal:
+        case look::Page::Online:
             open = true;
             screen = Screen::Settings;
             listPage = page;
@@ -734,9 +754,11 @@ namespace toybox
             fprintf(stderr, "[gamemenu] %s opened\n",
                 page == look::Page::Extras   ? "extras"
                 : page == look::Page::Portal ? "portal"
+                : page == look::Page::Online ? "online"
                                              : "settings");
             if (page == look::Page::Portal)
                 LookAtPortal();
+            g_showRoomCode = false;
             break;
         case look::Page::Controls: OpenCommands(); break;
         case look::Page::Performance:
@@ -767,8 +789,64 @@ namespace toybox
         m_dirty = true;
     }
 
-    // The other pages are the F3 menu's.
-    int Model::RailPages() const { return ToyboxHasGameMenu() ? int(look::Page::Count) : 1; }
+    void Model::FollowRoom()
+    {
+        if (roomclient::TakeOpen())
+        {
+            OpenMenu();
+            OpenPage(look::Page::Online);
+        }
+        const bool shown = open && screen == Screen::Settings && listPage == look::Page::Online;
+        for (std::string text; roomclient::TakeToast(text);)
+            Toast(text, 5);
+        roomlink::Room room;
+        if (!roomclient::TakeRoom(room))
+        {
+            if (shown && !roomclient::Available())
+                OpenMenu(); // the launcher is gone, and the room with it
+            return;
+        }
+        // The focus stays on its row while others come and go; a row that went gives it to the first.
+        const std::vector<int> before = shown ? ShownRows(listPage) : std::vector<int>();
+        const std::string note = g_room.note;
+        g_room = std::move(room);
+        if (!shown)
+            return;
+        const std::vector<int> after = ShownRows(listPage);
+        const auto at = settingsRow < int(before.size())
+                            ? std::find(after.begin(), after.end(), before[size_t(settingsRow)])
+                            : after.end();
+        settingsRow = at != after.end() ? int(at - after.begin()) : 0;
+        if (!g_room.note.empty() && g_room.note != note)
+            Toast(g_room.note, 8);
+        m_dirty = true;
+    }
+
+    void Model::OpenRoomCode()
+    {
+        NameEntry entry;
+        entry.purpose = NameEntry::Purpose::RoomCode;
+        entry.title = L("ROOM CODE", "CODE DU SALON");
+        char* clipboard = SDL_GetClipboardText();
+        entry.text = clipboard != nullptr ? roomrows::CodeIn(clipboard) : std::string();
+        SDL_free(clipboard);
+        if (entry.text.empty())
+            entry.text = g_room.code;
+        entry.limit = 259; // the longest code
+        entry.done = [this](bool keep, const std::string& text) {
+            screen = Screen::Settings;
+            if (keep && !text.empty())
+                roomclient::Send({ "join", { text } });
+        };
+        OpenName(entry);
+        name.shift = true;
+    }
+
+    // The other pages are the F3 menu's; Online, the last, needs a launcher that keeps the room.
+    int Model::RailPages() const
+    {
+        return ToyboxHasGameMenu() ? int(look::Page::Count) - (roomclient::Available() ? 0 : 1) : 1;
+    }
 
     int Model::RailRows() const { return RailPages() + (ToyboxHasGameMenu() ? 1 : 0); }
 
@@ -957,6 +1035,73 @@ namespace toybox
         return rows;
     }
 
+    namespace
+    {
+        void AddRoomRows(std::vector<MenuRow>& rows)
+        {
+            using roomrows::Row;
+            using State = roomlink::Room::State;
+            const roomlink::Room& room = g_room;
+            auto set = [&](Row which, MenuRow::Kind kind, const char* label, std::string value, std::string help) {
+                MenuRow& row = rows[size_t(RoomFirst) + size_t(which)];
+                row.kind = kind;
+                row.label = label;
+                row.value = std::move(value);
+                row.help = std::move(help);
+            };
+            using Kind = MenuRow::Kind;
+            // What went wrong comes first, on the rows the focus is likely on.
+            const std::string note = room.note.empty() ? std::string() : room.note + " ";
+            const std::string& name = room.friendName;
+            set(Row::Host, Kind::Action, L("Open a room", "Ouvrir un salon"), "",
+                note + L("You get a code to send to your friend. The session uses your save.",
+                           "Vous recevez un code à envoyer à votre ami. La session utilise votre sauvegarde."));
+            set(Row::Join, Kind::Action, L("Join a room", "Rejoindre un salon"), "",
+                note + L("With the code your friend sent you. Copy it first: it is filled in for you.",
+                           "Avec le code envoyé par votre ami. Copiez-le d'abord : il sera déjà rempli."));
+            set(Row::Friend, Kind::Action, L("Your friend", "Votre ami"),
+                room.state == State::Connecting ? L("Connecting...", "Connexion...")
+                : room.state == State::Starting ? L("Starting...", "Lancement...")
+                : !room.friendHere              ? L("Not here yet", "Pas encore là")
+                : room.friendReady              ? L("Ready", "Prêt")
+                                                : L("Not ready", "Pas prêt"),
+                note + (!room.friendHere ? std::string(L("Keep this game open. You can play while you wait.",
+                                               "Gardez ce jeu ouvert. Vous pouvez jouer en attendant."))
+                           : room.friendFigures.empty() ? name
+                                                        : name + ": " + room.friendFigures));
+            set(Row::Ready, Kind::Toggle, L("I'm ready", "Je suis prêt"), OnOff(room.ready),
+                note + L("The game closes when the session starts. Save first.",
+                           "Le jeu se ferme au début de la session. Sauvegardez d'abord."));
+            set(Row::Start, Kind::Action, L("Start", "Commencer"), "",
+                L("Both games start again, together.", "Les deux jeux redémarrent, ensemble."));
+            if (!room.canStart)
+                rows[size_t(RoomFirst) + size_t(Row::Start)].unavailable =
+                    L("Both players must be ready.", "Les deux joueurs doivent être prêts.");
+            set(Row::Figures, Kind::Action, L("Your figures", "Vos figurines"), "",
+                L("Player 1's figures on your portal come with you.",
+                    "Les figurines du joueur 1 sur votre portail viennent avec vous."));
+            set(Row::Code, Kind::Action, L("Copy the room code", "Copier le code du salon"),
+                room.code.empty() ? L("Getting it...", "En cours...") : "",
+                L("It holds your addresses: send it only to your friend.",
+                    "Il contient vos adresses : envoyez-le seulement à votre ami."));
+            set(Row::ShowCode, Kind::Toggle, L("Show the code", "Afficher le code"), OnOff(g_showRoomCode),
+                g_showRoomCode ? roomrows::Spaced(room.code)
+                               : std::string(L("To read it out, with no keyboard.", "Pour le dicter, sans clavier.")));
+            set(Row::NewCode, Kind::Action, L("New code", "Nouveau code"), "",
+                L("The old code stops working.", "L'ancien code ne marche plus."));
+            set(Row::Connection, Kind::Action, L("Connection", "Connexion"), room.connection,
+                L("The time to your friend's device and back.", "Le temps d'un aller-retour jusqu'à l'appareil de "
+                                                                "votre ami."));
+            set(Row::Router, Kind::Toggle, L("Open my router", "Ouvrir mon routeur"), OnOff(room.router),
+                L("Lets friends outside your home in. Most routers allow it.",
+                    "Laisse entrer vos amis de l'extérieur. La plupart des routeurs l'acceptent."));
+            set(Row::Cross, Kind::Toggle, L("Cross-platform sessions", "Sessions entre systèmes"), OnOff(room.cross),
+                L("Play with a friend on another system. Not tested yet: both must turn it on.",
+                    "Jouer avec un ami sur un autre système. Pas encore testé : chacun doit l'activer."));
+            set(Row::Leave, Kind::Action, L("Leave the room", "Quitter le salon"), "", "");
+        }
+    }
+
     std::vector<MenuRow> Model::MenuRows() const
     {
         using Kind = MenuRow::Kind;
@@ -1010,6 +1155,7 @@ namespace toybox
         rows[PortalSetup] = row(Kind::Action, L("Set up the portal", "Configurer le portail"),
             portalsetup::Now() == portalsetup::State::Running ? L("Setting up...", "Configuration...") : "",
             PortalSetupText());
+        AddRoomRows(rows);
         rows[Commands] = row(Kind::Action, L("Commands", "Commandes"), "",
             L("The keyboard, pad and mouse keys of the game.",
                 "Les touches du clavier, de la manette et de la souris."));
@@ -1265,7 +1411,7 @@ namespace toybox
             break;
         case Command::PreviousSection:
         case Command::NextSection:
-            OpenPage(look::PageStep(CurrentPage(), command == Command::NextSection ? 1 : -1));
+            OpenPage(look::PageStep(CurrentPage(), command == Command::NextSection ? 1 : -1, roomclient::Available()));
             break;
         case Command::Back: Leave(); break;
         default: break;
@@ -1387,6 +1533,59 @@ namespace toybox
             if (step == 0)
                 portalsetup::Start();
             return;
+        case RoomFirst + int(roomrows::Row::Host):
+            if (step == 0)
+                roomclient::Send({ "host", {} });
+            return;
+        case RoomFirst + int(roomrows::Row::Join):
+            if (step == 0)
+                OpenRoomCode();
+            return;
+        case RoomFirst + int(roomrows::Row::Ready):
+            if (g_room.ready)
+            {
+                roomclient::Send({ "ready", { "0" } });
+                return;
+            }
+            Ask({ L("Ready to start?", "Prêt à commencer ?"),
+                L("The game closes when the session starts. What it has not saved is lost.",
+                    "Le jeu se ferme au début de la session. Ce qu'il n'a pas enregistré est perdu."),
+                { L("I'm ready", "Je suis prêt"), L("Not yet", "Pas encore") }, 1, false, [](int choice) {
+                    if (choice == 0)
+                        roomclient::Send({ "ready", { "1" } });
+                } });
+            return;
+        case RoomFirst + int(roomrows::Row::Start):
+            if (step == 0 && g_room.canStart)
+                roomclient::Send({ "start", {} });
+            return;
+        case RoomFirst + int(roomrows::Row::Figures):
+            if (step == 0)
+                OpenPage(look::Page::ToyBox);
+            return;
+        case RoomFirst + int(roomrows::Row::Code):
+            if (step == 0 && !g_room.code.empty())
+                Toast(SDL_SetClipboardText(g_room.code.c_str())
+                          ? L("Room code copied: paste it in a message to your friend",
+                                "Code copié : collez-le dans un message à votre ami")
+                          : L("Could not copy the code", "Impossible de copier le code"),
+                    5);
+            return;
+        case RoomFirst + int(roomrows::Row::ShowCode): g_showRoomCode = !g_showRoomCode; return;
+        case RoomFirst + int(roomrows::Row::NewCode):
+            if (step == 0)
+                roomclient::Send({ "newcode", {} });
+            return;
+        case RoomFirst + int(roomrows::Row::Router):
+            roomclient::Send({ "router", { g_room.router ? "0" : "1" } });
+            return;
+        case RoomFirst + int(roomrows::Row::Cross): roomclient::Send({ "cross", { g_room.cross ? "0" : "1" } }); return;
+        case RoomFirst + int(roomrows::Row::Leave):
+            if (step == 0)
+                roomclient::Send({ "leave", {} });
+            return;
+        case RoomFirst + int(roomrows::Row::Friend):
+        case RoomFirst + int(roomrows::Row::Connection): return; // only say how it is
         default:
             if (const auto* start = StartRowOf(row))
             {
@@ -1672,7 +1871,8 @@ namespace toybox
             break;
         case Command::PreviousSection:
         case Command::NextSection:
-            OpenPage(look::PageStep(look::Page::Controls, command == Command::NextSection ? 1 : -1));
+            OpenPage(look::PageStep(
+                look::Page::Controls, command == Command::NextSection ? 1 : -1, roomclient::Available()));
             break;
         case Command::Accept:
             if (commandRow > 0 && commandRow <= rowCount)

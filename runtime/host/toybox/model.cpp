@@ -1701,6 +1701,7 @@ namespace toybox
             RefreshSeats(now);
             FollowRealCopies();
             FollowPortal();
+            FollowRoom();
             std::optional<presence::Toy> playerOne;
             for (size_t i = 0; i < seats.size(); i++)
             {

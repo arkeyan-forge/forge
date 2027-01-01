@@ -24,7 +24,7 @@ tests="-DARKEYAN_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=cla
 # Left out under amd64 emulation (Rosetta), all run natively by the macos job (2026-11-15): the Toy Box link's timed
 # socket exchanges miss their deadlines; Rosetta's posix_spawn starts a missing program and exits it 127 instead of
 # returning ENOENT (the builder's process test, 2026-12-17).
-emulated='ArkeyanToyboxLinkTest|ArkeyanBuilderProcessTest'
+emulated='ArkeyanToyboxLinkTest|ArkeyanRoomLinkTest|ArkeyanBuilderProcessTest'
 # The tests run four at a time, the timing checks alone (RUN_SERIAL). A test that fails runs once more, alone, at the
 # end: a timing check can miss its deadline while the other jobs of tools/ci/run.sh load the machine. By name, as
 # --rerun-failed goes by test number and -E numbers the tests otherwise: it ran the wrong tests (ctest 3.28).

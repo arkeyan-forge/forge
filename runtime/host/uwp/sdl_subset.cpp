@@ -374,6 +374,7 @@ bool SDL_PushEvent(SDL_Event*) { return false; }
 
 // The console's text is never copied anywhere, and it has no browser.
 bool SDL_SetClipboardText(const char*) { return false; }
+char* SDL_GetClipboardText(void) { return nullptr; }
 bool SDL_OpenURL(const char*) { return false; }
 
 // The UWP host has no keyboard hotkeys: watchers are never called.

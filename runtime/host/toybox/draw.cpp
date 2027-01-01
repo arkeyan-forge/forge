@@ -467,7 +467,8 @@ namespace toybox
             Quit,
             Lock,
             Plus,
-            Portal
+            Portal,
+            Friends
         };
 
         void DrawIcon(Icon icon, ImVec2 c, float size, uint32_t rgb, float stroke = 2, int alpha = 255)
@@ -552,6 +553,12 @@ namespace toybox
             case Icon::Plus:
                 line(5, 12, 19, 12);
                 line(12, 5, 12, 19);
+                break;
+            case Icon::Friends: // two heads and their shoulders
+                arc(9, 8, 3.5f, 0, 2 * Pi);
+                arc(9, 20, 6, Pi, 2 * Pi);
+                arc(16.5f, 8.5f, 3, -Pi / 2, Pi / 2);
+                arc(16, 20, 5.5f, -Pi / 3, 0);
                 break;
             case Icon::Portal: // seen from above: its rim and where the figures stand
                 arc(12, 12, 9.5f, 0, 2 * Pi);
@@ -1399,10 +1406,10 @@ namespace toybox
                 size -= 1;
             Text(g_title, size, ImVec2(x + 12, RailPadTop), Look::Accent, title);
             static const Icon Icons[] = { Icon::ToyBox, Icon::Trophy, Icon::Sliders, Icon::Plus, Icon::Gamepad,
-                Icon::Portal, Icon::Activity };
+                Icon::Portal, Icon::Activity, Icon::Friends };
             const std::string labels[] = { "Toy Box", L("Achievements", "Succès"), L("Settings", "Réglages"),
                 L("Extras", "Bonus"), L("Controls", "Commandes"), L("Portal", "Portail"),
-                L("Performance", "Performances") };
+                L("Performance", "Performances"), L("Online", "En ligne") };
             const Page current = model.CurrentPage();
             for (int i = 0; i < model.RailPages(); i++)
             {
@@ -4345,13 +4352,24 @@ namespace toybox
             ImVec2 fmin(160, y), fmax(1120, y + 64);
             Box(fmin, fmax, Look::Field, Look::Gold, 14, 3);
             std::string before = name.text.substr(0, name.cursor);
-            float tx = fmin.x + 20, ty = y + 32 - Measure(g_black, 28, "Ag").y / 2;
+            float right = fmax.x - 20;
+            if (name.purpose != NameEntry::Purpose::RoomCode) // a pasted code has the length it has
+            {
+                char limit[64];
+                snprintf(limit, sizeof(limit), L("up to %d characters", "jusqu'à %d caractères"), int(name.limit));
+                right = fmax.x - 16 - Measure(g_bold, 13, limit).x;
+                TextMiddle(g_bold, 13, right, y + 32, Look::TextDimmer, limit);
+                right -= 12;
+            }
+            // A text longer than the field slides to keep the cursor in it.
+            const float left = fmin.x + 20, typed = Measure(g_black, 28, before).x;
+            const float tx = left - std::max(0.0f, typed + 4 - (right - left));
+            const float ty = y + 32 - Measure(g_black, 28, "Ag").y / 2;
+            g_draw->PushClipRect(ImVec2(left - 2, fmin.y), ImVec2(right, fmax.y), true);
             Text(g_black, 28, ImVec2(tx, ty), Look::Text, name.text);
-            float caret = tx + Measure(g_black, 28, before).x + 1;
+            const float caret = tx + typed + 1;
             Fill(ImVec2(caret, y + 14), ImVec2(caret + 3, y + 50), Look::Gold);
-            char limit[64];
-            snprintf(limit, sizeof(limit), L("up to %d characters", "jusqu'à %d caractères"), int(name.limit));
-            TextMiddle(g_bold, 13, fmax.x - 16 - Measure(g_bold, 13, limit).x, y + 32, Look::TextDimmer, limit);
+            g_draw->PopClipRect();
             y += 86;
             if (!name.suggestions.empty())
             {
@@ -4910,7 +4928,7 @@ namespace toybox
                     Icon::Activity, Icon::Flag, Icon::Quit };
                 const bool quit = i == Model::MainQuit, small = i >= MainSmallFrom;
                 const uint32_t ink = quit ? Colour::DangerText : small ? Colour::TextSoft : Colour::Text;
-                DrawIcon(i == Model::MainPlayOnline ? Icon::Activity : Icons[i], ImVec2(a.x + 16 + 10, cy), 20, ink);
+                DrawIcon(i == Model::MainPlayOnline ? Icon::Friends : Icons[i], ImVec2(a.x + 16 + 10, cy), 20, ink);
                 TextMiddle(focused ? g_black : g_bold, small ? 15 : 16, a.x + 16 + 20 + 14, cy, ink,
                     Fit(g_black, 16, row.label, b.x - a.x - 140));
                 if (row.kind == MenuRow::Kind::Toggle)
@@ -4949,7 +4967,7 @@ namespace toybox
             }
         }
 
-        // The Settings, Extras and Portal pages: one list in groups (the focused row's value as a stepper), and what the
+        // The Settings, Extras, Portal and Online pages: one list in groups (the focused row's value as a stepper), and what the
         // setting does, its cost and when it applies on the right.
         void DrawSettings(Model& model)
         {
@@ -4958,8 +4976,11 @@ namespace toybox
             DrawRail(model);
             PageTitle(model.listPage == Page::Extras   ? L("Extras", "Bonus")
                       : model.listPage == Page::Portal ? L("Portal", "Portail")
+                      : model.listPage == Page::Online ? L("Online", "En ligne")
                                                        : L("Settings", "Réglages"),
-                L("Saved as you change them", "Enregistré à chaque changement"));
+                model.listPage == Page::Online
+                    ? L("With a friend, each on their own device", "Avec un ami, chacun sur son appareil")
+                    : L("Saved as you change them", "Enregistré à chaque changement"));
             std::vector<MenuRow> rows = model.SettingsRows();
             if (rows.empty())
                 return;
@@ -5088,7 +5109,9 @@ namespace toybox
             float dy = listTop + 6;
             Text(g_black, Type::Heading, ImVec2(dx, dy), Colour::Text, Fit(g_black, Type::Heading, row.label, dr - dx));
             dy += 34;
-            for (const std::string& line : Wrap(g_bold, 15, row.help, dr - dx, 3))
+            // A room's code and what went wrong with a room are longer than a setting's help.
+            const size_t helpLines = model.listPage == look::Page::Online ? 14 : 3;
+            for (const std::string& line : Wrap(g_bold, 15, row.help, dr - dx, helpLines))
             {
                 Text(g_bold, 15, ImVec2(dx, dy), Colour::TextSoft, line);
                 dy += 22;
