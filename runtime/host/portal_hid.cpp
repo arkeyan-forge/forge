@@ -679,12 +679,14 @@ namespace
                         device->product_id, device->interface_number, m_output.length,
                         m_output.error.empty() ? "" : "; no output-report handle: ", m_output.error.c_str());
                     Say(line);
+                    g_portalNotPermitted = false;
                 }
                 else if (count != m_lastCount)
                 {
                     fprintf(stderr, "[portal] hid: cannot open %s (%s)\n", device->path, SDL_GetError());
 #ifdef __linux__
                     // /dev/hidraw* belongs to root: the player's account needs a udev rule (the kit's README.txt).
+                    g_portalNotPermitted = true;
                     fprintf(stderr,
                         "[portal] hid: Linux needs this udev rule to open the portal, in "
                         "/etc/udev/rules.d/70-skylanders-portal.rules (then unplug and replug it): "

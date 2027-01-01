@@ -95,7 +95,8 @@ Both games [SSA] [Giants]:
 Code: `host/portal_backend.h`, `PortalInit` (`host/portal.cpp`), one file per backend (`portal_emulated.cpp`,
 `portal_hid.cpp`, `portal_usb.cpp`, `portal_async.cpp`). Chosen by `ARKEYAN_PORTAL` (logged as `[portal] mode <m>`); **the
 default is `auto`** (`PortalInit`: `getenv("ARKEYAN_PORTAL")`, else `"auto"`). On UWP the settings set `ARKEYAN_PORTAL`
-(`host/uwp/settings_uwp.cpp`).
+(`host/uwp/settings_uwp.cpp`). The player sees its state and chooses it on the F3 menu's Portal page
+([gamemenu.md](gamemenu.md)).
 
 **At exit** the game sends a real portal `A 00` (deactivate) and waits up to 250 ms for it to go out (`PortalShutdown`,
 `AsyncPortal::Drain`): an Xbox 360 powers its portal off, a computer keeps USB powered, and an active portal keeps

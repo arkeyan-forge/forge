@@ -3,6 +3,7 @@
 // raw configuration descriptor, the Xbox 360 framing, the error names, the Linux udev rule. No libusb or IOKit here,
 // so it is tested on every host (portal_usb_test.cpp).
 #pragma once
+#include "host/portal_identity.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -671,6 +672,18 @@ namespace portal_usb
                    " driver, which Arkeyan cannot open. To give it back to Windows' own Xbox driver: " +
                    WindowsDriverRemoval(node) + " (or choose WinUSB for it in Zadig: Arkeyan uses it there)";
         return {};
+    }
+
+    // The same for the F3 menu. Only Activision's Xbox 360 portal (1F17) is the launcher's to set up.
+    inline PortalProblem ProblemOf(const WindowsUsbNode& node, bool libusb)
+    {
+        const XboxFamily family = KnownXboxPortal(node.vendor, node.product);
+        const bool hid = node.vendor == 0x1430 && node.product == 0x0150;
+        if ((family == XboxFamily::None && !hid) || WindowsDriverProblem(node, libusb).empty())
+            return PortalProblem::None;
+        if (family == XboxFamily::Xbox360 && node.vendor == 0x1430)
+            return PortalProblem::NeedsWinUsb;
+        return node.service.empty() ? PortalProblem::NoDriver : PortalProblem::OtherDriver;
     }
 
     // Linux: /dev/bus/usb/* belongs to root, so libusb cannot open an Xbox portal without this rule (the kit's
