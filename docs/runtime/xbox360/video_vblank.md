@@ -111,7 +111,8 @@ its vsync stand-in is 60 Hz); that Swap Force really exceeds 60 (its swap wait i
 frames on a real display. The launcher's "Display refresh rate" stays at 60 until those pass.
 
 - **`FrameScale()`** (`kernel/video.h`) = 30 / `fps_limit`, at most 1 (0 counts as 240): the factor for a per-frame step tuned for
-  30 FPS. Users: Swap Force's stuck-falling threshold (`games/swapforce/fall_check.cpp`, [SwapForce]); Swap Force's
+  30 FPS. Users: Trap Team's jumps (`games/trapteam/jump.cpp`, issue #867: by the script's own step, `FrameScale()` only
+  to skip the limit of 30); Swap Force's stuck-falling threshold (`games/swapforce/fall_check.cpp`, [SwapForce]); Swap Force's
   head-turn gains (`games/swapforce/look_at.cpp`, issue #79: by the measured time between calls, `FrameScale()` only to
   skip the limit of 30); Imaginators' Sky Fortress wrecking ball (`games/imaginators/script_rate.cpp`, issue #134: the
   crane's step scaled by the frame's game time, the ball's detector run 30 times a second; `FrameScale()` only to skip

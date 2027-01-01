@@ -84,6 +84,9 @@
 // The getter beside it in the integer type's object (filled by sub_822510D8, +0x0C), sub(record**): the XP and gold
 // multiplier (engines/alchemy/cheats.cpp) watches the reads of "exp value".
 #define GAME_HOOK_ScriptValue_Get sub_82251158
+// The script's assignment ('set value' and a macro's parameters): r3 the right-hand side, *r4 the object assigned to.
+// Jumps above 30 FPS (games/trapteam/jump.cpp).
+#define GAME_HOOK_ScriptValue_Assign sub_822877A8
 // The 100% save (complete_save.cpp): sub_823E01C0 updates the pads on the game thread, once a frame (it reads each user's
 // pad through sub_82591450); sub_825913D8 opens a save's content for the save manager (sub_8235B068), its arguments
 // XamContentCreateEx's (r5 the XCONTENT_DATA, r6 the creation flags).
