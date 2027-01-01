@@ -164,13 +164,64 @@ namespace hdtex
         return FromConsole(pixels.data(), pixels.size(), texture, pitchBlocks, picture.name, out);
     }
 
+    std::set<uint64_t> WarpPictures(const art::alchemy::IgzFile& file)
+    {
+        // The objects of a list: its count in word 2, its items' pointers where word `items` points.
+        auto itemsOf = [&](uint64_t list, int items) {
+            std::vector<uint64_t> out;
+            if (const auto at = file.Pointer(file.Word(list, items)))
+                for (uint32_t i = 0, count = std::min(file.Word(list, 2), 256u); i < count; i++)
+                    if (const auto item = file.Pointer(file.Be32(*at + 4 * uint64_t(i))))
+                        out.push_back(*item);
+            return out;
+        };
+        auto isWarpParameter = [&](uint64_t constant) {
+            const uint32_t word = file.Word(constant, 2); // v8: an index in the strings, v6: a pointer
+            const auto at = file.Pointer(word);
+            const std::string name = word < file.StringTable().size() ? file.StringTable()[word]
+                                     : at                             ? file.String(*at)
+                                                                      : std::string();
+            return name.starts_with("tfbwarp_") || name.starts_with("tfbfxwarp_");
+        };
+        std::set<uint64_t> out;
+        for (uint64_t object : file.ObjectOffsets())
+        {
+            const std::string type = file.TypeName(object);
+            const bool cached = type == "igCachedAttrList"; // Trap Team's
+            if (!cached && type != "igAttrList")
+                continue;
+            bool warp = false;
+            std::vector<uint64_t> pictures;
+            for (uint64_t attribute : itemsOf(object, cached ? 4 : 5))
+            {
+                if (file.TypeName(attribute) == "igShaderParametersAttr")
+                {
+                    if (const auto list = file.Pointer(file.Word(attribute, 5)))
+                        warp |= std::ranges::any_of(itemsOf(*list, 5), isWarpParameter);
+                    continue;
+                }
+                // A texture unit (tfbTextureBindAttr, tfbAlphaTextureUnitIDAttr) names its texture in word 4.
+                const auto texture = file.Pointer(file.Word(attribute, 4));
+                if (texture && file.TypeName(*texture) == "igTextureAttr2")
+                    if (const auto picture = file.Pointer(file.Word(*texture, 12)))
+                        pictures.push_back(*picture);
+            }
+            if (warp)
+                out.insert(pictures.begin(), pictures.end());
+        }
+        return out;
+    }
+
     void PicturesOf(const art::alchemy::IgzFile& file, std::vector<Source>& out)
     {
+        const std::set<uint64_t> warps = WarpPictures(file);
         for (const auto& picture : file.Pictures())
         {
             Source source;
-            if (SourceOf(file, picture, source))
-                out.push_back(std::move(source));
+            if (!SourceOf(file, picture, source))
+                continue;
+            source.warp = warps.contains(picture.object);
+            out.push_back(std::move(source));
         }
     }
 
@@ -255,6 +306,8 @@ namespace hdtex
         Outcome outcome;
         art::Image image = Decode(source);
         outcome.analysis = Analyse(image);
+        if (source.warp && outcome.analysis.kind == Kind::Color)
+            outcome.analysis.kind = Kind::Warp;
         outcome.sourceBytes = ChainBytes(DdsFormat(source.format), source.width, source.height);
         // An uncompressed texture (a dump's RGBA8, which is also how the dump writes the game's 8-bit and 16-bit formats)
         // is kept: BC1/BC3 would lose the precision its format was chosen for.

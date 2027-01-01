@@ -3038,8 +3038,9 @@ namespace
         std::sort(dumped.begin(), dumped.end());
         // Recipe 1: hd_upscale.cpp's pass as first written; 2: the 2x back-projected onto its source and the level of
         // the source's size made from the source (2026-11-17); 3: the source's grain added back where it is soft
-        // (2026-12-13). A new recipe (or mode, disc, dump) redoes the pack.
-        std::string stamp = DiscStamp(build) + "recipe=3\nmode=" + hdtex::ModeName(mode) +
+        // (2026-12-13); 4: what the game's warp shader reads stays as it is, and no stray colour under a faint alpha
+        // (2027-01-01). A new recipe (or mode, disc, dump) redoes the pack.
+        std::string stamp = DiscStamp(build) + "recipe=4\nmode=" + hdtex::ModeName(mode) +
                             "\nmax=" + std::to_string(maxSide) + "\ndumped=" + std::to_string(dumped.size()) + "\n";
         if (ReadText(folder / "hd.txt") == stamp)
         {
@@ -3066,40 +3067,27 @@ namespace
         // One job per archive (then per dump file), each with its own reader of the disc; a texture already taken
         // (the same content in several archives) is done once.
         std::mutex mutex;
-        std::set<uint64_t> seen;
+        std::set<uint64_t> seen, warps;
+        std::vector<std::pair<hdtex::Source, hdtex::Outcome>> taken; // without the sources' texels
         std::map<std::string, size_t> kinds;
         std::vector<std::string> manifest; // one line per distinct texture: what it is and what was done
         size_t written = 0, tooLarge = 0, pictures = 0;
         uint64_t sourceBytes = 0, packBytes = 0;
         std::atomic<size_t> next{ 0 }, done{ 0 };
         size_t total = archives.size() + dumped.size();
-        auto take = [&](const hdtex::Source& source) {
+        auto take = [&](hdtex::Source source) {
             {
                 std::lock_guard lock(mutex);
                 pictures++;
+                if (source.warp)
+                    warps.insert(source.hash);
                 if (!seen.insert(source.hash).second)
                     return;
             }
-            hdtex::Outcome outcome = hdtex::Process(source, maxSide, folder);
+            const hdtex::Outcome outcome = hdtex::Process(source, maxSide, folder);
+            source.data = {};
             std::lock_guard lock(mutex);
-            std::string kind = hdtex::KindName(outcome.analysis.kind);
-            static constexpr const char* AlphaNames[] = { "opaque", "cutout", "blend" };
-            static constexpr const char* FormatNames[] = { "dxt1", "dxt3", "dxt5", "rgba8", "l8" };
-            manifest.push_back(texpack::HashName(source.hash) + " " + kind + " " +
-                               AlphaNames[int(outcome.analysis.alpha)] + " " + FormatNames[int(source.format)] + " " +
-                               std::to_string(source.width) + "x" + std::to_string(source.height) + " " +
-                               (outcome.written       ? "doubled"
-                                   : outcome.tooLarge ? "large"
-                                                      : "kept") +
-                               " " + source.name);
-            kinds[outcome.written ? kind + " doubled" : outcome.tooLarge ? kind + " too large" : kind]++;
-            written += outcome.written;
-            tooLarge += outcome.tooLarge;
-            if (outcome.written)
-            {
-                sourceBytes += outcome.sourceBytes;
-                packBytes += outcome.packBytes;
-            }
+            taken.emplace_back(std::move(source), outcome);
         };
         auto work = [&] {
             DiscFileSystem fileSystem;
@@ -3149,6 +3137,34 @@ namespace
             threads.emplace_back(work);
         for (auto& thread : threads)
             thread.join();
+
+        for (auto& [source, outcome] : taken)
+        {
+            // Drawn by the warp in one archive, by another material in the one read first: the game's own.
+            if (outcome.analysis.kind == hdtex::Kind::Color && warps.contains(source.hash))
+            {
+                fs::remove(folder / (texpack::HashName(source.hash) + ".dds"));
+                outcome = { .analysis = { hdtex::Kind::Warp, outcome.analysis.alpha } };
+            }
+            std::string kind = hdtex::KindName(outcome.analysis.kind);
+            static constexpr const char* AlphaNames[] = { "opaque", "cutout", "blend" };
+            static constexpr const char* FormatNames[] = { "dxt1", "dxt3", "dxt5", "rgba8", "l8" };
+            manifest.push_back(texpack::HashName(source.hash) + " " + kind + " " +
+                               AlphaNames[int(outcome.analysis.alpha)] + " " + FormatNames[int(source.format)] + " " +
+                               std::to_string(source.width) + "x" + std::to_string(source.height) + " " +
+                               (outcome.written       ? "doubled"
+                                   : outcome.tooLarge ? "large"
+                                                      : "kept") +
+                               " " + source.name);
+            kinds[outcome.written ? kind + " doubled" : outcome.tooLarge ? kind + " too large" : kind]++;
+            written += outcome.written;
+            tooLarge += outcome.tooLarge;
+            if (outcome.written)
+            {
+                sourceBytes += outcome.sourceBytes;
+                packBytes += outcome.packBytes;
+            }
+        }
 
         std::string summary;
         for (const auto& [kind, count] : kinds)

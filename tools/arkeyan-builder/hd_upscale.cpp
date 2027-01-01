@@ -776,6 +776,7 @@ namespace hdtex
         case Kind::Flat: return "flat";
         case Kind::Normal: return "normal";
         case Kind::Mask: return "mask";
+        case Kind::Warp: return "warp";
         }
         return "?";
     }

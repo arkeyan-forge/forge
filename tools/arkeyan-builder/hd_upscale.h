@@ -11,7 +11,8 @@ namespace hdtex
 {
     // What a texture holds, as far as upscaling cares: only Color is upscaled. Tiny: a side under 32 texels or fewer
     // than 64x64. Flat: one colour. Normal: a normal map (unit vectors in RGB, or X and Y alone in two channels). Mask:
-    // the colour carries no picture (grey only, or one colour under a varying alpha: fonts, glows, masks).
+    // the colour carries no picture (grey only, or one colour under a varying alpha: fonts, glows, masks). Warp: offsets
+    // the game's warp shader moves the screen by; the texels do not tell, the game's materials do (Source::warp).
     enum class Kind
     {
         Color,
@@ -19,6 +20,7 @@ namespace hdtex
         Flat,
         Normal,
         Mask,
+        Warp,
     };
     const char* KindName(Kind kind);
 

@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 
 #define CHECK(condition)                                                                                               \
     do                                                                                                                 \
@@ -501,6 +502,92 @@ namespace
         CHECK(!hdtex::CafeSource(Dxt1TileCafe, 256, 128, stored, "cut short", source));
     }
 
+    // An invented IGZ file of two pictures, each bound by a material: the first one's parameters are the warp shader's,
+    // the second's are not. v6 (Giants' names and lists) or v8 (Trap Team's). No pixels.
+    std::vector<uint8_t> MakeMaterials(uint32_t version)
+    {
+        const bool v8 = version == 8;
+        const std::vector<std::string> types = { "igObject", "igImage2", "igTextureAttr2", "tfbTextureBindAttr",
+            "igShaderConstantFloat", "igShaderConstantDataList", "igShaderParametersAttr",
+            v8 ? "igCachedAttrList" : "igAttrList" };
+        const std::vector<std::string> names = { v8 ? "tfbfxwarp__warpScale" : "tfbwarp_matrixValues", "other__scale" };
+        auto joined = [&](const std::vector<std::string>& texts) {
+            std::vector<uint8_t> out;
+            for (const std::string& text : texts)
+            {
+                out.insert(out.end(), text.begin(), text.end());
+                out.resize(out.size() + (v8 && text.size() % 2 == 0 ? 2 : 1));
+            }
+            return out;
+        };
+        // Seven objects a material, 0x80 bytes apart: packed distances of 0x80 / 4 - 1 = 31, two nibbles each.
+        constexpr uint32_t Step = 0x80, Kinds = 7, NamesAt = Step * (2 * Kinds + 1);
+        std::vector<uint8_t> pool(NamesAt + 0x80), distances(2 * Kinds, 0x3F);
+        for (uint32_t m = 0; m < 2; m++)
+        {
+            auto at = [&](uint32_t kind) { return Step * (m * Kinds + kind); };
+            auto word = [&](uint32_t kind, uint32_t index, uint32_t value) { Be32(pool, at(kind) + 4 * index, value); };
+            for (uint32_t kind = 1; kind <= Kinds; kind++)
+                word(kind, 0, kind);
+            word(2, 12, at(1)); // the texture's picture
+            word(3, 4, at(2)); // the texture unit's texture
+            word(4, 2, v8 ? m : NamesAt + 0x40 * m);
+            memcpy(&pool[NamesAt + 0x40 * m], names[m].data(), names[m].size());
+            word(5, 2, 1), word(5, 5, at(5) + 24), word(5, 6, at(4));
+            word(6, 5, at(5));
+            word(7, 2, 2), word(7, v8 ? 4 : 5, at(7) + 32), word(7, 8, at(3)), word(7, 9, at(6));
+        }
+        std::vector<uint8_t> fixups(v8 ? 0 : 0x20);
+        if (!v8)
+            Be32(fixups, 0x0C, 0x20);
+        auto record = [&](uint32_t type, const char* tag, size_t count, const std::vector<uint8_t>& payload) {
+            std::vector<uint8_t> head(v8 ? 16 : 24);
+            if (v8)
+                memcpy(head.data(), tag, 4);
+            else
+                Be32(head, 0, type);
+            Be32(head, v8 ? 4 : 12, uint32_t(count));
+            Be32(head, v8 ? 8 : 16, uint32_t(head.size() + payload.size()));
+            Be32(head, v8 ? 12 : 20, uint32_t(head.size()));
+            fixups.insert(fixups.end(), head.begin(), head.end());
+            fixups.insert(fixups.end(), payload.begin(), payload.end());
+        };
+        record(0, "TEMT", types.size(), joined(types));
+        record(5, "BTVR", distances.size(), distances);
+        if (v8)
+            record(0, "RTST", names.size(), joined(names));
+        std::vector<uint8_t> igz(0x800);
+        memcpy(igz.data(), "IGZ\x01", 4);
+        Be32(igz, 4, version);
+        const size_t table = v8 ? 0x18 : 0x10;
+        Be32(igz, table, 0x800), Be32(igz, table + 4, uint32_t(fixups.size()));
+        Be32(igz, table + 16, uint32_t(0x800 + fixups.size())), Be32(igz, table + 20, uint32_t(pool.size()));
+        igz.insert(igz.end(), fixups.begin(), fixups.end());
+        igz.insert(igz.end(), pool.begin(), pool.end());
+        return igz;
+    }
+
+    // A picture a material draws through the warp shader holds offsets, whatever its texels look like: kept (#841).
+    void TestWarp(const std::filesystem::path& scratch)
+    {
+        for (uint32_t version : { 6u, 8u })
+        {
+            auto file = art::alchemy::IgzFile::Parse(MakeMaterials(version));
+            CHECK(file && file->Pictures().size() == 2);
+            if (file && file->Pictures().size() == 2)
+                CHECK(hdtex::WarpPictures(*file) == std::set<uint64_t>{ file->Pictures()[0].object });
+        }
+        hdtex::Source source;
+        source.format = art::TextureFormat::Dxt1;
+        source.width = source.height = 64;
+        source.data = hdtex::EncodeBc1(Make(64, 64, Picture), false);
+        source.hash = 841;
+        CHECK(hdtex::Process(source, 512, scratch).written);
+        source.warp = true;
+        const hdtex::Outcome kept = hdtex::Process(source, 512, scratch);
+        CHECK(!kept.written && kept.analysis.kind == hdtex::Kind::Warp);
+    }
+
     // [TrapTeam] With TRAPTEAM_ISO: the Trap Masters' T, found among Jawbreaker's pictures by its pack hash and cut out
     // (games/trapteam/art.json, art::ExtractHashedIcons), into a scratch data folder.
     void TestHashedIcon(const std::filesystem::path& scratch)
@@ -538,6 +625,7 @@ int main(int argc, char** argv)
     TestPack(scratch);
     TestLux();
     TestCafe();
+    TestWarp(scratch);
     TestHashedIcon(scratch);
     printf(failures ? "ArkeyanHdTexturesTest: %d FAILED\n" : "ArkeyanHdTexturesTest: all passed\n", failures);
     return failures ? 1 : 0;

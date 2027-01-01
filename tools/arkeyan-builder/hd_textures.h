@@ -7,6 +7,7 @@
 #include "host/art/alchemy_archive.h"
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,10 +38,15 @@ namespace hdtex
         uint32_t width = 0, height = 0;
         std::vector<uint8_t> data;
         std::string name; // the source path, for the manifest; may be empty
+        bool warp = false; // a material of its file draws it as offsets (WarpPictures)
     };
 
     // The Xenos texture format number the renderer hashes with (18 DXT1, 19 DXT2_3, 20 DXT4_5, 6 8_8_8_8).
     uint32_t XenosFormat(art::TextureFormat format);
+
+    // [Giants] [TrapTeam] The pictures (file offsets of their igImage2) that a material of the file draws with the warp
+    // shader, known by its parameters' names: heat hazes and ripples, whose texels are offsets, not colours.
+    std::set<uint64_t> WarpPictures(const art::alchemy::IgzFile& file);
 
     // The DXT pictures of an IGZ file whose layout is known, as Sources (smaller than 32 texels a side: skipped, their
     // top level may sit in the packed mip tail).

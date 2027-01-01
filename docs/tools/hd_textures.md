@@ -1,6 +1,6 @@
 # HD textures: the game's own textures doubled at install
 
-> **Purpose:** what does Arkeyan-Builder's `--hd-textures` do, what does it cost, and why our own pass rather than an upscaling model? · **Status:** current (2026-12-13) · **Tags:** [Xbox] [Alchemy] [Lux] [Giants] [SSA]
+> **Purpose:** what does Arkeyan-Builder's `--hd-textures` do, what does it cost, and why our own pass rather than an upscaling model? · **Status:** current (2027-01-01) · **Tags:** [Xbox] [Alchemy] [Lux] [Giants] [SSA]
 
 An optional install step. Arkeyan-Builder reads every texture of the player's own disc, doubles the ones that gain from
 it with our own classical pass, and writes them as a texture pack in the player's data folder,
@@ -19,7 +19,7 @@ player's machine, made from their disc.
 | `2x` | every texture that gains, up to 1024 texels a side (2048 after) |
 | `auto` | the same with 8 GB of memory or more; below, up to 512 a side |
 
-A rerun with the same disc, mode, dump and pass is a no-op (`textures-hd/hd.txt`, `recipe=`: 3 since 2026-12-13, so a
+A rerun with the same disc, mode, dump and pass is a no-op (`textures-hd/hd.txt`, `recipe=`: 4 since 2027-01-01, so a
 pack made before is redone); anything else redoes the pack. The
 player's own `textures/` wins over `textures-hd/` for the same hash. `[<game>] hd_textures` (the launcher's "Use HD textures",
 offered for all six games, SSA 2.3 GB and Giants 4.8 GB shown) alone turns `textures-hd/` on or off; `texture_packs` has no
@@ -65,7 +65,11 @@ Each texture is decoded and classified (`hd_upscale.cpp`, `Analyse`); only `colo
 | flat | every channel's deviation under 1/255 | one colour |
 | normal | unit vectors in RGB (95 %, blue above 190 on average), or two channels constant and the other two varying (X and Y in green and alpha) | a vector field, not a picture: interpolation and sharpening bend it |
 | mask | grey only and opaque, or one colour under a varying alpha (fonts, glows, flares, clouds) | soft by design; a font's edges come from its alpha |
+| warp | `color` by the rules above, but read by the game's warp shader in any material of the disc (`hd_textures.cpp`, `WarpPictures`; recipe 4, 2027-01-01) | its texels are offsets that move the picture behind (heat, water, portals): sharpened and grained, they move it more ([forge#841](https://github.com/arkeyan-forge/forge/issues/841)) |
 | color | the rest | |
+
+Only Giants' and Trap Team's materials name a warp shader's parameters (`tfbwarp_*`, `tfbfxwarp__*`): 16 and 18 textures
+there are `warp`. Swap Force, SuperChargers and Imaginators have none, and SSA's streams have no such materials.
 
 Whole discs (2x, distinct textures; [V] 2026-11-05):
 
@@ -79,7 +83,8 @@ Whole discs (2x, distinct textures; [V] 2026-11-05):
 | Trap Team Wii U, with its update (2026-12-31) | 1920 | 46 111 | 13 207 | 12 541 | 317 | 268 | 28 | 12 | 41 |
 | Imaginators | 4995 | 45 413 | 19 549 | 17 811 | 1 247 | 357 | 117 | 14 | 3 |
 | Imaginators Wii U, with its update (2026-12-28) | 9071 | 46 105 | 19 973 | 18 240 | 1 237 | 360 | 119 | 14 | 3 |
-| Giants (2026-11-08) | 891 | 56 509 | 11 843 | 9 133 | 342 | 98 | 13 | 2 175 | 82 |
+| Giants (2027-01-01; 16 more are `warp`) | 891 | 56 509 | 11 843 | 9 117 | 342 | 98 | 13 | 2 175 | 82 |
+| Trap Team (2027-01-01; 18 more are `warp`) | 1916 | 45 828 | 12 732 | 12 082 | 313 | 242 | 28 | 12 | 37 |
 | SSA (2026-11-08; `.str` and `.apk` files) | 239 | 41 858 | 9 899 | 7 855 | 463 | 132 | 45 | 1 403 | 1 |
 
 Normal maps are mostly DXN (BC5) in the later games, which the disc reader does not take at all; Giants and SSA keep
@@ -246,11 +251,11 @@ SHA-256 and licences in `THIRD_PARTY_NOTICES.md`) stayed in `private/hdtex/ml/`.
 
 - `tools/arkeyan-builder/hd_upscale.{h,cpp}`: classification, the pass, mips, the BC1/BC3 encoders.
 - `tools/arkeyan-builder/hd_textures.{h,cpp}`: sources (Alchemy pictures, `PicturesOf`; Lux packages, `LuxPicturesOf`;
-  dump files), one texture to one pack file.
+  dump files), the pictures a warp shader reads (`WarpPictures`), one texture to one pack file.
 - `runtime/host/art/lux_images.{h,cpp}`, `ForEachPackage`: every APKF texture package of a Lux stream, undecoded.
 - `tools/arkeyan-builder/main.cpp`, `HdTextures`: the step (one job per archive or stream, each with its own disc reader).
 - `runtime/host/texture_pack.cpp`: `textures-hd/` indexed before `textures/`.
-- `ArkeyanHdTexturesTest` (no game data): the kinds, the 2x (exact flat halves, monotonic edges sharp and painted, no overshoot, cut-out
+- `ArkeyanHdTexturesTest` (no game data): the kinds, the pictures of a warp material (IGZ v6 and v8), the 2x (exact flat halves, monotonic edges sharp and painted, no overshoot, cut-out
   coverage within 3 %, no dark fringe, tiling seams), mips, the pack's levels (the source-sized one no softer than the
   source, within its range but for a quarter of it, a cut-out's coverage unchanged; the 2x reduced back keeps 80 % of the
   grain or more; a painted picture's 2x shows 1.5 times a bilinear 2x's fine detail or more, the same colours), BC1/BC3 round trips, the pack file, the dump reader and the
