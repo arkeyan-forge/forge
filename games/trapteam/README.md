@@ -13,6 +13,7 @@ Status: in the kit and off by default; the tutorial is playable ([status](docs/s
 | `config/` | XenonRecomp input: `TrapTeam.toml`, `TrapTeam_switch_tables.toml` |
 | `complete_save.cpp`, `complete_save.h` | the F3 menu's "Complete this save": the story's bits set in the slot's list in the Academy ([complete_save](docs/complete_save.md)) |
 | `script_objects.cpp`, `script_objects.h` | the global script's structures, sets and numbers read in memory, found by name |
+| `jump.cpp`, `jump.h` | above 30 FPS: a jump as high and as long as at 30 ([research](docs/research.md)) |
 | `swap_wait.cpp` | the render thread's inlined spin on its last swap (a mid-instruction hook in `TrapTeam.toml`) made a wait for the next graphics interrupt (2026-11-03, [renderer_threads.md](../../docs/runtime/gpu/renderer_threads.md), "Trap Team's swap wait") |
 
 Build: `cmake -S . -B build-trapteam -G Ninja -DARKEYAN_GAME=trapteam`. The generated code is `private/trapteam/ppc/` and the game's
