@@ -57,6 +57,14 @@ function(arkeyan_quality target)
     endif()
 endfunction()
 
+# A game executable's functions go in its dynamic symbol table so that a fault report names the recompiled function
+# (dladdr), as on macOS. Every game target needs it: a kit's link.args are this link.
+function(arkeyan_crash_names target)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+        set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
+    endif()
+endfunction()
+
 function(arkeyan_add_tests)
     foreach(test IN LISTS ARGN)
         if(TARGET ${test})

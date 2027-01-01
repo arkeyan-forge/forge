@@ -263,6 +263,7 @@ if(ARKEYAN_WII_PPC_DIR)
         target_sources(ArkeyanWiiRuntime PRIVATE runtime/platform/win32/SSARecomp.rc)
     endif()
     arkeyan_quality(ArkeyanWiiRuntime)
+    arkeyan_crash_names(ArkeyanWiiRuntime)
 endif()
 
 # The Android host (docs/runtime/android_guest/): an Android game's own ARM library, translated by tools/armrecomp.
@@ -353,6 +354,7 @@ function(arkeyan_android_game target id)
     target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}" ARKEYAN_GAME_VERSION="${version}"
         ARKEYAN_VERSION="${PROJECT_VERSION}" SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(${target})
+    arkeyan_crash_names(${target})
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(${target} ${id})
         if(APPLE) # the plist reads it in this folder's scope
