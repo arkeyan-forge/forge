@@ -135,6 +135,8 @@ namespace game
     constexpr uint32_t VramCopyFlags[] = { 0x8285D401, 0x8285D402, 0x8285D403 };
     // The running script (ScriptVariable_Get's lis 0x8285 / lwz -8768): its values' list at +20.
     constexpr uint32_t ScriptContext = 0x8284DDC0;
+    // The running script's step: the game time of the frame in seconds (a float sub_8226B730 sets).
+    constexpr uint32_t ScriptStep = 0x8284E208;
     // Spoken lines: _gameLogicScale (the float Giants' sub_821DE998 sets, here sub_82281EF0), the cutscene skip button
     // and the setter's argument convention (above).
     constexpr uint32_t GameLogicScale = 0x82826248;

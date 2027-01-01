@@ -5,6 +5,7 @@
 // and the game lets pads 3 and 4 join like Player 2. The portal takes as many characters as players playing, capped by
 // the mode's 'max minion tags' (2 in the story): the step raises that 2 to 4.
 #include "extra_players.h"
+#include "flight.h"
 #include "d3d/place_swap.h"
 #include "game_hooks.h"
 #include "host/glyph_draw.h"
@@ -1285,6 +1286,7 @@ PPC_FUNC(GAME_HOOK(Players_Remove))
 PPC_FUNC_IMPL(GAME_IMP(Players_UseMacro));
 PPC_FUNC(GAME_HOOK(Players_UseMacro))
 {
+    trapteam::ScaleFlightPull(ctx.r3.u32);
     if (trapteam::FourPlayers())
     {
         const uint32_t op = ctx.r3.u32;
