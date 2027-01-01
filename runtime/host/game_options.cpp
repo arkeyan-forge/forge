@@ -108,11 +108,22 @@ namespace gameoptions
             fprintf(stderr, "%s has no XP and gold multiplier yet, ignoring it\n", adapter.info.name);
             settings.cheatMultiplier = 1;
         }
+        if (settings.cheatXpLock && (adapter.cheats & cheats::Multiplier) == 0)
+        {
+            fprintf(stderr, "%s has no XP lock yet, ignoring it\n", adapter.info.name);
+            settings.cheatXpLock = false;
+        }
         cheats::SetMultiplier(settings.cheatMultiplier);
+        cheats::SetXpLock(settings.cheatXpLock);
         if (settings.cheatMultiplier != 1)
         {
             recompachievements::Casual("cheats");
             fprintf(stderr, "[cheats] xp and gold x%u (the figures keep what they earn)\n", settings.cheatMultiplier);
+        }
+        if (settings.cheatXpLock)
+        {
+            recompachievements::Casual("cheats");
+            fprintf(stderr, "[cheats] no xp (the gold is not changed)\n");
         }
     }
 }

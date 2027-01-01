@@ -10,7 +10,8 @@
 //   (GAME_HOOK_PlayerStatChangeCapped) takes the same arguments.
 // - XP and gold multiplier: the same stat change multiplies a gain of the XP stat (game::XpStat) or the gold stat. Where
 //   the disc's scripts award XP and gold (Giants, Trap Team), the script variables they write (GAME_HOOK_ScriptValue_Set)
-//   and read (GAME_HOOK_ScriptValue_Get) show the award macros' steps (cheat_rules.h, ScriptAwards).
+//   and read (GAME_HOOK_ScriptValue_Get) show the award macros' steps (cheat_rules.h, ScriptAwards). The XP lock takes
+//   the same path: XP times 0 (cheats::XpFactor).
 // - Every gate open: the script native testSkylanderElement (GAME_HOOK_TestSkylanderElement: entity r3, element r4, the
 //   true and false answers' bytes r5 and r6) answers "matches" after the game's own test. Only the scripts ask it: the
 //   native code's element bonuses read the element elsewhere.
@@ -53,8 +54,9 @@ namespace
     template <typename Change>
     void ChangeStat(PPCContext& ctx, uint8_t* base, Change change)
     {
-        if (const uint32_t factor = cheats::ActiveMultiplier(); factor != 1)
-            ctx.f1.f64 = alchemy::Multiplied(ctx.r4.u32, ctx.r7.u32, ctx.f1.f64, game::XpStat, game::GoldStat, factor);
+        if (cheats::GainsChanged())
+            ctx.f1.f64 = alchemy::Multiplied(ctx.r4.u32, ctx.r7.u32, ctx.f1.f64, game::XpStat, game::GoldStat,
+                cheats::XpFactor(), cheats::ActiveMultiplier());
         if (!cheats::On(cheats::Gold) || !alchemy::FillGold(ctx.r4.u32, game::GoldStat))
         {
             change(ctx, base);
@@ -182,12 +184,11 @@ namespace
     // After the script wrote its record (`old` the value before).
     void Written(uint32_t record, uint32_t old)
     {
-        const uint32_t factor = cheats::ActiveMultiplier();
-        if (factor == 1)
+        if (!cheats::GainsChanged())
             return;
         const int32_t value = int32_t(g_memory.Read<uint32_t>(record + alchemy::ValueWord));
-        const alchemy::ScriptAwards::Write write =
-            g_awards.Written(NameOf(record), record, int32_t(old), value, factor);
+        const alchemy::ScriptAwards::Write write = g_awards.Written(
+            NameOf(record), record, int32_t(old), value, cheats::XpFactor(), cheats::ActiveMultiplier());
         if (write.amountRecord != 0)
             g_memory.Write<uint32_t>(write.amountRecord + alchemy::ValueWord, uint32_t(write.amount));
         if (write.value != value)
@@ -201,7 +202,7 @@ void alchemy::ScriptValueWritten(uint32_t record, uint32_t old) { Written(record
 PPC_FUNC_IMPL(GAME_IMP(ScriptValue_Get));
 PPC_FUNC(GAME_HOOK(ScriptValue_Get))
 {
-    if (cheats::ActiveMultiplier() != 1)
+    if (cheats::GainsChanged())
     {
         const uint32_t record = game::ScriptArgumentsByReference ? g_memory.Read<uint32_t>(ctx.r3.u32) : ctx.r3.u32;
         g_awards.Read(NameOf(record));

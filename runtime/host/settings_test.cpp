@@ -235,6 +235,8 @@ namespace
             { "ssa", "share_pickups", &RuntimeSettings::sharePickups, "--share-pickups", "ARKEYAN_SHARE_PICKUPS",
                 false },
             { "ssa", "four_players", &RuntimeSettings::fourPlayers, "--four-players", "ARKEYAN_FOUR_PLAYERS", false },
+            { "ssa", "cheat_xp_lock", &RuntimeSettings::cheatXpLock, "--cheat-xp-lock", "ARKEYAN_CHEAT_XP_LOCK",
+                false },
             { "portal", "toybox_auto_open", &RuntimeSettings::toyboxAutoOpen, "", "ARKEYAN_TOYBOX_AUTO_OPEN", false },
             { "portal", "keep_real_copies", &RuntimeSettings::keepRealCopies, "", "ARKEYAN_KEEP_REAL_COPIES", false },
             { "collection", "share", &RuntimeSettings::shareCollection, "", "ARKEYAN_SHARE_COLLECTION", false },
@@ -265,6 +267,8 @@ namespace
         // Not online: both games must earn the same.
         CHECK(Parse({}, { { "ARKEYAN_NETPLAY_HOST", "1" }, { "ARKEYAN_CHEAT_MULTIPLIER", "5" } }, {})
                   .settings.cheatMultiplier == 1);
+        CHECK(
+            !Parse({}, { { "ARKEYAN_NETPLAY_HOST", "1" }, { "ARKEYAN_CHEAT_XP_LOCK", "1" } }, {}).settings.cheatXpLock);
         CHECK(cheats::Parse("revive") == cheats::Revive &&
               cheats::Format(cheats::Revive | cheats::Gates) == "gates,revive");
         // Revive: a Skylander the portal brings in with no health plays again; one out of health in play is left to the

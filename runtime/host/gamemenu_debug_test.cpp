@@ -420,6 +420,7 @@ int main(int argc, char** argv)
         CHECK(freopen(file.c_str(), "w", stderr) != nullptr);
         g_values.cheats = cheats::Gold;
         g_values.cheatMultiplier = 5;
+        g_values.cheatXpLock = true;
         gamemenu::LogMoment("Spyro (p1)");
         fflush(stderr);
         char line[512] = {};
@@ -430,9 +431,10 @@ int main(int argc, char** argv)
         }
         CHECK(std::string(line).starts_with("[report] moment: after ") &&
               Has(line, " s, area\\test_level, on the portal: "));
-        CHECK(Has(line, "Spyro (p1), FPS limit 60, scale ") && Has(line, ", cheats gold, XP and gold x5"));
+        CHECK(Has(line, "Spyro (p1), FPS limit 60, scale ") && Has(line, ", cheats gold, XP and gold x5, no XP"));
         g_values.cheats = 0;
         g_values.cheatMultiplier = 1;
+        g_values.cheatXpLock = false;
     }
 
     // Off: no more collection or measurement.

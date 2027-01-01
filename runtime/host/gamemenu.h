@@ -42,6 +42,7 @@ namespace gamemenu
         bool nightmareFromStart = false;
         uint32_t cheats = 0; // host/cheats.h bits in force
         uint32_t cheatMultiplier = 1; // [<game>] cheat_multiplier in force: 1, 2, 5 or 10
+        bool cheatXpLock = false; // [<game>] cheat_xp_lock in force
         uint32_t cheatsOffered = 0; // the game's (game::Adapter::cheats)
         bool completeSaveOffered = false; // game::Adapter::completeSave
         bool gpuBackendShown = false; // desktop Windows, the one host with two backends
@@ -133,6 +134,8 @@ namespace gamemenu
     bool SetCheat(uint32_t cheat, bool on);
     // The XP and gold multiplier (cheats::Multipliers) at once, written to [<game>] cheat_multiplier; refused online.
     bool SetCheatMultiplier(uint32_t factor);
+    // The XP lock at once, written to [<game>] cheat_xp_lock; offered with the multiplier, refused online.
+    bool SetCheatXpLock(bool on);
     // Desktop Windows' graphics API (gpu/gpu_backend.h), from the next start.
     bool SetGpuBackend(uint32_t backend);
     // Applies at once (the FXAA pass reads it every draw).

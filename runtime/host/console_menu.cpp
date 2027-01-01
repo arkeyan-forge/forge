@@ -92,6 +92,8 @@ void consoleinput::StartGameMenu(const RuntimeSettings& settings, SDL_Window* wi
     g_values.cheats = cheats::Active();
     cheats::SetMultiplier((game.cheats & cheats::Multiplier) != 0 ? settings.cheatMultiplier : 1);
     g_values.cheatMultiplier = cheats::ActiveMultiplier();
+    cheats::SetXpLock((game.cheats & cheats::Multiplier) != 0 && settings.cheatXpLock);
+    g_values.cheatXpLock = cheats::XpLocked();
     if (settings.nightmareFromStart && game.SetNightmareFromStart != nullptr)
         game.SetNightmareFromStart(true);
     g_values.hudEdge = settings.hudEdge;
@@ -247,6 +249,15 @@ namespace gamemenu
         g_values.cheatMultiplier = factor;
         cheats::SetMultiplier(factor);
         return Save("", "cheat_multiplier", std::to_string(factor));
+    }
+
+    bool SetCheatXpLock(bool on)
+    {
+        if ((cheats::Multiplier & g_values.cheatsOffered) == 0)
+            return false;
+        g_values.cheatXpLock = on;
+        cheats::SetXpLock(on);
+        return Save("", "cheat_xp_lock", on ? "1" : "0");
     }
 
     bool SetHudEdge(uint32_t percent)

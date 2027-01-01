@@ -86,6 +86,7 @@ void gamemenu::Init(const RuntimeSettings& settings, SDL_Window* window, const c
     g_values.hudEdgeShown = ::game::Current().hudEdge;
     g_values.cheats = cheats::Active();
     g_values.cheatMultiplier = cheats::ActiveMultiplier();
+    g_values.cheatXpLock = cheats::XpLocked();
     g_values.upscaler = uint32_t(settings.upscaler);
     g_values.fsrQuality = uint32_t(settings.fsrQuality);
     g_values.frameGeneration = settings.fsrFrameGeneration;
@@ -244,6 +245,18 @@ bool gamemenu::SetCheatMultiplier(uint32_t factor)
         recompachievements::Casual("cheats");
     Logged("cheat_multiplier", std::to_string(factor));
     return Save("", "cheat_multiplier", std::to_string(factor));
+}
+
+bool gamemenu::SetCheatXpLock(bool on)
+{
+    if (netplay::Online() || (cheats::Multiplier & g_values.cheatsOffered) == 0)
+        return false;
+    g_values.cheatXpLock = on;
+    cheats::SetXpLock(on);
+    if (on)
+        recompachievements::Casual("cheats");
+    Logged("cheat_xp_lock", on ? "1" : "0");
+    return Save("", "cheat_xp_lock", on ? "1" : "0");
 }
 
 bool gamemenu::SetHudEdge(uint32_t percent)

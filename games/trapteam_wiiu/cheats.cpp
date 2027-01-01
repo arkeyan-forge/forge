@@ -28,7 +28,7 @@ void macros::CheatsCalled(uint32_t macro, std::string_view name)
     else if (name == "Player - Minion - Award Experience")
     {
         const uint32_t amount = Argument(macro, "amount");
-        SetValue(amount, Value(amount) * cheats::ActiveMultiplier());
+        SetValue(amount, Value(amount) * cheats::XpFactor());
     }
     else if (name == "Combat - Hurt Creature")
     {

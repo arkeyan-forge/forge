@@ -117,6 +117,10 @@ int main()
     settings.cheatMultiplier = 5;
     gameoptions::Apply(capped, settings, true);
     CHECK(cheats::ActiveMultiplier() == 1 && settings.cheatMultiplier == 1);
+    // So is the XP lock, which leaves the gold's multiplier alone.
+    settings.cheatXpLock = true;
+    gameoptions::Apply(capped, settings, true);
+    CHECK(!cheats::XpLocked() && !settings.cheatXpLock && cheats::XpFactor() == 1);
     const game::Adapter multiplied{ .info = g_info,
         .ReadPortalPrompt = nullptr,
         .ultrawide = false,
@@ -127,6 +131,11 @@ int main()
     settings.cheatMultiplier = 5;
     gameoptions::Apply(multiplied, settings, true);
     CHECK(cheats::ActiveMultiplier() == 5 && cheats::Active() == 0);
+    CHECK(cheats::XpFactor() == 5);
+    settings.cheatXpLock = true;
+    gameoptions::Apply(multiplied, settings, true);
+    CHECK(cheats::XpFactor() == 0 && cheats::ActiveMultiplier() == 5);
+    settings.cheatXpLock = false;
     settings.cheatMultiplier = 1;
     gameoptions::Apply(multiplied, settings, true);
     CHECK(cheats::ActiveMultiplier() == 1);

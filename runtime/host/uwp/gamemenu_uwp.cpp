@@ -126,6 +126,12 @@ bool gamemenu::SetCheatMultiplier(uint32_t factor)
     cheats::SetMultiplier(factor);
     return true;
 }
+bool gamemenu::SetCheatXpLock(bool on)
+{
+    g_values.cheatXpLock = on;
+    cheats::SetXpLock(on);
+    return true;
+}
 bool gamemenu::SetEdgeSmoothing(uint32_t mode)
 {
     g_values.edgeSmoothing = mode;

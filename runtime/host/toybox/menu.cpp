@@ -40,6 +40,7 @@ namespace toybox
             CheatFirst, // one row per cheats::Names entry, in its order
             CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
             CheatMultiplier, // the XP and gold multiplier, a choice
+            CheatXpLock, // no XP, offered with it
             NoCheats, // the Cheats section's note when the game offers none
             CompleteSave,
             Fullscreen,
@@ -149,7 +150,8 @@ namespace toybox
                     (gamemenu::Current().gpuExtrasShown || !IsGpuExtra(row)) &&
                     (row != HudEdge || gamemenu::Current().hudEdgeShown) &&
                     (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
-                    (row != CheatMultiplier || (gamemenu::Current().cheatsOffered & cheats::Multiplier) != 0) &&
+                    ((row != CheatMultiplier && row != CheatXpLock) ||
+                        (gamemenu::Current().cheatsOffered & cheats::Multiplier) != 0) &&
                     (row != CompleteSave || gamemenu::Current().completeSaveOffered) &&
                     ((row != Language && row != Voices && row != Nightmare) || netplay::Online()))
                     shown.push_back(row);
@@ -909,6 +911,8 @@ namespace toybox
                 "Chaque gain d'expérience et d'or, multiplié. Vos figurines le gardent."));
         rows[CheatMultiplier].option = IndexOf(cheats::Multipliers, std::size(cheats::Multipliers), v.cheatMultiplier);
         rows[CheatMultiplier].options = int(std::size(cheats::Multipliers));
+        rows[CheatXpLock] = row(Kind::Toggle, L("No XP (level lock)", "Pas d'XP (niveau bloqué)"), OnOff(v.cheatXpLock),
+            L("Figures earn no XP. Gold is not changed.", "Les figurines ne gagnent pas d'XP. L'or ne change pas."));
         rows[NoCheats] =
             row(Kind::Action, L("No cheats for this game yet", "Pas encore de triches pour ce jeu"), "", "");
         rows[NoCheats].unavailable = L("Nothing to turn on here.", "Rien à activer ici.");
@@ -927,6 +931,7 @@ namespace toybox
             for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
                 rows[size_t(cheat)].unavailable = L("Set by the host", "Défini par l'hôte");
             rows[CheatMultiplier].unavailable = L("Not online", "Pas en ligne");
+            rows[CheatXpLock].unavailable = L("Not online", "Pas en ligne");
         }
         return rows;
     }
@@ -972,8 +977,9 @@ namespace toybox
     void Model::MenuStep(int row, int step)
     {
         if (row == Language || row == Voices || row == Nightmare ||
-            (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) ||
-                                      row == CheatMultiplier || row == CompleteSave || row == HudEdge)))
+            (netplay::Online() &&
+                (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) ||
+                    row == CheatMultiplier || row == CheatXpLock || row == CompleteSave || row == HudEdge)))
             return;
         const gamemenu::Values& v = gamemenu::Current();
         bool saved = true;
@@ -1003,6 +1009,7 @@ namespace toybox
         case CheatMultiplier:
             along(cheats::Multipliers, std::size(cheats::Multipliers), v.cheatMultiplier, gamemenu::SetCheatMultiplier);
             break;
+        case CheatXpLock: flip(v.cheatXpLock, gamemenu::SetCheatXpLock); break;
         case Speakers: along(SpeakerModes, std::size(SpeakerModes), v.speakers, gamemenu::SetSpeakers); break;
         case FpsCounter: flip(v.showFps, gamemenu::SetShowFps); break;
         case DebugScreen:

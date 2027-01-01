@@ -16,6 +16,7 @@ F3 switches are locked ("Set by the host").
 | Every level open | `levels` | every level of the map can be chosen |
 | Every gate open | `gates` | an elemental gate opens for any figure |
 | XP and gold | `cheat_multiplier` | every gain of experience and gold times 2, 5 or 10 (`1`, the default, is off); the figures keep it |
+| No XP (level lock) | `cheat_xp_lock` | the figures earn no experience and keep their level; gold is not changed (`0`, the default, is off) |
 | Revive on the portal | `revive` | a Skylander out of health plays again, with its full health, once taken off the portal and put back |
 
 The XP and gold multiplier is a choice, not a switch: `[<game>] cheat_multiplier=1|2|5|10` (`ARKEYAN_CHEAT_MULTIPLIER`,
@@ -23,6 +24,11 @@ The XP and gold multiplier is a choice, not a switch: `[<game>] cheat_multiplier
 purchase or the figure's own XP and gold when it is placed. What it gives is real: the figure keeps the XP and the gold
 when the game saves it, after the multiplier is turned off too. With Infinite gold on, the gold is full anyway. It is
 local only: online it is off for both games (the lobby does not carry it), and the F3 row says "Not online".
+
+The XP lock is a switch of its own, offered wherever the multiplier is and off online like it: `[<game>]
+cheat_xp_lock=0|1` (`ARKEYAN_CHEAT_XP_LOCK`, `--cheat-xp-lock`). A gain of experience becomes 0, gold still follows the
+multiplier, and the XP a figure already has stays. An older build ignores the key. It is not a name of the `cheats` list,
+which an older build would drop whole.
 
 Alchemy games fill the gold at the first change of the gold stat once the cheat is on (a figure placed, a coin picked
 up, a purchase); Spyro's Adventure at the first gold picked up. The figure keeps that gold when the game saves it, after
@@ -71,7 +77,7 @@ forge #611).
 
 ## Which game has which
 
-| Game | Gold | Invincible | Levels | Gates | XP and gold | Revive |
+| Game | Gold | Invincible | Levels | Gates | XP and gold, No XP | Revive |
 |---|---|---|---|---|---|---|
 | Spyro's Adventure | yes | yes | yes (chapter select) | yes | yes | yes |
 | Giants | | | | | yes | |
@@ -94,7 +100,8 @@ editions of Swap Force, SuperChargers and Imaginators have what their Xbox 360 o
 
 - `runtime/host/cheats.h`: the four cheats, their names in `launcher.ini` (`gold,invincible,levels,gates`, `none`) and
   the set in force, an atomic the hooks read; the multiplier's choices (`Multipliers`), its value in force
-  (`ActiveMultiplier`) and `Multiplier`, the bit an adapter sets to offer it (never in the set in force);
+  (`ActiveMultiplier`) and `Multiplier`, the bit an adapter sets to offer it and the XP lock (never in the set in
+  force); the XP lock, and the factor each hook gives a gain of XP (`XpFactor`: 0 when locked, else the multiplier);
   `runtime/host/settings.cpp` reads `[<game>] cheats`, `ARKEYAN_CHEATS`
   and `--cheats` (an unknown name: the whole value is ignored, with a warning); `runtime/host/game_options.cpp` keeps
   the cheats the game's adapter offers (`game::Adapter::cheats`) and, online, takes the host's from `ARKEYAN_CHEATS`.
@@ -123,10 +130,11 @@ editions of Swap Force, SuperChargers and Imaginators have what their Xbox 360 o
     tally and `amount` take the multiplied gain. An experience orb is `Award Experience`: it multiplies its `amount` by
     the Skylander's `exp value` (1.0; Giants then by `Difficulty XP Multiplier`), the write of `amount` right after a
     read of `exp value`, which takes the factor (`alchemy::ScriptAwards`, `ArkeyanCheatRulesTest`). Only names are
-    matched, each name's pointer remembered once seen; with the multiplier off the hooks only call the game's.
+    matched, each name's pointer remembered once seen; with the multiplier and the XP lock off the hooks only call the
+    game's. With the lock the orb's `amount` is written as 0.
 - Lux hooks, `engines/lux/cheats.cpp`: `Character_AddGold` (Infinite gold, or the multiplier when it is off) and
-  `Character_AddXp` (the multiplier); a pickup (`Loot_Collect`) and a quest's reward call them, and so do the shared
-  pickups of Players 2 to 4, each multiplied once.
+  `Character_AddXp` (the multiplier, or 0 with the XP lock: the game adds 0 and writes the same XP back); a pickup
+  (`Loot_Collect`) and a quest's reward call them, and so do the shared pickups of Players 2 to 4, each multiplied once.
 - Revive [SSA], `games/ssa/extra_players.cpp`: a Skylander out of health puts its figure on the portal manager's list
   of figures that must rest until the next level (`Portal_RestFigure`), and its figure put back comes with no health.
   The portal's arrival step (`Portal_Arrival`) hides the character, reads its health, and with none shows "This
@@ -184,9 +192,10 @@ editions of Swap Force, SuperChargers and Imaginators have what their Xbox 360 o
 - `ArkeyanAlchemyCompleteSaveTest`: Swap Force's zones (story, time attack, score), bonus missions, Swap Zones, arenas,
   challenges, collectibles, toys and Swap Force combinations, found by reflection names (the quests, the
   hubs and the soul gems with no ability left as they are; a second time changes nothing).
-- `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in
-  force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
-  the multiplier multiplies, the Giants and Trap Team award macros' writes, what Revive calls out of health).
+- `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `cheat_xp_lock`, off online;
+  `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in force, the multiplier only where offered),
+  `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which the multiplier multiplies and the XP lock
+  zeroes, the Giants and Trap Team award macros' writes, what Revive calls out of health).
 - `TTCompleteSaveTest`: where Trap Team's story bits, stars and collection fields land in the slot's list and the
   shared header.
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of

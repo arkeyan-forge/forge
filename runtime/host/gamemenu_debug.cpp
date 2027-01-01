@@ -964,6 +964,8 @@ void gamemenu::LogMoment(const std::string& toys)
                        (now.scale == 0 ? "auto" : std::to_string(now.scale)) + ", cheats " + cheats::Format(now.cheats);
     if (now.cheatMultiplier > 1)
         text += ", XP and gold x" + std::to_string(now.cheatMultiplier);
+    if (now.cheatXpLock)
+        text += ", no XP";
     if (now.nightmareFromStart)
         text += ", nightmare from the start";
     if (now.upscaler != 0)
