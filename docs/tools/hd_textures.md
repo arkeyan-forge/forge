@@ -1,6 +1,6 @@
 # HD textures: the game's own textures doubled at install
 
-> **Purpose:** what does Arkeyan-Builder's `--hd-textures` do, what does it cost, and why our own pass rather than an upscaling model? · **Status:** current (2026-12-13) · **Tags:** [Xbox] [Alchemy] [Lux] [Giants] [SSA]
+> **Purpose:** what does Arkeyan-Builder's `--hd-textures` do, what does it cost, and why our own pass rather than an upscaling model? · **Status:** current (2027-01-01) · **Tags:** [Xbox] [Alchemy] [Lux] [Giants] [SSA]
 
 An optional install step. Arkeyan-Builder reads every texture of the player's own disc, doubles the ones that gain from
 it with our own classical pass, and writes them as a texture pack in the player's data folder,
@@ -19,7 +19,7 @@ player's machine, made from their disc.
 | `2x` | every texture that gains, up to 1024 texels a side (2048 after) |
 | `auto` | the same with 8 GB of memory or more; below, up to 512 a side |
 
-A rerun with the same disc, mode, dump and pass is a no-op (`textures-hd/hd.txt`, `recipe=`: 3 since 2026-12-13, so a
+A rerun with the same disc, mode, dump and pass is a no-op (`textures-hd/hd.txt`, `recipe=`: 4 since 2027-01-01, so a
 pack made before is redone); anything else redoes the pack. The
 player's own `textures/` wins over `textures-hd/` for the same hash. `[<game>] hd_textures` (the launcher's "Use HD textures",
 offered for all six games, SSA 2.3 GB and Giants 4.8 GB shown) alone turns `textures-hd/` on or off; `texture_packs` has no
@@ -117,6 +117,10 @@ Per texture, in premultiplied alpha (no dark fringes at cut-out edges), on float
 7. Alpha: a **cut-out** (alpha 0 or 255 but for 0.2 % of the texels) is thresholded again at 0.5 (crisp edge, the same
    coverage); a blended alpha stays graded. Under alpha 0 the colour is the source texel's, so mips and filtering show no
    black edge.
+   Under an alpha below 0.5 the colour is held within the source's 3x3 colours around it (recipe 4, 2027-01-01): the
+   steps work on each channel alone, and their small errors divided by a faint alpha made any colour. Trap Team's fur
+   shows the colour whatever the alpha: Sheep Creep's wool had coloured dots
+   ([launcher#977](https://github.com/mflr0/Arkeyan-Launcher/issues/977)).
 8. **Mips** (`Levels`): the level of the source's own size is made from the source, deblocked, sharpened and
    grained like the 2x (step 6), not from the 2x reduced; the levels below it are 2x2 boxes in premultiplied alpha. A texture drawn at
    its own size (most of a frame at 1080p and below, "On screen") samples that level: before 2026-11-17 it was the
@@ -255,6 +259,6 @@ SHA-256 and licences in `THIRD_PARTY_NOTICES.md`) stayed in `private/hdtex/ml/`.
   source, within its range but for a quarter of it, a cut-out's coverage unchanged; the 2x reduced back keeps 80 % of the
   grain or more; a painted picture's 2x shows 1.5 times a bilinear 2x's fine detail or more, the same colours), BC1/BC3 round trips, the pack file, the dump reader and the
   Lux reader (a level-like stream: a table, another record, two tiled 8-in-16 DXT1 packages, and a bare package: the
-  textures untiled, swapped and named by the renderer's hash).
+  textures untiled, swapped and named by the renderer's hash), no stray colour under a faint alpha.
   `ArkeyanTexturePackTest`: the player's file wins over `textures-hd/`. `ArkeyanPackSamplingTest`: a replacement's mip
   range and the debug tint (`runtime/d3d/pack_sampling.h`).

@@ -432,6 +432,26 @@ namespace hdtex
                 }
         }
 
+        // A colour held to those of the source's 3x3 texels around (x, y), whatever their alpha.
+        void ClampToSource(float rgb[3], const art::Image& image, uint32_t x, uint32_t y)
+        {
+            float lo[3] = { 1, 1, 1 }, hi[3] = { 0, 0, 0 };
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    const size_t row = size_t(Address(int(y) + dy, int(image.height), false));
+                    const uint32_t texel =
+                        image.rgba[row * image.width + size_t(Address(int(x) + dx, int(image.width), false))];
+                    for (int c = 0; c < 3; c++)
+                    {
+                        lo[c] = std::min(lo[c], Channel(texel, c));
+                        hi[c] = std::max(hi[c], Channel(texel, c));
+                    }
+                }
+            for (int c = 0; c < 3; c++)
+                rgb[c] = std::clamp(rgb[c], lo[c], hi[c]);
+        }
+
         // A plane back to straight alpha. `image` is the source, `shift` the plane's scale over it (1: doubled).
         art::Image ToImage(const Plane& plane, const art::Image& image, Alpha alpha, uint32_t shift)
         {
@@ -449,8 +469,12 @@ namespace hdtex
                         a = 1;
                     if (a > 1.0f / 255.0f)
                     {
+                        float straight[3] = { t[0] / a, t[1] / a, t[2] / a };
+                        // Under a faint alpha the steps' small errors are divided into any colour: fur showed dots.
+                        if (a < 0.5f)
+                            ClampToSource(straight, image, x >> shift, y >> shift);
                         for (int c = 0; c < 3; c++)
-                            rgb |= Byte(t[c] / a) << (8 * c);
+                            rgb |= Byte(straight[c]) << (8 * c);
                     }
                     else // under nothing: the colour of the source texel, so filtering at a distance shows no black edge
                         rgb = image.rgba[size_t(y >> shift) * image.width + (x >> shift)] & 0x00FFFFFFu;

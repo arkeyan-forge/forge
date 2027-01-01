@@ -170,6 +170,20 @@ namespace
             red = red && (C(t, 3) == 0 || (C(t, 0) >= 200 && C(t, 1) <= 60));
         CHECK(red);
 
+        // Fur: one soft colour under an alpha of scattered dots. A game can show the colour of a texel whatever its alpha
+        // (the shells of a fur), so none strays from the source's, transparent or not.
+        art::Image fur = Make(64, 64, [](uint32_t x, uint32_t y) {
+            return Rgba(160 + x / 8, 150 + y / 8, 130, (x * 73 + y * 151 + x * y * 7) % 5 < 2 ? 255 : 0);
+        });
+        for (hdtex::Alpha alpha : { hdtex::Alpha::Cutout, hdtex::Alpha::Blend })
+        {
+            uint32_t strays = 0;
+            for (uint32_t t : hdtex::Upscale2x(fur, alpha).rgba)
+                strays +=
+                    C(t, 0) < 156 || C(t, 0) > 171 || C(t, 1) < 146 || C(t, 1) > 161 || C(t, 2) < 126 || C(t, 2) > 134;
+            CHECK(strays == 0);
+        }
+
         // A tiling texture joins across its edges: the first and the last column of the result stay close.
         art::Image tile = Make(64, 64, [](uint32_t x, uint32_t y) {
             uint32_t v =
