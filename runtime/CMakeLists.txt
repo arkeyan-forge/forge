@@ -257,12 +257,11 @@ function(arkeyan_layout_record target)
     endif()
 endfunction()
 arkeyan_layout_record(ArkeyanRuntime)
-# Linux's C library has its own byteswap.h, found before a SYSTEM directory (Android's too). The executable's functions
-# go in its dynamic symbol table so that a fault report names the recompiled function (dladdr), as on macOS.
+# Linux's C library has its own byteswap.h, found before a SYSTEM directory (Android's too).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
     target_compile_options(ArkeyanRuntime PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
-    set_target_properties(ArkeyanRuntime PROPERTIES ENABLE_EXPORTS ON)
 endif()
+arkeyan_crash_names(ArkeyanRuntime)
 
 # The Toy Box overlay: Dear ImGui (MIT) rasterized on the CPU by host/imgui_software.cpp (every platform, the Xbox
 # too), with Outfit and Bungee built into the executable.
@@ -572,7 +571,7 @@ arkeyan_add_tests(ArkeyanReadbackQueueTest)
 if(NOT WIN32)
     add_executable(ArkeyanCrashSymbolsTest platform/crash_symbols_test.cpp)
     target_include_directories(ArkeyanCrashSymbolsTest PRIVATE .)
-    set_target_properties(ArkeyanCrashSymbolsTest PROPERTIES ENABLE_EXPORTS ON)
+    arkeyan_crash_names(ArkeyanCrashSymbolsTest)
 endif()
 
 # The buffer cache's range hash (chunks shared by overlapping ranges): ./ArkeyanRangeHashTest

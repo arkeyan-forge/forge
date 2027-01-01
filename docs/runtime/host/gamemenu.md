@@ -305,14 +305,16 @@ pc 0x102720fa0 _Z11WaitForFlipj + 164 (...)
   up in `games/<id>/` and the dump). The address always has 8 digits here; a Wii U symbol has 7
   (`sub_2000048` is printed `sub_02000048`), which up to 0.10.3 was never named. "none named on the host stack" means the
   fault is in host code; "unknown (no symbol names...)" means no frame was named at all, an executable without exported
-  symbols. The Linux executable is linked with
-  `ENABLE_EXPORTS` for this (`ArkeyanCrashSymbolsTest`); before 0.9.10 every Linux report said "none named". The host stack
+  symbols. On Linux every game's executable is linked with its functions exported for this (`arkeyan_crash_names`,
+  `cmake/Quality.cmake`; `ArkeyanCrashSymbolsTest`, and `tools/ci/kits.py` reads the kit's `link.args`): the Xbox 360 games since
+  0.9.10, the Wii, Wii U, 3DS and Android ones only after 0.10.3; without it a report says "none named". The host stack
   is the platform's own (`atos -o <executable> -l <base>`, or `addr2line -f -e <executable>` with the offsets, for raw
   addresses).
 - **Fatal errors**: `SIGABRT` is handled too, so `abort()` (a full system heap) gives the same
   block. Windows: the same `Fault (` block and `[crash] where:` from the unhandled-exception filter and `SIGABRT`; its frames are
   offsets in the executable, not symbol names, so there is no `guest function` line there (not run on Windows) [?].
 - **Test aid** `ARKEYAN_CRASH_TEST=fault|abort`: after the 400th flip the guest's render thread faults on a null pointer (or aborts).
+  Xbox 360 games only: the other hosts do not read it.
   `tools/regress/f3menu.sh` runs it, checks the three lines in the log, then checks that the next start's report carries them.
 
 ## Tests and shots
