@@ -452,6 +452,8 @@ on its remap target, and releasing it confirms the wheel.
   seat's recent figures in this game and keep them. An empty place is a dashed ring, with no words.
 - Each place shows the figure's picture, name and **the card's level line** ("Level 6"), or "playing now", or "P2: swap
   players".
+- The ring and what its places draw (name and level line included) are centred between the safe area's top and the hints
+  bar, 40 px from each at 16:9 (`look.h` `WheelCenterY`; `ArkeyanToyboxLookTest`).
 - Aim with the stick, the d-pad, the arrows or 1-8. The stick coming back to rest (under 0.3 of a tilt) aims the centre
   once, so letting it snap back cancels; a stick left at rest never clears what the d-pad or keys aimed
   (`toybox::WheelStick`, `ArkeyanToyboxWheelStickTest`). Release View/Tab, A or Enter swaps; B/Escape, the centre or

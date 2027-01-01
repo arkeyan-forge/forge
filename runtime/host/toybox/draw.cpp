@@ -5288,8 +5288,8 @@ namespace toybox
 
         // --- Over the game: the wheel, its list, the toast -------------------------------------------------------------
 
-        constexpr float WheelRadius = 220;
-        ImVec2 WheelCenter() { return ImVec2(640, CanvasHeight() / 2 - 20); }
+        using look::WheelRadius;
+        ImVec2 WheelCenter() { return ImVec2(640, look::WheelCenterY()); }
 
         void DrawWheel(Model& model)
         {
@@ -5362,7 +5362,7 @@ namespace toybox
                 }
             }
             // Hints under the wheel.
-            float y = CanvasHeight() - 44;
+            float y = look::WheelHintsTop() + 22;
             std::vector<HintItem> hints = { { 'A', L("Swap", "Changer") }, { 'Y', L("All", "Tout") },
                 { 'L', L("Other seat", "Autre place") }, { 'X', L("hold: pin here", "maintenir : épingler ici") },
                 { 'B', L("Cancel", "Annuler") } };

@@ -314,6 +314,17 @@ int main()
         CHECK(Move(one.rows, spans, 1, toybox::nav::Move::Down) == -1); // one row: as before
     }
 
+    // The quick swap wheel: the same room over its top place as under its bottom one, at 16:9 and on a taller canvas.
+    for (float height : { 720.0f, 960.0f, 1024.0f })
+    {
+        SetCanvasHeight(height);
+        const float over = WheelCenterY() - WheelRadius - WheelAbove - SafeTop;
+        const float under = WheelHintsTop() - (WheelCenterY() + WheelRadius + WheelBelow);
+        CHECK(over >= 24 && under >= 24);
+        CHECK(std::abs(over - under) <= 4);
+    }
+    SetCanvasHeight(MinCanvasHeight);
+
     printf(g_failures == 0 ? "PASS\n" : "FAIL\n");
     return g_failures == 0 ? 0 : 1;
 }

@@ -47,6 +47,12 @@ namespace toybox::look
     constexpr float SafeLeft = 64, SafeTop = 36, SafeRight = CanvasWidth - 64;
     inline float SafeBottom() { return CanvasHeight() - 36; }
 
+    // The quick swap wheel. A place draws WheelAbove over its centre (the aimed ring) and WheelBelow under it (the name
+    // and the level line); the whole is centred between the safe area's top and the hints bar.
+    constexpr float WheelRadius = 200, WheelAbove = 52, WheelBelow = 86;
+    inline float WheelHintsTop() { return CanvasHeight() - 66; }
+    inline float WheelCenterY() { return (SafeTop + WheelAbove + WheelHintsTop() - WheelBelow) / 2; }
+
     // The overlay is drawn at this multiple of the canvas for a window of `width` x `height` pixels: its letterboxed
     // size, so the present pass copies it pixel for pixel (sharp text on large and high-density screens). At least 1;
     // at most 3, as the CPU drawing costs the square of it.
