@@ -890,6 +890,8 @@ void ToyboxInit(SDL_Window* window)
     // ARKEYAN_TOYBOX_REAL_VIEW=1 (test aid): the real portal's read-only seats, from the emulated portal's traffic.
     const char* realView = arkeyanenv::Get("ARKEYAN_TOYBOX_REAL_VIEW");
     M().localPlayers = game::Current().LocalPlayers != nullptr ? game::Current().LocalPlayers() : 2;
+    M().playerOfSlot = game::Current().PlayerOfSlot;
+    M().swapInTurn = game::Current().swapInTurn;
     M().Init(!PortalIsEmulated() || (realView != nullptr && *realView != '\0'));
     g_enabled = true;
     LoadScript();
@@ -1289,7 +1291,8 @@ static void FollowPrompt(toybox::Model& model)
     // A figure the Toy Box just put on, not read yet: the game's prompt for its seat is the swap's removal report.
     auto held = [&](size_t i) {
         const toybox::SeatState& s = model.seats[i];
-        return !s.physical && !s.path.empty() && toybox::retake::Holds(s.waiting, s.retakes);
+        return model.Swapping(int(i)) ||
+               (!s.physical && !s.path.empty() && toybox::retake::Holds(s.waiting, s.retakes));
     };
     auto openOn = [&](int seat) {
         // Left alone when the player has it open already.

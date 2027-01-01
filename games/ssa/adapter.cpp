@@ -136,7 +136,7 @@ namespace
         IntroMovies, false, nullptr, { "\\level_027", "\\." }, {}, false, {}, nullptr, LevelOfFile, 0, {}, InputRows,
         MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, ssa::MenuOpen, true, StateCheckSkips,
         glyphs::Look::Bold, LoadingFile, cheats::All, true, LocalPlayers, true, true, true, false, {},
-        ssaplayers::PlayerOfUser };
+        ssaplayers::PlayerOfUser, ssaplayers::PlayerOfSlot, true };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

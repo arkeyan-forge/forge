@@ -44,4 +44,11 @@ namespace portalprompt
                 std::swap(users[player], *std::find(users, users + 3, known[player]));
         return int(std::find(users, users + 3, user) - users);
     }
+
+    int GiantsPlayerOfFigure(uint32_t identity, uint32_t player1Figure, uint32_t player2Figure)
+    {
+        if (identity == 0)
+            return -1;
+        return identity == player1Figure ? 0 : identity == player2Figure ? 1 : -1;
+    }
 }

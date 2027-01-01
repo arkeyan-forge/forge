@@ -173,6 +173,9 @@ of the script's variables say what is on screen. Public facts: `tsapZ/GiantsReco
   the record's "controller" is `physical controller 1` to `4`, the pad's user plus one. With only the second pad pressing
   until the level, then the first one joining: Player 1's is `physical controller 2`, Player 2's `physical controller 1`.
   Offsets in `giants_portal_prompt.h`; the Toy Box opens on the seat of the player a pad plays (`PlayerOfUser`).
+- **Which figure is whose** [V] (2027-01-01): the record's "loaded data" points to the player's "Portal Loaded Data" (0
+  without a figure), whose "tag" has the figure's first four bytes ("rfid"). With nobody's figure on the portal the first
+  one placed is Player 1's, also when it goes on Player 2's slot; the Toy Box follows it (`PlayerOfSlot`).
 - [?] the player 2 prompt, "too many toys" opening nothing, and a pause-menu false positive were not run; the states for
   them are in tsapZ's measurements.
 

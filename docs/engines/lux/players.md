@@ -19,6 +19,13 @@
 - **Who is Player 1** [V] (2027-01-01): at the title, `sub_82805AB0` takes the first pad that presses and swaps its
   record into record 0. With only the second pad pressing, the users of records 0 to 3 went from 0, 1, 2, 3 to 1, 0, 2, 3
   until the end. The Toy Box asks for the player of a pad's user (`game::Adapter::PlayerOfUser`, `games/ssa/player_pads.h`).
+- **Which figure is whose** [V] (2027-01-01): the order the game reads the figures in, not their slots. The portal
+  update `sub_8264A2D0` keeps four slots of its own in the portal object (`0x82C5E980`), each pointing to one of sixteen
+  records, one per slot of the portal (1060 bytes each from `0x82C4EFB4`). A figure it has read takes the first free of
+  two places (+5032, +5036); the player of a place is at +40 and +44 of the portal manager. With figures on slots 0 and
+  1 at the start, slot 1's is read first and is Player 1's. A figure taken off frees its place alone, so the other
+  player keeps theirs; two put on at once can go either way. The Toy Box seats each figure with its player
+  (`game::Adapter::PlayerOfSlot`, `games/ssa/player_pads.h`).
 - **Joining** [V] (2026-12-15, three pads): `sub_827E9780` (the portal update, called by `sub_827EB1D8`) looks at the
   four pads; for one with A held it takes the first free player slot of **two** (`cmpwi r30,8` at `0x827E9828`), sets
   that player's bit in the figure table's word at +8 (2 for Player 1, 4 for Player 2) and swaps the pad's record into

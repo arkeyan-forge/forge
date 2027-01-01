@@ -983,6 +983,8 @@ int main()
         };
         CHECK(plays(-1, -1, { 0, 1, 2, 3 }) && plays(0, -1, { 0, 1, 2, 3 }) && plays(0, 1, { 0, 1, 2, 3 }));
         CHECK(plays(1, 0, { 1, 0, 2, 3 }));
+        CHECK(GiantsPlayerOfFigure(7, 7, 0) == 0 && GiantsPlayerOfFigure(7, 9, 7) == 1);
+        CHECK(GiantsPlayerOfFigure(7, 9, 0) == -1 && GiantsPlayerOfFigure(0, 0, 0) == -1);
         CHECK(plays(1, -1, { 1, 0, 2, 3 })); // the first pad has not joined: Player 2's place is its
         CHECK(plays(2, 0, { 1, 2, 0, 3 }));
         CHECK(ClassifyGiants("301_PortalError_ToyMissing", "") == (Prompt{ Kind::Player, 1 }));

@@ -30,7 +30,13 @@ namespace portalprompt
     constexpr uint32_t GiantsStorageOffset = 0x18, GiantsCountOffset = 8, GiantsItemsOffset = 0x14,
                        GiantsItemTypeOffset = 0x18, GiantsControllerMember = 60;
     constexpr std::string_view GiantsPlayersList = "player data", GiantsPlayerType = "Player Joined Data",
-                               GiantsControllerVariable = "controller", GiantsControllerPrefix = "physical controller ";
+                               GiantsControllerVariable = "controller", GiantsLoadedVariable = "loaded data",
+                               GiantsControllerPrefix = "physical controller ";
+
+    // Whose figure is whose: the record's 23rd member, "loaded data", is a ScriptReference to the player's "Portal
+    // Loaded Data", 0 without a figure. Its 26th member, "tag", is a structure; its 2nd, "rfid", is an integer (its value
+    // at +0x20): the first four bytes of the figure, its identity.
+    constexpr uint32_t GiantsLoadedMember = 22, GiantsTagMember = 25, GiantsRfidMember = 1, GiantsIntegerOffset = 0x20;
 
     // The prompt for what the title shows: the key of the portal message on screen ("" for none) and the state's name.
     // A figure is asked for (203 TagTypeNotOnPortal, 301 ToyMissing, 304 NeedsRemoval_Minion) by player 1, or by
@@ -44,4 +50,6 @@ namespace portalprompt
     // The player (0 to 3) a user plays, from the users of Players 1 and 2 (-1: not in yet). A pad that plays nobody
     // gets the place left free.
     int GiantsPlayerOfUser(int user, int player1User, int player2User);
+    // The player (0 or 1) whose figure has this identity, from those of Players 1 and 2 (0: no figure), -1: nobody yet.
+    int GiantsPlayerOfFigure(uint32_t identity, uint32_t player1Figure, uint32_t player2Figure);
 }

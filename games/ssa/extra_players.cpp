@@ -336,6 +336,30 @@ int ssaplayers::PlayerOfUser(int user)
     return PlayerOfRecords(users, uint32_t(user), g_join.index, g_join.record);
 }
 
+int ssaplayers::PlayerOfSlot(int slot)
+{
+    if (g_memory.base == nullptr)
+        return -1;
+    Figures figures;
+    for (uint32_t i = 0; i < 4; i++)
+    {
+        const uint32_t state = g_memory.Read<uint32_t>(game::PortalObject + 4 + 88 * i);
+        if (state >= game::PortalReports)
+            figures.portalSlot[i] = int((state - game::PortalReports) / game::PortalReportSize);
+        for (uint32_t place = 0; place < 2; place++)
+            if (g_memory.Read<uint32_t>(game::PortalObject + 5032 + 4 * place) == game::PortalObject + 4 + 88 * i)
+                figures.place[place] = int(i);
+    }
+    for (uint32_t k = 0; k < 2; k++)
+    {
+        figures.player[k] = g_memory.Read<uint32_t>(game::PortalManager + 40 + 4 * k);
+        figures.extra[k] = g_extra[k].figure != 0                             ? g_extra[k].slot
+                           : g_join.index == int(k) + 2 && g_join.figure != 0 ? g_join.slot
+                                                                              : -1;
+    }
+    return PlayerOfFigure(figures, slot);
+}
+
 namespace
 {
     // While an action button trigger runs (sub_8278AFD0): the player standing in for player 0 and 1, -1 none.
