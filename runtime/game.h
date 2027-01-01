@@ -1,10 +1,12 @@
 #pragma once
 
+#include "host/collection/chests.h"
 #include "host/commands.h"
 #include "host/glyphs.h"
 #include "host/launcher.h"
 #include "host/mouse.h"
 #include "host/portal_prompt.h"
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -173,6 +175,12 @@ namespace game
         bool playOnline = true;
         // The F3 menu's "HUD position" ([<game>] hud_edge): the game moves its players' panels by HudEdge().
         bool hudEdge = false;
+        // The F3 menu's "Shared pickups" ([<game>] share_pickups): the game gives them to one player, its hooks to all.
+        bool sharePickups = false;
+        // The voices come with the text: one language for the two, so the F3 menu has no Voices row.
+        bool oneLanguage = false;
+        // The F3 menu's chests, for a game whose save keeps a pile of them (host/collection/chests.h); at most 9.
+        std::span<const chests::MenuKind> chestRows = {};
         // The game's player (0 to 3) a user's pad plays, read from its memory every frame: a game may make Player 1 of the
         // pad that pressed Start. nullptr: the game's players are the users.
         int (*PlayerOfUser)(int user) = nullptr;

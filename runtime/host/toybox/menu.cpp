@@ -1,14 +1,17 @@
 #include "host/toybox/model.h"
+#include "host/audio_device.h"
 #include "game.h"
 #include "d3d/upscale.h"
 #include "gpu/edge_smoothing.h"
 #include "gpu/gpu.h"
 #include "host/cheats.h"
+#include "host/collection/progress.h"
 #include "host/complete_save.h"
 #include "host/gamemenu.h"
 #include "host/settings.h"
 #include "host/toybox.h"
 #include "host/toybox_host.h"
+#include "host/toybox/start_rows.h"
 #include "host/profiles.h"
 #include "host/portal.h"
 #include "host/screen_places.h"
@@ -17,6 +20,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <thread>
 
@@ -32,17 +36,24 @@ namespace toybox
         enum Row
         {
             Commands,
+            Controllers,
+            ButtonPictures,
             Language,
             Voices,
             SkipIntro,
             HudEdge,
             Nightmare,
+            FourPlayers,
+            SharePickups,
             CheatFirst, // one row per cheats::Names entry, in its order
             CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
             CheatMultiplier, // the XP and gold multiplier, a choice
             NoCheats, // the Cheats section's note when the game offers none
             CompleteSave,
+            ChestFirst, // one row per kind of chest of the game (game::Adapter::chestRows), in its order
+            ChestLast = ChestFirst + 8,
             Fullscreen,
+            WindowSize,
             Screens,
             FrameRate,
             AutoFallback,
@@ -56,7 +67,11 @@ namespace toybox
             Vsync,
             Volume,
             PortalSound,
+            PortalOutput,
             Speakers,
+            AutoOpen,
+            KeepCopies,
+            ShareCollection,
             FpsCounter,
             DebugScreen,
             PerfLog,
@@ -65,12 +80,87 @@ namespace toybox
 
         std::string SectionOf(int row)
         {
-            return row <= Voices         ? L("Game", "Jeu")
-                   : row <= Nightmare    ? L("Mods", "Mods")
-                   : row <= CompleteSave ? L("Cheats", "Triches")
-                   : row <= Vsync        ? L("Video", "Vidéo")
-                   : row <= Speakers     ? L("Audio", "Audio")
-                                         : L("Debug", "Débogage");
+            return row <= Voices            ? L("Game", "Jeu")
+                   : row <= SharePickups    ? L("Mods", "Mods")
+                   : row <= CompleteSave    ? L("Cheats", "Triches")
+                   : row <= ChestLast       ? L("Chests", "Coffres")
+                   : row <= Vsync           ? L("Video", "Vidéo")
+                   : row <= Speakers        ? L("Audio", "Audio")
+                   : row <= ShareCollection ? L("Toy Box", "Toy Box")
+                                            : L("Debug", "Débogage");
+        }
+
+        // The rows that only write launcher.ini, for the next start (start_rows.h).
+        constexpr std::pair<int, startrows::Id> StartRows[] = { { Controllers, startrows::Id::Controllers },
+            { ButtonPictures, startrows::Id::ButtonPictures }, { Language, startrows::Id::Language },
+            { Voices, startrows::Id::Voices }, { Nightmare, startrows::Id::Nightmare },
+            { FourPlayers, startrows::Id::FourPlayers }, { SharePickups, startrows::Id::SharePickups },
+            { WindowSize, startrows::Id::WindowSize }, { PortalOutput, startrows::Id::PortalOutput },
+            { AutoOpen, startrows::Id::AutoOpen }, { KeepCopies, startrows::Id::KeepCopies },
+            { ShareCollection, startrows::Id::ShareCollection } };
+        startrows::Row g_startRows[size_t(startrows::Id::Count)]; // as read when the page opened
+
+        const std::pair<int, startrows::Id>* StartRowOf(int row)
+        {
+            const auto* at = std::ranges::find(StartRows, row, &std::pair<int, startrows::Id>::first);
+            return at == std::end(StartRows) ? nullptr : at;
+        }
+
+        // The chests to add to the save played last (collection/chests.h), and what waits, as read when the page opened.
+        bool IsChest(int row) { return row >= ChestFirst && row <= ChestLast; }
+        chests::Folder ChestFiles() { return chests::Folder(progress::Folder(ToyboxGameId())); }
+        std::vector<std::string_view> ChestKeys()
+        {
+            std::vector<std::string_view> keys;
+            for (const chests::MenuKind& kind : ::game::Current().chestRows)
+                keys.push_back(kind.key);
+            return keys;
+        }
+        std::optional<chests::Request> g_chestsWaiting;
+
+        void LoadStartRows()
+        {
+            if (const std::vector<std::string_view> chestKeys = ChestKeys(); !chestKeys.empty())
+                g_chestsWaiting = ChestFiles().Waiting(chestKeys);
+            const ::game::Adapter& game = ::game::Current();
+            startrows::Offer offer;
+            offer.voices = !game.oneLanguage;
+            offer.nightmare = game.SetNightmareFromStart != nullptr;
+            offer.fourPlayers = game.LocalPlayers != nullptr;
+            offer.sharePickups = game.sharePickups;
+#if defined(__ANDROID__) || defined(PLUME_D3D12_COREWINDOW)
+            offer.window = false;
+#endif
+            offer.portalOutput = gamemenu::Current().portalSoundShown;
+            offer.language = gamemenu::Current().language;
+            int count = 0;
+            if (SDL_AudioDeviceID* ids = offer.portalOutput ? SDL_GetAudioPlaybackDevices(&count) : nullptr)
+            {
+                for (int i = 0; i < count; i++)
+                    if (const char* name = SDL_GetAudioDeviceName(ids[i]);
+                        name != nullptr && !audio_device::IsPortal(name))
+                        offer.outputs.emplace_back(name);
+                SDL_free(ids);
+            }
+            const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+            for (const auto& [row, id] : StartRows)
+                g_startRows[size_t(id)] = startrows::Read(id, config, ToyboxGameId(), offer);
+        }
+
+        // Left and Right stop at the ends, Accept goes round; false when the file could not be written.
+        bool StepStartRow(startrows::Id id, int step)
+        {
+            startrows::Row& row = g_startRows[size_t(id)];
+            const int count = int(row.choices.size());
+            if (count < 2)
+                return true;
+            row.at = step == 0 || count == 2 ? (row.at + 1) % count : std::clamp(row.at + step, 0, count - 1);
+            const std::string& value = row.choices[size_t(row.at)].value;
+            fprintf(stderr, "[gamemenu] %s = %s (next start)\n", startrows::KeyOf(id), value.c_str());
+            const std::string path = LauncherConfigPath();
+            LauncherConfig config = LoadLauncherConfig(path);
+            startrows::Write(id, config, ToyboxGameId(), value);
+            return SaveLauncherConfig(path, config);
         }
 
         std::string LevelLabel(uint32_t level)
@@ -123,12 +213,25 @@ namespace toybox
         std::string OnOff(bool on) { return on ? L("On", "Oui") : L("Off", "Non"); }
 
         bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
-        bool OnExtras(int row) { return row >= SkipIntro && row <= CompleteSave; }
+        bool OnExtras(int row) { return row >= SkipIntro && row <= ChestLast; }
         bool IsGpuExtra(int row)
         {
             return row == AutoFallback || (row >= Upscaler && row <= FrameGeneration) || row == Speakers;
         }
         const cheats::Name& CheatOf(int row) { return cheats::Names[size_t(row - CheatFirst)]; }
+
+        // Online, the language and Nightmare are the session's, shown locked; the players and pickups are not offered.
+        bool StartRowShown(int row)
+        {
+            const auto* start = StartRowOf(row);
+            if (start == nullptr)
+                return true;
+            if (netplay::Online() && (row == Language || row == Voices || row == Nightmare))
+                return true;
+            return g_startRows[size_t(start->second)].choices.size() > 1 &&
+                   (row != PortalOutput || gamemenu::Current().portalSound) &&
+                   (!netplay::Online() || (row != FourPlayers && row != SharePickups));
+        }
 
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
         // only for a game whose portal has a speaker, the graphics API only on desktop Windows, the cheats the game has
@@ -150,8 +253,9 @@ namespace toybox
                     (row != HudEdge || gamemenu::Current().hudEdgeShown) &&
                     (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
                     (row != CheatMultiplier || (gamemenu::Current().cheatsOffered & cheats::Multiplier) != 0) &&
-                    (row != CompleteSave || gamemenu::Current().completeSaveOffered) &&
-                    ((row != Language && row != Voices && row != Nightmare) || netplay::Online()))
+                    (row != CompleteSave || gamemenu::Current().completeSaveOffered) && StartRowShown(row) &&
+                    (!IsChest(row) ||
+                        (size_t(row - ChestFirst) < ::game::Current().chestRows.size() && !netplay::Online())))
                     shown.push_back(row);
             return shown;
         }
@@ -511,6 +615,7 @@ namespace toybox
             settingsRow = 0;
             settingsScroll = 0;
             settingsFollowed = -1;
+            LoadStartRows();
             fprintf(stderr, "[gamemenu] %s opened\n", extras ? "extras" : "settings");
             break;
         case look::Page::Controls: OpenCommands(); break;
@@ -890,10 +995,61 @@ namespace toybox
             L("The players' panels, from their own place (0) to the corners of the screen (100).",
                 "Les cadres des joueurs, de leur place d'origine (0) aux coins de l'écran (100)."));
         rows[HudEdge].percent = int(v.hudEdge);
-        rows[Language] = row(Kind::Choice, L("Game language", "Langue du jeu"), v.language, "");
-        rows[Voices] = row(Kind::Choice, L("Voices", "Voix"), v.voiceLanguage, "");
-        rows[Nightmare] =
-            row(Kind::Toggle, L("Nightmare from start", "Cauchemar dès le début"), OnOff(v.nightmareFromStart), "");
+        // The settings for the next start: the value saved, which can differ from the one this run started with.
+        auto startRow = [&](int at, const char* label, const char* help) {
+            const startrows::Row& saved = g_startRows[size_t(StartRowOf(at)->second)];
+            if (saved.choices.size() < 2)
+                return;
+            const startrows::Choice& choice = saved.choices[size_t(saved.at)];
+            const bool toggle = saved.choices.size() == 2 && saved.choices[1].value == "1";
+            rows[size_t(at)] = row(toggle ? Kind::Toggle : Kind::Choice, label,
+                toggle                      ? OnOff(saved.at == 1)
+                : choice.english != nullptr ? L(choice.english, choice.french)
+                                            : choice.value,
+                help, -1, true);
+            rows[size_t(at)].option = saved.at;
+            rows[size_t(at)].options = int(saved.choices.size());
+        };
+        startRow(Controllers, L("Controllers", "Manettes"),
+            L("Automatic: the keyboard and the first controller are Player 1. Separated: each one is a player.",
+                "Automatique : le clavier et la première manette sont le joueur 1. Séparés : chacun est un joueur."));
+        startRow(ButtonPictures, L("Button pictures", "Images des boutons"),
+            L("The buttons the game shows. Automatic: those of the controller in use.",
+                "Les boutons affichés par le jeu. Automatique : ceux de la manette utilisée."));
+        startRow(Language, L("Game language", "Langue du jeu"),
+            L("The languages on your copy of the game.", "Les langues de votre copie du jeu."));
+        startRow(Voices, L("Voices", "Voix"),
+            L("The voices can have another language.", "Les voix peuvent avoir une autre langue."));
+        startRow(Nightmare, L("Nightmare from start", "Cauchemar dès le début"),
+            L("Before you beat the game. Your save is untouched.",
+                "Avant d'avoir fini le jeu. La sauvegarde ne change pas."));
+        startRow(FourPlayers, L("Players 3 and 4", "Joueurs 3 et 4"),
+            L("Two more players, each with their own controller.", "Deux joueurs de plus, chacun avec sa manette."));
+        startRow(SharePickups, L("Shared pickups", "Butin partagé"),
+            L("Gold, experience and food go to every player.",
+                "L'or, l'expérience et la nourriture vont à tous les joueurs."));
+        startRow(WindowSize, L("Window size", "Taille de la fenêtre"),
+            L("Last used: as it was when the game closed.",
+                "La dernière : celle qu'elle avait à la fermeture du jeu."));
+        startRow(PortalOutput, L("Portal sound output", "Sortie du son du portail"),
+            L("Where the computer plays the traps' voices, such as a controller's speaker.",
+                "Où l'ordinateur joue la voix des pièges, comme le haut-parleur d'une manette."));
+        startRow(AutoOpen, L("Auto-open Toy Box", "Ouvrir la Toy Box seule"),
+            L("Opens the Toy Box when the game asks for a figure.",
+                "Ouvre la Toy Box quand le jeu demande une figurine."));
+        startRow(KeepCopies, L("Keep a copy of real toys", "Garder une copie des vrais jouets"),
+            L("Play each toy later without it, and change its stats in the Toy Box.",
+                "Jouez chaque jouet plus tard sans lui, et changez ses stats dans la Toy Box."));
+        startRow(ShareCollection, L("Share the collection", "Partager la collection"),
+            L("A figure played in one game joins the collection of the others when a save loads.",
+                "Une figurine jouée dans un jeu rejoint la collection des autres au chargement d'une sauvegarde."));
+        if (netplay::Online())
+        {
+            rows[Language] = row(Kind::Choice, L("Game language", "Langue du jeu"), v.language, "");
+            rows[Voices] = row(Kind::Choice, L("Voices", "Voix"), v.voiceLanguage, "");
+            rows[Nightmare] =
+                row(Kind::Toggle, L("Nightmare from start", "Cauchemar dès le début"), OnOff(v.nightmareFromStart), "");
+        }
         for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
             rows[size_t(cheat)] = row(Kind::Toggle, L(CheatOf(cheat).english, CheatOf(cheat).french),
                 OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
@@ -909,6 +1065,17 @@ namespace toybox
                 "Chaque gain d'expérience et d'or, multiplié. Vos figurines le gardent."));
         rows[CheatMultiplier].option = IndexOf(cheats::Multipliers, std::size(cheats::Multipliers), v.cheatMultiplier);
         rows[CheatMultiplier].options = int(std::size(cheats::Multipliers));
+        for (size_t i = 0; i < ::game::Current().chestRows.size(); i++)
+        {
+            const chests::MenuKind& kind = ::game::Current().chestRows[i];
+            MenuRow& chest = rows[ChestFirst + i];
+            chest = row(Kind::Choice, L(kind.english, kind.french),
+                std::to_string(g_chestsWaiting ? g_chestsWaiting->counts[i] : 0),
+                L("How many to add. They appear the next time this save reaches the Academy.",
+                    "Combien en ajouter. Ils apparaissent la prochaine fois que cette sauvegarde atteint l'Académie."));
+            if (!g_chestsWaiting)
+                chest.unavailable = L("Reach the Academy once first.", "Atteignez d'abord une fois l'Académie.");
+        }
         rows[NoCheats] =
             row(Kind::Action, L("No cheats for this game yet", "Pas encore de triches pour ce jeu"), "", "");
         rows[NoCheats].unavailable = L("Nothing to turn on here.", "Rien à activer ici.");
@@ -971,9 +1138,9 @@ namespace toybox
     // volume by 10), 0 does the row.
     void Model::MenuStep(int row, int step)
     {
-        if (row == Language || row == Voices || row == Nightmare ||
-            (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) ||
-                                      row == CheatMultiplier || row == CompleteSave || row == HudEdge)))
+        if (netplay::Online() &&
+            (row == Language || row == Voices || row == Nightmare || row == FrameRate || row == AutoFallback ||
+                row == SkipIntro || IsCheat(row) || row == CheatMultiplier || row == CompleteSave || row == HudEdge))
             return;
         const gamemenu::Values& v = gamemenu::Current();
         bool saved = true;
@@ -1078,6 +1245,18 @@ namespace toybox
                 } });
             return;
         default:
+            if (const auto* start = StartRowOf(row))
+            {
+                saved = StepStartRow(start->second, step);
+                break;
+            }
+            if (IsChest(row))
+            {
+                const std::vector<std::string_view> keys = ChestKeys();
+                ChestFiles().Ask(size_t(row - ChestFirst), step == 0 ? 1 : step, keys);
+                g_chestsWaiting = ChestFiles().Waiting(keys);
+                return;
+            }
             if (!IsCheat(row))
                 return;
             saved = gamemenu::SetCheat(CheatOf(row).cheat, (v.cheats & CheatOf(row).cheat) == 0);

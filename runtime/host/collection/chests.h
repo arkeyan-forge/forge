@@ -18,6 +18,13 @@ namespace chests
     // At most this many chests in the pile, those waiting in chests_add.txt included.
     constexpr int PileLimit = 99;
 
+    // A kind of chest the game's menu offers (game::Adapter::chestRows): its key in the two files and its name.
+    struct MenuKind
+    {
+        std::string_view key;
+        const char *english, *french;
+    };
+
     // chests_add.txt: `slot=<n>` and one `<kind>=<n>` line per kind (the kinds in the game's order).
     struct Request
     {
@@ -61,6 +68,13 @@ namespace chests
         // cancel), the rename fails and nothing is added, so a cancel and an addition never both happen. A request for
         // another slot stays waiting; a file that is not a request is left for the launcher to replace.
         std::optional<Request> Claim(int slot, std::span<const std::string_view> kinds);
+
+        // The game's own menu, where the launcher's page is not at hand. What waits for the slot played last, all 0 when
+        // nothing does; nullopt when no slot is known yet.
+        std::optional<Request> Waiting(std::span<const std::string_view> kinds) const;
+        // One more chest of `kind`, or one less (`step` -1). False when nothing changed: none left to take back, no room,
+        // chests that wait for another slot, no slot known, a file that can't be written.
+        bool Ask(size_t kind, int step, std::span<const std::string_view> kinds);
 
     private:
         std::filesystem::path m_folder;

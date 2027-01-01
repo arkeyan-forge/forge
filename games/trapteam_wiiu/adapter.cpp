@@ -42,7 +42,8 @@ namespace
         .MenuOpen = scripts::MenuOpen,
         .menuPointer = true,
         .cheats = cheats::Gold | cheats::Invincible | cheats::Multiplier,
-        .playOnline = false };
+        .playOnline = false,
+        .oneLanguage = true };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

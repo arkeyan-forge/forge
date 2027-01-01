@@ -54,7 +54,7 @@ if(ARKEYAN_WIIU_PPC_DIR)
         ${CMAKE_SOURCE_DIR}/runtime/host/display.cpp ${CMAKE_SOURCE_DIR}/runtime/host/log.cpp
         ${CMAKE_SOURCE_DIR}/runtime/host/shader_wait.cpp
         ${CMAKE_SOURCE_DIR}/runtime/host/console_level.cpp
-        ${CMAKE_SOURCE_DIR}/runtime/host/collection/achievements.cpp ${CMAKE_SOURCE_DIR}/runtime/host/collection/chests.cpp
+        ${CMAKE_SOURCE_DIR}/runtime/host/collection/achievements.cpp
         ${CMAKE_SOURCE_DIR}/runtime/kernel/guest_format.cpp ${CMAKE_SOURCE_DIR}/runtime/platform/jmpbuf.cpp)
     target_include_directories(ArkeyanWiiuRuntime PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/engines ${ARKEYAN_WIIU_GAME_DIR})
     # Its name and version: games/<id>/game.txt.
