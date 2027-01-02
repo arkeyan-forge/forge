@@ -2,7 +2,7 @@
 
 > **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, Portal, Online, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2027-01-01, 0.10.4: the Portal and Online pages) · **Tags:** [Xbox] [SSA] [Giants]
 
-Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
+Code: `runtime/host/gamemenu.h`, `consoles/xbox360/host/gamemenu.cpp` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
 `DrawAchievements`, `DrawCommands`, `DrawRail`, `DrawFps`), `toybox.cpp` (F3 and the pad chord), `consoles/xbox360/thread.cpp` (`PrintGuestLocation`), `runtime/platform/platform_posix.cpp`
 and `platform_win32.cpp` (the fault handlers), `runtime/host/commands.{h,cpp}` (the Commands page on launcher.ini) and each game's

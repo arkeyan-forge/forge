@@ -53,7 +53,7 @@ The copied `game.txt` also describes shader extraction (`shaders`) and the runti
 | `consoles/xbox360/loader.cpp`: `LoadXex` | Check image bounds, copy image, initialize the code lookup range and populate `PPCFuncMappings` | Compare the parsed image and code-section envelope with the install-generated expected layout, then initialize an immutable active layout before touching the table. Validate every mapping before writing it. |
 | `consoles/xbox360/loader.cpp`: `TableEntry`, `TableBegin`, `TableEnd`, `SetEntryReadOnly` | Compute and protect the function table inside the guest reservation | Use the active layout with the existing entry spacing and protection granules; preserve boundary rounding. |
 | `consoles/xbox360/loader.cpp`: `CreateHostThunk` | Search code padding, patch the lookup table temporarily, remember the next slot | Initialize the cursor from the validated layout on module load, not from a translation constant in a function-local static; retain serialization and protection restoration. |
-| `runtime/indirect_call_guard.cpp`: `GuestCodeAddress`, `CallGuest` | Aligned code-range test and host-to-guest lookup | Use the validated active code range and the same lookup formula as generated code. Preserve the current refusal behavior. |
+| `consoles/xbox360/indirect_call_guard.cpp`: `GuestCodeAddress`, `CallGuest` | Aligned code-range test and host-to-guest lookup | Use the validated active code range and the same lookup formula as generated code. Preserve the current refusal behavior. |
 | `consoles/xbox360/kernel/memory.cpp`: `__imp__MmQueryAddressProtect`, `__imp__NtQueryVirtualMemory`, `__imp__MmQueryStatistics` | Image membership, allocation base/size and image-page statistics | Read active image bounds and preserve the existing page/statistics semantics. |
 | `thirdparty/XenonRecomp/XenonUtils/ppc_context.h`: `PPC_LOOKUP_FUNC` | Locate a host function pointer using image end and the target's offset from code base | Runtime compilation resolves the four bound names through the active layout; translated compilation retains its generated constants. Both must resolve to exactly the same table entries. |
 | `runtime/indirect_call_guard.h`: `PPC_CALL_INDIRECT_FUNC` | Forced into translated sources; aligned code-range guard before lookup | Keep constant bounds for translated code. Its call target must agree with the runtime table, including gaps between code sections. |
@@ -69,7 +69,7 @@ Their emitted names are `PPC_CONFIG_SKIP_LR`, `PPC_CONFIG_SKIP_MSR`, `PPC_CONFIG
 `PPC_CONFIG_XER_AS_LOCAL`, `PPC_CONFIG_RESERVED_AS_LOCAL`, `PPC_CONFIG_CR_AS_LOCAL`,
 `PPC_CONFIG_NON_ARGUMENT_AS_LOCAL`, `PPC_CONFIG_NON_VOLATILE_AS_LOCAL`.
 Some affect the context layout; others affect register saving or which registers diagnostics may inspect.
-`runtime/indirect_call_guard.cpp`: `SsaBadIndirectCall` and
+`consoles/xbox360/indirect_call_guard.cpp`: `SsaBadIndirectCall` and
 `consoles/xbox360/thread.cpp`: `PrintGuestLocation` have explicit policy branches. All runtime and adapter includes must use
 the same policy as the player's translation, even where no layout constant is referenced directly.
 
