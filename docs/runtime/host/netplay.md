@@ -1,6 +1,6 @@
 # Online play (0.10.0): netplay in input lockstep
 
-> **Purpose:** how two players, each on his own computer with his own portal and Skylanders, play one game together online, and what the runtime must change to make that possible? · **Status:** design; step 0a and 0b probes implemented and measured on SSA and Giants (the guest scheduler is next) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
+> **Purpose:** how two players, each on his own computer with his own portal and Skylanders, play one game together online, and what the runtime must change to make that possible? · **Status:** current (2027-01-01): sections 1 to 8 are the design of 2026-11-08, the steps after them what was built · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
 
 The owner's decision of 2026-11-04 (free exploration) stays the long-term goal; 0.10.0 is its first step, with
 the game's shared camera.
@@ -117,7 +117,8 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
   real portal, the game and version check, the round trip and the input delay, the host's settings that will apply, a
   Ready button each; the host starts. Both games start; the launcher shows "Online with <pseudo>" while it runs.
 - F3 in game: an **Online** row: the other player's pseudo, ping, delay, state hashes OK, **Leave the session**. Starting a
-  session from F3 restarts the game into the lobby (a session starts from launch).
+  session from F3 restarts the game (a session starts from launch); since 0.10.4 the room is in F3 too,
+  [below](#the-room-in-the-games-menu-xbox).
 - Every text in the launcher's ten languages; pad, keyboard and mouse navigation, as the rest of the launcher.
 
 ## 7. Risks
