@@ -37,7 +37,7 @@ jobs=${JOBS:-4}
 game=${GAME:-ssa}
 build=$root/build-win64
 cd "$root"
-runtime=$(sed -n 's/^runtime=//p' "games/$game/game.txt")
+runtime=$(sed -n 's/^runtime=//p' "$(tools/game_dir.sh $game)/game.txt")
 
 if [ "$game" = ssa ]; then
     # shellcheck disable=SC2086 # prepare_args is two words or none

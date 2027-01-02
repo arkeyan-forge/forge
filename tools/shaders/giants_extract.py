@@ -6,7 +6,7 @@
 Writes one file per distinct shader, <sha1 prefix>.vs / .ps, holding the container exactly as the game hands it to
 D3DVertexShader_Init / D3DPixelShader_Init: the virtual part followed by the physical part (the microcode). That is
 what XenosRecomp reads, and what d3d/shaders.cpp hashes at run time. Needs only the Python standard library.
-Also writes <output dir>/manifest.txt (one line per container: archive, entry, offset). See games/giants/docs/shaders.md.
+Also writes <output dir>/manifest.txt (one line per container: archive, entry, offset). See games/giants/giants/docs/shaders.md.
 
 Formats (reverse-engineered from the disc; see the doc):
   IGA v8, little-endian: 0x34 = hashes[n], then n x (offset, size, flags); chunked LZMA when flags != 0xFFFFFFFF.

@@ -54,7 +54,7 @@ class Tours(unittest.TestCase):
         cls.work = Path(cls.temporary.name)
         cls.disc = cls.work / "invented.iso"
         invented_disc(cls.disc)
-        cls.catalogue = json.loads((ROOT / "resources/collection/catalogue.json").read_text())
+        cls.catalogue = json.loads((ROOT / "common/resources/collection/catalogue.json").read_text())
 
     @classmethod
     def tearDownClass(cls):

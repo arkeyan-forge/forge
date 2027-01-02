@@ -11,7 +11,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; seconds=${3:-30}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce> <disc image> [seconds]" >&2; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce> <disc image> [seconds]" >&2; exit 2; }
 [ "$(uname)" = Darwin ] || { echo "SKIP: macOS only" >&2; exit 0; }
 case $game in ssa) dir=build; name="Skylanders Spyro's Adventure" ;; giants) dir=build-giants; name="Skylanders Giants" ;; *) dir=build-swapforce; name="Skylanders Swap Force" ;; esac
 exe="${EXE:-$root/$dir/ArkeyanRuntime/$name}"

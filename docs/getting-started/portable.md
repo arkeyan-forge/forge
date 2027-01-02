@@ -2,11 +2,11 @@
 
 > **Purpose:** what Arkeyan Launcher's "Export for <system>" makes, how the game finds its own data in it, what it does at its first start, and how to check it · **Status:** current (2026-11-18) · **Tags:** [Xbox]
 
-Code: [`host/collection/portable_pack.{h,cpp}`](../../runtime/host/collection/portable_pack.h) (the pack: its format, the
+Code: [`host/collection/portable_pack.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/host/collection/portable_pack.h) (the pack: its format, the
 writer, the reader, the first-start import of the figures; shared with Arkeyan Launcher by `tools/sync_launcher.sh`),
-[`host/portable.{h,cpp}`](../../runtime/host/portable.h) (the game's side: its own pack, the first start),
-[`vfs.{h,cpp}`](../../runtime/vfs.cpp) (pack mode of the disc reader), `ResolveGameSource` in
-[`host/launcher.cpp`](../../runtime/host/launcher.cpp), `main.cpp` (the first start, the one-copy lock, the window icon).
+[`host/portable.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/host/portable.h) (the game's side: its own pack, the first start),
+[`vfs.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/vfs.cpp) (pack mode of the disc reader), `ResolveGameSource` in
+[`host/launcher.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/launcher.cpp), `main.cpp` (the first start, the one-copy lock, the window icon).
 Test: `ArkeyanPortablePackTest <scratch>` (in `tools/test_all.sh`). The launcher's side (the button, the message, the export
 job) is the portable page in Arkeyan Launcher's documentation.
 
@@ -50,7 +50,7 @@ A short message says first that the copy holds the player's game, for personal u
 
 ## The file
 
-A pack ([`portable_pack.h`](../../runtime/host/collection/portable_pack.h)): the files back to back, then a text index, then
+A pack ([`portable_pack.h`](https://github.com/arkeyan-forge/common/blob/main/host/collection/portable_pack.h)): the files back to back, then a text index, then
 a 32-byte trailer at the very end (`skypack1`, the index's offset and size as little-endian u64, `SKYPACK!`). Index lines are
 `<offset>\t<size>\t<name>`, offsets from the start of the whole file. Names: `game/<disc path, lowercase>`, `portable.txt`
 (game id, version, kit, the disc's `default.xex` SHA-256, the export's UTC stamp), `keys.ini`, `settings.ini`,

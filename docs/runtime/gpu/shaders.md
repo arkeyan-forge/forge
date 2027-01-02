@@ -2,7 +2,7 @@
 
 > **Purpose:** how are the title's shaders found, translated by XenosRecomp, cached and bound? · **Status:** current (2026-11-03) · **Tags:** [Xbox] [Lux] [SSA]
 
-Code: [`d3d/shaders.cpp`](../../../runtime/d3d/shaders.cpp), [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp), [`gpu/shader_cache.h`](../../../runtime/gpu/shader_cache.h),
+Code: [`d3d/shaders.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/shaders.cpp), [`gpu/draw.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/draw.cpp), [`gpu/shader_cache.h`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/shader_cache.h),
 `thirdparty/XenosRecomp` + [`patches/xenosrecomp.patch`](../../../patches/xenosrecomp.patch), [`tools/shaders/`](../../../tools/shaders/).
 Every patch hunk is explained in [toolchain/xenosrecomp.md](../../tools/toolchain/xenosrecomp.md). Class **[Xbox]** unless marked **[Lux]** (archives, run-time shaders) / **[SSA]**.
 
@@ -181,7 +181,7 @@ macOS compiles text itself (`MTLDevice newLibrary(source)`), so a player's insta
   over 64 to 1280 texels at scales 1 to 3: on the edge it misses 279 of 39 888 pixels (NVIDIA's own arithmetic missed
   all of the title's), with the nudge none. A Mac cache with the
   coordinate 1/1024 before the edge reproduces the PC's shifts; with the fix they are 0
-  ([status.md](../../../games/trapteam/docs/status.md#the-title-logos-black-outline-on-a-windows-pc-2026-11-10)). Every
+  ([status.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md#the-title-logos-black-outline-on-a-windows-pc-2026-11-10)). Every
   game's shader cache is translated again on its next build (the cache key covers `shader_common.h`).
 - **Fetch offsets are guest texels** (the "kernel scale", 2026-10-27) [Xbox] [V]: a fetch instruction's `OffsetX/Y`
   (the half-texel steps of blur and shadow-filter kernels, FXAA's corner taps) is in texels of the guest texture. A
@@ -194,7 +194,7 @@ macOS compiles text itself (`MTLDevice newLibrary(source)`), so a player's insta
   and 4-tap downsamples), **Giants 0**. The games' blur and shadow kernels step by constants in normalized coordinates
   that the game computes from the guest sizes, which were already right at every scale: the "shadows smaller at scale
   2" another public port reports comes from its translation, not ours [V].
-  **One exception** (2026-10-30): FXAA is an edge filter, so at scale N it wants host pixels, not the frame's proportions: `game::HostKernelPixelShader` ([swapforce shaders.md](../../../games/swapforce/docs/shaders.md#the-lavas-posterized-gradients-2026-10-30-swapforce-ssa-xbox-v)).
+  **One exception** (2026-10-30): FXAA is an edge filter, so at scale N it wants host pixels, not the frame's proportions: `game::HostKernelPixelShader` ([swapforce shaders.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md#the-lavas-posterized-gradients-2026-10-30-swapforce-ssa-xbox-v)).
 - **A co-issued scalar op reads its source before the vector write** (2026-11-13) [Xbox] [V] (Mac; the PC: [?]): one ALU
   instruction holds a vector and a scalar operation that both read their sources before either writes. The translator
   wrote the vector result first, so a scalar op reading a component the vector op writes saw the new value. It now
@@ -259,7 +259,7 @@ picture turned plain green and stayed so (forge #9). Each translated pixel shade
 before each return, with `output.oC<i> = exportClamp(output.oC<i>, g_TargetClamps >> 2i)` (`shader_common.h`): mode 1
 clamps to the 7e3 range (alpha 0 to 1), mode 2 to -32..32, and both store a NaN as 0; mode 0 (every other format) keeps
 the value. The draw sets the modes from each target's RB_COLOR_INFO format (`d3d::ExportClamp`,
-`runtime/d3d/target_writes.h`). Host blending still runs in half float: a sum of clamped values can exceed the range,
+`consoles/xbox360/d3d/target_writes.h`). Host blending still runs in half float: a sum of clamped values can exceed the range,
 but stays finite. Checks: `ShaderTranslationTest` (the clamp after the alpha test and before each return, one per
 output, DXIL and SPIR-V) and `ArkeyanTargetWritesTest` (the modes). Every game's cache is translated again on its next
 build.

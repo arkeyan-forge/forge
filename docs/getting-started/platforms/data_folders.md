@@ -2,7 +2,7 @@
 
 > **Purpose:** where the player's data root lives on each OS, how the older folders (before 0.3.1, and `Skylanders` before 0.10.0) were laid out, and how `MigrateOnce()` moves them · **Status:** current (2026-11-30) · **Tags:** none (host platform)
 
-Code: [`runtime/host/collection/datadir.{h,cpp}`](../../../runtime/host/collection/datadir.cpp) (shared with Arkeyan-Builder
+Code: [`common/host/collection/datadir.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/host/collection/datadir.cpp) (shared with Arkeyan-Builder
 and, through `tools/sync_launcher.sh`, with the launcher); test `ArkeyanDatadirTest`. The layout inside the root (what
 each file and folder is, and which variable replaces which) is canonical in
 [../settings.md](../settings.md#where-everything-is-one-folder-arkeyan). One root since 0.3.1 (2026-10-25), named

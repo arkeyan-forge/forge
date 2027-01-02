@@ -2,7 +2,7 @@
 
 > **Purpose:** how is the XEX loaded, its imports bound and host thunks installed, and what identifies the title? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [SSA]
 
-Code: [`loader.{h,cpp}`](../../../runtime/loader.cpp), [`kernel/module.cpp`](../../../runtime/kernel/module.cpp), `thirdparty/XenonRecomp/XenonUtils`
+Code: [`loader.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/loader.cpp), [`kernel/module.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/module.cpp), `thirdparty/XenonRecomp/XenonUtils`
 (`xex.cpp`, `image.cpp`, `xdbf_wrapper.cpp`). Class **[Xbox]**.
 
 ## Load sequence (`LoadXex`)
@@ -26,7 +26,7 @@ Code: [`loader.{h,cpp}`](../../../runtime/loader.cpp), [`kernel/module.cpp`](../
 
 With the CMake option `ARKEYAN_LAYOUT_RECORD=ON` (default OFF), the runtime no longer compiles in the four layout bounds
 (`PPC_IMAGE_BASE/SIZE`, `PPC_CODE_BASE/SIZE`); the translated code keeps them as constants. Code:
-[`guest_layout.{h,cpp}`](../../../runtime/guest_layout.h), `guest_layout_macros.h`, `layout/ppc_config.h`,
+[`guest_layout.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/guest_layout.h), `guest_layout_macros.h`, `layout/ppc_config.h`,
 `guest_layout_record.cpp`.
 
 - **The record**: `g_guestLayoutRecord` (version, the four bounds, the image's SHA-256 or empty). A normal build compiles

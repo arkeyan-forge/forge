@@ -10,7 +10,7 @@
 #                              ppc/ and shaders/input are left alone)
 #
 # Inputs: /shaders.lsa and /effects.lsa from the disc, private/image.bin (the loaded default.xex, written by
-# tools/xexdump), which embeds 81 more shaders, and the containers a run with ARKEYAN_DUMP_SHADERS=<dump dir> saved (shaders
+# tools/recompilers/xexdump), which embeds 81 more shaders, and the containers a run with ARKEYAN_DUMP_SHADERS=<dump dir> saved (shaders
 # the game builds at run time, such as the movie player's). Takes about 1.5 min on an M1 Pro.
 set -eu
 

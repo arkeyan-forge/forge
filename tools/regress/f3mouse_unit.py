@@ -35,7 +35,7 @@ def compile_source(original, source, output):
 with tempfile.TemporaryDirectory(prefix='f3mouse-unit-') as temporary:
     scratch = pathlib.Path(temporary)
     cases = [
-        ('runtime/host/gamemenu.cpp', 'runtime/host/gamemenu_input_test.cpp', True),
+        ('consoles/xbox360/host/gamemenu.cpp', 'runtime/host/gamemenu_input_test.cpp', True),
         ('runtime/host/toybox/draw.cpp', 'runtime/host/toybox/mouse_test.cpp', False),
     ]
     for index, (original, fixture, needs_original) in enumerate(cases):

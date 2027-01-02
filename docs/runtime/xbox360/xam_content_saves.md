@@ -2,8 +2,8 @@
 
 > **Purpose:** how do XAM content packages, the device selector and saves work? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [Lux] [SSA] [SwapForce]
 
-Code: [`kernel/xam_content.cpp`](../../../runtime/kernel/xam_content.cpp), [`kernel/files.cpp`](../../../runtime/kernel/files.cpp)
-(mounts), [`kernel/overlapped.cpp`](../../../runtime/kernel/overlapped.cpp). Class: the XAM calls are **[Xbox]**; the
+Code: [`kernel/xam_content.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/xam_content.cpp), [`kernel/files.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/files.cpp)
+(mounts), [`kernel/overlapped.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/overlapped.cpp). Class: the XAM calls are **[Xbox]**; the
 names and files the title chooses are **[Lux]** / **[SSA]**.
 
 ## The model

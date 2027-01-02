@@ -2,8 +2,8 @@
 
 > **Purpose:** why the LZMA SDK's inner decoder loop of Giants and Swap Force runs as host code, how, and what it gains · **Status:** current (2026-10-28) · **Tags:** [Alchemy] [Giants] [SwapForce]
 
-Code: [`engines/alchemy/lzma.cpp`](../../../engines/alchemy/lzma.cpp); addresses: `GAME_HOOK_LzmaDec_DecodeReal` in
-`games/giants/addresses.h` and `games/swapforce/addresses.h`. Class **[Alchemy]** (every IGA archive is chunked LZMA),
+Code: [`engines/alchemy/lzma.cpp`](https://github.com/arkeyan-forge/alchemy/blob/main/lzma.cpp); addresses: `GAME_HOOK_LzmaDec_DecodeReal` in
+`games/giants/giants/addresses.h` and `games/swap-force/swapforce/addresses.h`. Class **[Alchemy]** (every IGA archive is chunked LZMA),
 addresses per game. The Lux counterpart (SSA's zlib): [../lux/zlib.md](../lux/zlib.md).
 
 ## What the games link [V]

@@ -105,7 +105,7 @@ The #11/#12 fixes shipped in 0.3.1; the retest and its `--portal-probe` output a
   fixed; now it loads `level_213_tutotial.arc`, no fault. Not tested: Giants' GPU path on Windows (Wine's Vulkan is
   MoltenVK: see above), Bink 2 movies (the cross build skips the movie pass), and any of this on a real PC: **that is the user's test**.
 - **Swap Force** (2026-10-27) [SwapForce]: the same kit and cross build reach the tutorial under Wine, headless
-  ([../../../games/swapforce/docs/status.md](../../../games/swapforce/docs/history.md), "Installing Swap Force"). It first faulted at start
+  ([../../../games/swapforce/docs/status.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Installing Swap Force"). It first faulted at start
   (`0xC000001D`): `-march=btver2` includes SSE4a and the compiler used `extrq` in the translated vector code, an illegal instruction on
   Rosetta and on any Intel CPU; the toolchain file now adds `-mno-sse4a` (the Windows kit must be rebuilt from clean after such a change:
   cmake keeps `CMAKE_*_FLAGS_INIT` in its cache).
@@ -130,7 +130,7 @@ The #11/#12 fixes shipped in 0.3.1; the retest and its `--portal-probe` output a
 
 ## Testing on a real PC
 1. Copy `build-win64/dist/ArkeyanRuntime/` (another game: `build-win64-<id>/dist/ArkeyanRuntime/`, its executable named
-   after the game, `games/<id>/game.txt` `runtime=`) and the disc image to the PC (Windows 10 or 11 x64, a GPU with a Vulkan 1.2
+   after the game, `games/*/<id>/game.txt` `runtime=`) and the disc image to the PC (Windows 10 or 11 x64, a GPU with a Vulkan 1.2
    driver), or install through Arkeyan Launcher.
 2. Run `"Skylanders Spyro's Adventure.exe" <disc>.iso > log.txt 2>&1` from a terminal (or double-click: the launcher asks for the disc).
 3. Look for `[gpu] D3D12 on <your GPU>, swapchain output` and `[gpu] shader cache: 1118 shaders`; then the title, a new

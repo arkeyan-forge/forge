@@ -145,3 +145,62 @@ Code comments may still cite a retired path. Current documentation uses the dest
 | `docs/porting/future_games/imaginators/README.md` | `games/imaginators/README.md` |
 | `docs/porting/future_games/imaginators/research.md` | `games/imaginators/docs/research.md` (public background merged) |
 | `docs/runtime/gpu/fps.md` | `docs/engines/lux/frame_pacing.md` (frame pacing and 30/60 fps measurements) |
+
+## Code moved by the split into repositories (2027-01-02)
+
+Also moved: the files of `runtime/host/` and `runtime/disc/` that Arkeyan Launcher needs, now under the same subfolders of
+`common/` ([repositories.md](architecture/repositories.md)).
+
+| Old path | New path |
+|---|---|
+| `engines/lux/` | `games/spyros-adventure/lux/` |
+| `runtime/wiiu/` | `consoles/wiiu/` |
+| `runtime/wii/` | `consoles/wii/` |
+| `runtime/3ds/` | `consoles/3ds/` |
+| `runtime/android_guest/` | `consoles/mobile/` |
+| `tools/armrecomp/` | `tools/recompilers/armrecomp/` |
+| `tools/xenonrecomp/` | `tools/recompilers/xenonrecomp/` |
+| `tools/xexdump/` | `tools/recompilers/xexdump/` |
+| `games/ssa/` | `games/spyros-adventure/ssa/` |
+| `games/ssa_wiiu/` | `games/spyros-adventure/ssa_wiiu/` |
+| `games/ssa_3ds/` | `games/spyros-adventure/ssa_3ds/` |
+| `games/giants/` | `games/giants/giants/` |
+| `games/giants_3ds/` | `games/giants/giants_3ds/` |
+| `games/swapforce/` | `games/swap-force/swapforce/` |
+| `games/swapforce_wiiu/` | `games/swap-force/swapforce_wiiu/` |
+| `games/swapforce_3ds/` | `games/swap-force/swapforce_3ds/` |
+| `games/trapteam/` | `games/trap-team/trapteam/` |
+| `games/trapteam_wiiu/` | `games/trap-team/trapteam_wiiu/` |
+| `games/trapteam_3ds/` | `games/trap-team/trapteam_3ds/` |
+| `games/superchargers/` | `games/superchargers/superchargers/` |
+| `games/superchargers_wiiu/` | `games/superchargers/superchargers_wiiu/` |
+| `games/racing/` | `games/racing/racing/` |
+| `games/racing_3ds/` | `games/racing/racing_3ds/` |
+| `games/imaginators/` | `games/imaginators/imaginators/` |
+| `games/imaginators_wiiu/` | `games/imaginators/imaginators_wiiu/` |
+| `games/battlegrounds/` | `games/battlegrounds/battlegrounds/` |
+| `games/cloudpatrol/` | `games/cloud-patrol/cloudpatrol/` |
+| `games/lostislands/` | `games/lost-islands/lostislands/` |
+| `ArkeyanRecompLib/indirect_call_guard.h` | `runtime/indirect_call_guard.h` |
+| `cmake/embed_file.cmake` | `common/cmake/embed_file.cmake` |
+| `cmake/join_json.cmake` | `common/cmake/join_json.cmake` |
+| `engines/alchemy/tests/language_test.cpp` | `tests/alchemy_language_test.cpp` |
+| `games/battlegrounds/bedrock.cpp` | `consoles/mobile/bedrock.cpp` |
+| `games/battlegrounds/bedrock.h` | `consoles/mobile/bedrock.h` |
+| `games/battlegrounds/offline.cpp` | `consoles/mobile/offline.cpp` |
+| `games/battlegrounds/offline.h` | `consoles/mobile/offline.h` |
+| `games/battlegrounds/offline_test.cpp` | `consoles/mobile/offline_test.cpp` |
+| `games/giants/giants_portal_prompt.cpp` | `engines/alchemy/shared/giants_portal_prompt.cpp` |
+| `games/giants/giants_portal_prompt.h` | `engines/alchemy/shared/giants_portal_prompt.h` |
+| `games/ssa_3ds/font_glyphs.h` | `consoles/3ds/font_glyphs.h` |
+| `games/superchargers/imports.cpp` | `engines/alchemy/shared/nova_imports.cpp` |
+| `games/superchargers/ultrawide.cpp` | `engines/alchemy/shared/nova_ultrawide.cpp` |
+| `games/swapforce/swapforce_portal_prompt.cpp` | `engines/alchemy/shared/swapforce_portal_prompt.cpp` |
+| `games/swapforce/swapforce_portal_prompt.h` | `engines/alchemy/shared/swapforce_portal_prompt.h` |
+| `resources/collection/catalogue.json` | `common/resources/collection/catalogue.json` |
+| `runtime/host/accents_test.cpp` | `tests/accents_test.cpp` |
+| `runtime/host/portal_test.cpp` | `tests/portal_test.cpp` |
+| `runtime/netplay/float_rules_test.cpp` | `tests/float_rules_test.cpp` |
+| `runtime/wii/glyphs.cpp` | `runtime/host/atlas_glyphs.cpp` |
+| `runtime/wii/glyphs.h` | `runtime/host/atlas_glyphs.h` |
+| `runtime/wii/glyphs_test.cpp` | `runtime/host/atlas_glyphs_test.cpp` |

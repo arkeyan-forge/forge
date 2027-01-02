@@ -2,9 +2,9 @@
 
 > **Purpose:** how SSA plays a spoken line inside a cinematic, and how the port lets B skip the lines the game keeps unskippable · **Status:** current (2026-11-25) · **Tags:** [Lux] [SSA]
 
-Code: [`engines/lux/dialogue_skip.cpp`](../../../engines/lux/dialogue_skip.cpp) (the hooks),
-[`engines/lux/dialogue_skip.h`](../../../engines/lux/dialogue_skip.h) (the rules, checked by `ArkeyanDialogueSkipTest`),
-addresses in [`games/ssa/addresses.h`](../../../games/ssa/addresses.h). Check: `SSA_ISO=<disc>
+Code: [`games/spyros-adventure/lux/dialogue_skip.cpp`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/dialogue_skip.cpp) (the hooks),
+[`games/spyros-adventure/lux/dialogue_skip.h`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/dialogue_skip.h) (the rules, checked by `ArkeyanDialogueSkipTest`),
+addresses in [`games/spyros-adventure/ssa/addresses.h`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/addresses.h). Check: `SSA_ISO=<disc>
 tools/regress/ssa_dialogue_skip.sh <name>`. Class **[Lux]** structure, **[SSA]** addresses.
 
 ## What the player gets

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Trap Team: the in-game Toy Box with the game's own pictures, seats (a trap seat among them), Add a figure by category and
-# the sheet of each kind ([TrapTeam]; docs/runtime/host/toybox_ux.md, games/trapteam/docs/toybox.md). Same shape as
+# the sheet of each kind ([TrapTeam]; docs/runtime/host/toybox_ux.md, games/trap-team/trapteam/docs/toybox.md). Same shape as
 # swapper_toybox.sh: a scratch collection of new dumps (a Trap Master, a core, a mini, an Eon's Elite, two empty traps), the
 # game on an empty portal, the Toy Box driven by ARKEYAN_TOYBOX_SCRIPT, a picture of each screen, the log checked.
 #

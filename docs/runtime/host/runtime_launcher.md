@@ -13,7 +13,7 @@ game. Nothing from the game ships with the project.
 
 ## Startup flow
 
-`main()` (`runtime/main.cpp`) calls `ResolveGameSource(argc, argv, *FindGame(ARKEYAN_GAME_ID), interactive)`
+`main()` (`consoles/xbox360/main.cpp`) calls `ResolveGameSource(argc, argv, *FindGame(ARKEYAN_GAME_ID), interactive)`
 (`runtime/host/launcher.cpp`): the game is the one the runtime was built for (`-DARKEYAN_GAME`), and `interactive` is false
 when `ARKEYAN_HEADLESS` is set. What the game reads is resolved in this order:
 
@@ -51,7 +51,7 @@ Launcher (development, tests) pass the disc image on the command line.
 | (same media ID and version but a different hash) | `Damaged` | right disc, but default.xex was damaged or modified |
 
 The reference SHA-256 comes from the player's own image. It is a fingerprint, not game content, and lives in each
-game's `games/<id>/info.cpp` (`GameRelease` entries of `g_gameInfo`; `runtime/host/launcher_games.cpp` only exposes
+game's `games/*/<id>/info.cpp` (`GameRelease` entries of `g_gameInfo`; `runtime/host/launcher_games.cpp` only exposes
 the built game as `g_games`):
 
 | Release | Title ID | Media ID | Version | default.xex SHA-256 |
@@ -82,7 +82,7 @@ iso=<home>/Games/Skylanders - Spyro's Adventure (USA, Europe) (En,Fr,De,Es,It,Nl
 
 - `cmake` + `ninja ArkeyanRuntime` build `build/ArkeyanRuntime/<runtime>.app` (`MACOSX_BUNDLE`, `<runtime>` = `ARKEYAN_RUNTIME_NAME`: `Skylanders Spyro's Adventure` or `Skylanders Giants`). The template is `resources/macos/Info.plist.in` (`runtime/CMakeLists.txt`):
   - bundle id `org.ssarecomp.<ARKEYAN_BUNDLE_ID>` in a kit (the player's game), `org.ssarecomp.<ARKEYAN_BUNDLE_ID>.dev` in a local build;
-    the version and the bundle version are the game's (`games/<id>/game.txt`). macOS keys the Dock's icon on both: before
+    the version and the bundle version are the game's (`games/*/<id>/game.txt`). macOS keys the Dock's icon on both: before
     0.9.2 every bundle had version 1 and a local build shared the player's identifier, so a test build's neutral icon could
     stand in the Dock for the player's SuperChargers
   - `NSHighResolutionCapable`, the games category

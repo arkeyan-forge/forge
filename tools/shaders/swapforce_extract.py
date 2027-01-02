@@ -8,7 +8,7 @@ Writes one file per distinct shader, <sha1 prefix>.vs / .ps, holding the contain
 D3DVertexShader_Init / D3DPixelShader_Init: the virtual part followed by the physical part (the microcode), as
 giants_extract.py does for Giants. Also writes manifest.txt (archive, entry, offset, hash) and, with a dump dir,
 missing.txt (the dumped containers the disc does not have). Python standard library only. See
-games/swapforce/docs/shaders.md.
+games/swap-force/swapforce/docs/shaders.md.
 
 Formats (reverse-engineered from the disc; see the doc):
   IGA v10, big-endian: header 0x38, u32 hashes[n], then n x {?, offset, size, mode}; names at 0x2C; chunked LZMA as v8

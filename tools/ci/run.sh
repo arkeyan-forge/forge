@@ -74,8 +74,21 @@ trap 'rm -rf "$lock"' EXIT
 logs=$root/.scratch/checks
 mkdir -p "$logs"
 # Committed and uncommitted changes since the base, deleted files left out.
-CHANGED=$( (git diff --name-only --diff-filter=d "$base"; git ls-files --others --exclude-standard) | sort -u)
-export CHANGED
+# In our other repositories (tools/repos.py), since the commit this one pinned at the base, or since their own origin/main
+# when it pinned none.
+ours=$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); import repos
+print("\n".join(path for _, path in repos.repositories()))' | tr -d '\r')
+changed_in() { # folder base
+    (git -C "$1" diff --name-only --diff-filter=d --ignore-submodules=all "$2"; git -C "$1" ls-files --others --exclude-standard) |
+        sed "s|^|${3:-}|"
+}
+CHANGED=$({
+    changed_in . "$base"
+    for path in $ours; do
+        pin=$(git ls-tree "$base" "$path" | awk '$2 == "commit" { print $3 }')
+        changed_in "$path" "${pin:-$(git -C "$path" merge-base HEAD origin/main)}" "$path/"
+    done
+} | sort -u)
 # files pathspec...: the tracked and untracked files those match, with their contents.
 files() {
     git ls-files -s -- "$@"
@@ -86,11 +99,16 @@ files() {
 # What the jobs check; a job that passed on the same state is skipped. The docs change no result: *.md is left out,
 # except the notices the builds ship.
 state=$({
-    files . ':(exclude,glob)**/*.md'
+    for path in . $ours; do
+        cd "$root/$path" || exit 1
+        files . ':(exclude,glob)**/*.md'
+    done
+    cd "$root" || exit 1
     files ':(glob)**/THIRD_PARTY_NOTICES.md'
     git submodule status
     echo "$base $TIDY_ALL"
 } | shasum | cut -c1-40)
+export CHANGED # not before: a long list leaves xargs no room
 # amd64 for every container job: the build runs XenosRecomp's dxc-bin (x86_64 only), and Wine runs x86_64 programs.
 native=linux/amd64
 # One volume per checkout and job keeps each build incremental; the compiler cache is one volume for every checkout.

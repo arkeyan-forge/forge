@@ -1,5 +1,5 @@
 #!/bin/bash
-# SuperChargers to the Academy (the hub), twice: a new game and a continue (games/superchargers/docs/status.md).
+# SuperChargers to the Academy (the hub), twice: a new game and a continue (games/superchargers/superchargers/docs/status.md).
 #   1. new game: the menus, the opening movie, the intro and its rift tunnel ride (Fiesta and Crypt Crusher on the emulated
 #      portal, RT held), then ARKEYAN_LEVEL=academy takes the zone the tunnel leads to: the Academy;
 #   2. continue: the first run's saves copied, the title, Continue on the slot: the Academy again, with no ARKEYAN_LEVEL.

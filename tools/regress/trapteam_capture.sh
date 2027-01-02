@@ -1,5 +1,5 @@
 #!/bin/bash
-# Trap Team: a villain captured in play, then kept across a restart ([TrapTeam]; games/trapteam/docs/boot.md, "The first capture").
+# Trap Team: a villain captured in play, then kept across a restart ([TrapTeam]; games/trap-team/trapteam/docs/boot.md, "The first capture").
 # Gusto and an empty Life Trap on the emulated portal; the recorded route (trapteam_capture.route, presses timed from
 # the moment the tutorial level opens) plays level_313_tutorial to Sheep Creep, beats it, answers the capture and plays
 # the villain (LT). A second launch on the same collection and save puts the same figures back (portal.txt) and the

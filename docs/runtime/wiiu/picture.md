@@ -5,7 +5,7 @@
 The game's GX2 calls end in the draws the Xbox 360 host already makes (`gpu::Draw`, [runtime/gpu](../gpu/README.md)): one renderer for
 Direct3D 12, Vulkan and Metal.
 
-## The draws (`runtime/wiiu/gx2/`)
+## The draws (`consoles/wiiu/gx2/`)
 - A call is recorded in a stream of commands, in order, or in the display list its thread is recording: the game records its lists from several threads. A list the game brings in the console's own format (writes to the GPU's registers) is turned into our commands when it is called or copied: the depth range and the clip control, the only two seen (Swap Force's depth from 0 to w).
 - `state.cpp` turns the console's registers into the host's states, `vertex_format.cpp` its vertex formats into floats, `targets.cpp` keeps the render
   targets, `display.cpp` the frame's end: the frame rate (`fps_limit`), the pause, the window's shape.
@@ -22,7 +22,7 @@ Direct3D 12, Vulkan and Metal.
   Swap Force), a swirl to look at (Trap Team), the quests (SuperChargers) or the level's goals (Imaginators), all but Trap
   Team's with buttons to touch.
 
-## The shaders (`runtime/wiiu/latte/`, `tools/wiiu/`)
+## The shaders (`consoles/wiiu/latte/`, `tools/wiiu/`)
 - `ArkeyanLatteRecomp` reads the programs from the game's executable and the packages of `wiiu_shaders` in its `game.txt`
   (SuperChargers' `shaders_cafe.pak`, Spyro's Adventure's `global.bld`, Trap Team's `bootstrap.bld`), translates them to HLSL and compiles them for the three
   renderers into `shader_cache.cpp`, as XenosRecomp does for the 360. A program is found at run time by the hash of its bytes.
@@ -31,7 +31,7 @@ Direct3D 12, Vulkan and Metal.
 - The game and its update have the same programs. The tool takes `update.pak` only for a game built with the update.
 - A program does not say which inputs are integers: the draw does (`swappedTexcoords`).
 
-## The textures (`runtime/wiiu/surface/`)
+## The textures (`consoles/wiiu/surface/`)
 - `layout.cpp` computes a surface's sizes, `tiling.cpp` reads its tiles. The builder and the launcher use the same two files for the pictures they show.
 - `texture_cache.cpp` keeps the textures, sees the memory the game writes again (`runtime/write_watch.h`), and gives the render target itself when the
   game reads one as a texture.

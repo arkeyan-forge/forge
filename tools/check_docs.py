@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Checks the documentation (docs/README.md, "Conventions"). Prints every problem; exit status 1 if any:
 
-- the paths it writes: markdown links, and `code spans` that start with a top-level folder of the repository (runtime/,
+- the paths it writes: markdown links (also those to our other repositories, checked in their folders here), and `code spans` that start with a top-level folder of the repository (runtime/,
   games/, engines/, tools/, docs/...) must exist;
-- every page under docs/ and games/*/docs/ starts with the header line
+- every page under docs/ and games/*/*/docs/ starts with the header line
   `> **Purpose:** ... · **Status:** current|design|archive ... · **Tags:** ...`;
 - tags are spelled [Xbox] [XDK] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [V] [?], evidence after the tag in parentheses;
 - every page is listed in docs/README.md or in its folder's README.md.
@@ -23,8 +23,15 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repos  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOP = ("runtime", "games", "engines", "tools", "docs", "resources", "cmake", "patches", "thirdparty", "ArkeyanRecompLib")
+TOP = ("common", "runtime", "consoles", "games", "engines", "tools", "docs", "resources", "cmake", "patches", "thirdparty",
+       "ArkeyanRecompLib")
+# The pages cross from one repository to another by address: checked in the folder the repository stands in.
+FORGE = "https://github.com/arkeyan-forge/"
+REPOSITORIES = {"forge": "", **{name: path + "/" for name, path in repos.repositories(ROOT)}}
 # Files that are not ours to rewrite.
 SKIP_FILES = ("THIRD_PARTY_NOTICES.md",)
 # Folders of pages written for another repository (their links resolve there).
@@ -59,6 +66,7 @@ KNOWN_MISSING = {
     "tools/ci/check_pr.sh": "Arkeyan Launcher's tools",
     "tools/sync_collection.sh": "Arkeyan Launcher's tools",
     "resources/fonts/": "Arkeyan Launcher's resources",
+    "resources/collection/": "Arkeyan Launcher's resources",
     "resources/linux/arkeyan-launcher.desktop": "Arkeyan Launcher's resources",
     "resources/icons/arkeyan-launcher.svg": "Arkeyan Launcher's resources",
     "games/giants-audio": "a branch name, not a path",
@@ -70,13 +78,13 @@ KNOWN_MISSING = {
     "docs/performance.md": "another port's documentation",
     "docs/native-renderer.md": "another port's documentation",
     "docs/texture-packs.md": "another port's documentation",
-    "engines/lux/engine_notes.md": "another port's documentation",
+    "games/spyros-adventure/lux/engine_notes.md": "another port's documentation",
     "runtime/xbox360/input.md": "another port's documentation",
 }
 
 
 def tracked(patterns):
-    out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+    out = repos.files(ROOT, "--cached", "--others", "--exclude-standard")
     return sorted({f for f in out if f and os.path.isfile(os.path.join(ROOT, f))
                    and not f.startswith("thirdparty/") and public(f)
                    and any(re.search(p, f) for p in patterns)})
@@ -104,7 +112,7 @@ def exists(path):
         if "<" in candidate or "$" in candidate or "..." in candidate:
             head = re.split(r"[<$]|\.\.\.", candidate)[0]
             head = head[:head.rfind("/") + 1] if "/" in head else head
-            if not os.path.exists(os.path.join(ROOT, head)):
+            if not glob.glob(os.path.join(ROOT, head)):
                 return False
             continue
         if any(c in candidate for c in "*?"):
@@ -121,8 +129,19 @@ HEADER = re.compile(r"^> \*\*Purpose:\*\* .+ · \*\*Status:\*\* (current|design|
 BAD_TAG = re.compile(r"\[(Xbox|XDK|Lux|Alchemy|SSA|Giants|SwapForce|V|\?)[^\]\w(][^\]\[]*\](?!\()|\[(Proj|Tool|GPU|game|generic)\]")
 
 
+def local(target, folder):
+    """The path in this tree a link leads to, or None: another site, or a part of GitHub that is not a file."""
+    target = target.split("#")[0]
+    match = re.match(re.escape(FORGE) + r"([\w.-]+)/(?:blob|tree)/main/(.+)", target)
+    if match and match.group(1) in REPOSITORIES:
+        return REPOSITORIES[match.group(1)] + match.group(2)
+    if not target or re.match(r"[a-z]+:", target):
+        return None
+    return os.path.normpath(os.path.join(folder, target)).replace(os.sep, "/")
+
+
 def is_page(file):
-    return file.endswith(".md") and (file.startswith("docs/") or re.match(r"games/[^/]+/docs/", file))
+    return file.endswith(".md") and (file.startswith("docs/") or re.match(r"games/[^/]+/[^/]+/docs/", file))
 
 
 def header_problems(file, text):
@@ -156,7 +175,7 @@ def listed(file):
             continue
         folder = os.path.dirname(index)
         for target in re.findall(r"\]\(([^)\s#]+)", open(path, encoding="utf-8").read()):
-            if os.path.normpath(os.path.join(folder, target)) == file:
+            if local(target, folder) == file:
                 return True
     return False
 
@@ -173,7 +192,7 @@ def code_references():
         if file.startswith("tools/check_docs.py") or file.startswith("tools/docs_move.py"):
             continue
         text = open(os.path.join(ROOT, file), encoding="utf-8", errors="replace").read()
-        for path in re.findall(r"(?<![\w/.-])((?:docs|games/\w+/docs)/[\w./-]+\.md)", text):
+        for path in re.findall(r"(?<![\w/.-])((?:docs|games/[\w-]+/\w+/docs)/[\w./-]+\.md)", text):
             if os.path.exists(os.path.join(ROOT, path)) or path in KNOWN_MISSING:
                 continue
             (resolved if path in old else missing).append(f"{file}: {path}")
@@ -194,10 +213,8 @@ def check(file):
     folder = os.path.dirname(file)
     for number, line in enumerate(text.split("\n"), 1):
         for target in re.findall(r"\]\(([^)\s]+)\)", line):
-            if re.match(r"[a-z]+:|#|mailto:", target):
-                continue
-            target = target.split("#")[0]
-            if target and not os.path.exists(os.path.join(ROOT, folder, target)):
+            path = local(target, folder)
+            if path is not None and not os.path.exists(os.path.join(ROOT, path)):
                 problems.append((number, f"link {target}"))
         for span in re.findall(r"`([^`\n]+)`", line):
             for token in span.split():

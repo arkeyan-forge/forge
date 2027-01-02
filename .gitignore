@@ -29,3 +29,4 @@ pipelines.bin
 portal.txt
 launcher.ini
 /build-ci-*/
+__pycache__/

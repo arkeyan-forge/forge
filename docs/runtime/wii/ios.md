@@ -6,15 +6,15 @@
 The game reaches IOS through the SDK's IOS client: `IOS_Open(path, mode)` gives a descriptor, then `IOS_Close`,
 `IOS_Read`, `IOS_Write`, `IOS_SeekAsync`, `IOS_Ioctl(fd, command, in, inLength, out, outLength)`,
 `IOS_Ioctlv(fd, command, inCount, outCount, vectors)`, each also asynchronous (`...Async`, a callback and its
-argument after the other arguments). The host takes the calls over (`runtime/wii/ios_calls.cpp`, bound in
-`games/racing/hooks.cpp`): the arguments from the registers (an ioctlv's vectors from guest memory: address and length
+argument after the other arguments). The host takes the calls over (`consoles/wii/ios_calls.cpp`, bound in
+`games/racing/racing/hooks.cpp`): the arguments from the registers (an ioctlv's vectors from guest memory: address and length
 for each), the result in r3. An asynchronous call returns 0 at once, and its callback (result, argument) runs as an
 event ([threads.md](threads.md)), as IOS's reply interrupt would make it run; a request a device answers later
 (`Device::Pending`) keeps a `Later` callback and has no reply until the device completes it.
 `Ios::Ioctl` and `Ioctlv` pass that callback to the device; synchronous calls pass an empty one. Completion posts
 the guest callback as an event on the processor, just like an immediate asynchronous reply. Each kind of request is logged its first three times.
 
-## The devices (`runtime/wii/ios.{h,cpp}`, `ios_devices.cpp`)
+## The devices (`consoles/wii/ios.{h,cpp}`, `ios_devices.cpp`)
 `wii::ios::Ios` serves devices by path (each open makes one), 32 descriptors; a path outside `/dev/` is a NAND file
 (`Ios::ServeFiles`); any other path nothing serves is not found (-6), as on the console. IOS's results: >= 0 a descriptor or a count, -1 no access, -4 invalid, -6 not found, -22 no
 descriptor left.
@@ -95,7 +95,7 @@ file only), the ioctl 11 GetFileStats (its size and position); each write goes s
 (`wii::ResolveLaunchPaths`), so the launcher's Saves list, Restore and "Delete saves and data" cover it as they cover
 the Xbox 360 games. Before a file under `/title/` (the game's saves) is opened for writing, deleted or renamed over, the
 files of its folder not yet kept go to `<saves>-backup/<time>/` (`savebackup::BackupFolder`,
-`runtime/host/collection/save_backup.h`); when that copy fails, the change is refused (ISFS's -103) and the old save
+`common/host/collection/save_backup.h`); when that copy fails, the change is refused (ISFS's -103) and the old save
 stays. `/tmp` (the SDK's temporaries) and the console's files get none. While the game runs, `<saves>-backup/game.lock`
 holds its process, and a second copy started meanwhile stops at once. A NAND folder given on the command line gets neither.
 
@@ -108,7 +108,7 @@ SDK's NAND library makes the game's home), the console's settings `/shared2/sys/
 folder). Any other request is logged once and refused (ES's -1017): the boot asks 27 (the disc's ticket view) and
 goes on.
 
-## The console's settings (`runtime/wii/settings.{h,cpp}`)
+## The console's settings (`consoles/wii/settings.{h,cpp}`)
 The SDK's settings library (SC) reads two files, from their public description and the game's own reads:
 - **SYSCONF** (`wii::MakeSysconf`, 16 KB): "SCv0", the item count and each item's offset (and the end's), the items,
   "SCed" in the last 4 bytes; the library keeps its index in the 76 bytes before those, so the items end before. An

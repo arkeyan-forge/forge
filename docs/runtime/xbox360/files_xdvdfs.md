@@ -2,7 +2,7 @@
 
 > **Purpose:** how does the runtime read the disc (XDVDFS) and answer the Nt file API and content roots? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [SSA]
 
-Code: [`vfs.{h,cpp}`](../../../runtime/vfs.cpp) (disc reader), [`kernel/files.cpp`](../../../runtime/kernel/files.cpp)
+Code: [`vfs.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/vfs.cpp) (disc reader), [`kernel/files.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/files.cpp)
 (Nt* file API), [`tools/shaders/xdvdfs.py`](../../../tools/shaders/xdvdfs.py) (offline reader). Class: **[Xbox]**
 unless marked.
 
