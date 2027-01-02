@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A problem while playing or in the launcher, an idea, a disc that is refused
+    url: https://github.com/mflr0/Arkeyan-Launcher/issues/new/choose
+    about: Players' reports go to Arkeyan Launcher, one place for every game.
+  - name: Discord
+    url: https://discord.gg/ZUvxZyydnp
+    about: Questions, help and news.
