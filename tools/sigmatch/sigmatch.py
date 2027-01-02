@@ -44,7 +44,7 @@ def load_image(path):
     with open(path, "rb") as f:
         head = f.read(4)
     if head == b"XEX2":
-        tool = os.path.join(ROOT, "private/build-host-tools/tools/xexdump/xexdump")
+        tool = os.path.join(ROOT, "private/build-host-tools/tools/recompilers/xexdump/xexdump")
         out = tempfile.mkdtemp(prefix="sigmatch-")
         with open(os.path.join(out, "xexdump.txt"), "w") as log:
             subprocess.run([tool, path, out], check=True, stdout=log)

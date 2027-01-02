@@ -3,7 +3,7 @@ games' own toy tables"). Reads the player's disc read-only and writes JSON into 
 
 usage: python3 -I tools/toy_tables.py <disc.iso> [<out.json> [<image.bin>]]
   default output: private/<game>/toy_tables.json (the game is told by the files on the disc)
-  <image.bin> (Swap Force only): the title's loaded image, default private/swapforce/image.bin (tools/xexdump writes it)
+  <image.bin> (Swap Force only): the title's loaded image, default private/swapforce/image.bin (tools/recompilers/xexdump writes it)
 
 Giants [Alchemy]: character/Init_Setup.bld holds the script that defines every toy the game knows ("Portal - Define
 Object Level Load": toy type, element, flags), every deco it recognises on a known toy ("Portal - Define Legendary Alt
@@ -171,7 +171,7 @@ def iga_read(blob, entry):
     return bytes(out)
 
 
-# --- IGZ v6 objects (games/giants/docs/art.md) -------------------------------------------------------------------
+# --- IGZ v6 objects (games/giants/giants/docs/art.md) -------------------------------------------------------------------
 class Igz:
     def __init__(self, b):
         self.b, self.pools, o = b, [], 0x10
@@ -581,7 +581,7 @@ def ssa_upgrades(disc, names_by_type):
 # English and French strings in <name>_toydata_en.igx / _fr.igx (igLocalizedString: the object and field they replace).
 # The igx files name toy types and decos by the title's enums (kTfbSpyroTag_ToyType_Character_Zook); their values are
 # the title's own (igMetaEnum tables in the executable: the enum's name, u32 pointers to the member names, then, 8-aligned,
-# their s32 values), read from the loaded image tools/xexdump writes (private/<game>/image.bin; base 0x82000000).
+# their s32 values), read from the loaded image tools/recompilers/xexdump writes (private/<game>/image.bin; base 0x82000000).
 IMAGE_BASE = 0x82000000
 SF_ELEMENTS = {"eET_Earth": "earth", "eET_Water": "water", "eET_Air": "air", "eET_Fire": "fire", "eET_Life": "life",
                "eET_Death": "undead", "eET_Magic": "magic", "eET_Tech": "tech", "eET_None": "none"}
@@ -634,7 +634,7 @@ def igx_strings(data):
 
 def swapforce_tables(disc, image_path):
     if not os.path.exists(image_path):
-        raise SystemExit(f"{image_path}: the title's loaded image is needed for its enum values (tools/xexdump "
+        raise SystemExit(f"{image_path}: the title's loaded image is needed for its enum values (tools/recompilers/xexdump "
                          "default.xex private/swapforce writes it; tools/prepare_game.sh does)")
     image = open(image_path, "rb").read()
     toy_types = image_enum(image, "kTfbSpyroTag_ToyType")

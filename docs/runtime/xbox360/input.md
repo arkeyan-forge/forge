@@ -2,9 +2,9 @@
 
 > **Purpose:** how does pad and keyboard input reach the title (XAM input, key map, scripted presses, glyphs)? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [Lux] [Alchemy]
 
-Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/input.{h,cpp}`](../../../runtime/host/input.cpp)
-(state + scripted presses), [`main.cpp`](../../../runtime/main.cpp) (SDL reading), [`host/glyphs.cpp`](../../../runtime/host/glyphs.cpp),
-[`host/uwp/main.cpp`](../../../runtime/host/uwp/main.cpp) (Windows.Gaming.Input). Class **[Xbox]** (XInput model); glyphs **[Lux]** and **[Alchemy]**.
+Code: [`kernel/input.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/input.cpp) (XAM), [`host/input.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/host/input.cpp)
+(state + scripted presses), [`main.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/main.cpp) (SDL reading), [`host/glyphs.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/host/glyphs.cpp),
+[`host/uwp/main.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/host/uwp/main.cpp) (Windows.Gaming.Input). Class **[Xbox]** (XInput model); glyphs **[Lux]** and **[Alchemy]**.
 
 ## XAM side
 
@@ -136,7 +136,7 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   out and the pads drive the menus: the focus its hook writes would move one game's menu only. The menu hooks are per game:
   Spyro's Adventure's, the script menus (Giants, Trap Team), the Juice menus (Swap Force) and the Gui menus (SuperChargers,
   Imaginators) below.
-- **Spyro's Adventure's menus** (`games/ssa/menus.cpp`, `menu_pointer.{h,cpp}`, hooked after the UI copies the pads,
+- **Spyro's Adventure's menus** (`games/spyros-adventure/ssa/menus.cpp`, `menu_pointer.{h,cpp}`, hooked after the UI copies the pads,
   `GAME_HOOK_Ui_ReadPads`): the UI manager holds nine menus, each a tree of pages; a page that takes input holds a tree of items, the
   focused one, and up/down/left/right links between items by id. A page with the focus is a menu, one without but with its own
   actions a notice (its OK); either makes `MenuOpen` true, until none has been seen for 1 s (a page holds no focus for a frame while
@@ -149,7 +149,7 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   `[menu] focus <item id>` and `[menu] accept`. Test: `ArkeyanSsaMenuTest`, `tools/regress/ssa_menu_mouse.sh <disc>` (title to
   `level_027` with clicks, then hover and a click in the pause menu). Back has no mouse button: B on the keys or a pad.
 - **Script menus** (Giants, Trap Team; `engines/alchemy/script_menu.{h,cpp}`, `menu_pointer.{h,cpp}`, started by
-  `games/{giants,trapteam}/menus.cpp` with the game's vtables): the game's script runs them (`Menus.ai`), so they are read
+  `games/*/{giants,trapteam}/menus.cpp` with the game's vtables): the game's script runs them (`Menus.ai`), so they are read
   from the script's variables, as the portal prompt is, on a thread of their own that a scan of the physical heap points to
   them. Both games keep the same objects (a variable's name at +8, its value at +0x1C; a structure's members at +0x18, its
   type at +0x1C; Trap Team tags the low bit of a name's pointer); only the vtables, the type names and the sprite's size
@@ -172,7 +172,7 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   `ArkeyanAlchemyMenuTest`, `tools/regress/giants_menu_mouse.sh <disc>` (title to the tutorial with clicks and a hover,
   then a click on Settings in the pause menu), `tools/regress/trapteam_menu_mouse.sh <disc>` (title to the tutorial with
   clicks and a hover on the save slots, then the pause ring turned right and left). Back has no mouse button.
-- **Juice menus** (Swap Force; `engines/alchemy/juice_menu.{h,cpp}`, `juice_pointer.cpp`, started by `games/swapforce/menus.cpp`):
+- **Juice menus** (Swap Force; `engines/alchemy/juice_menu.{h,cpp}`, `juice_pointer.cpp`, started by `games/swap-force/swapforce/menus.cpp`):
   every page is a Juice list (`igJuiceList`) of items, each with a box (`_min`, `_max`) in the list's scroll placeable, under a
   tree of placeables. A placeable maps a point of its own space to its parent's: its pivot (a fraction of its `_extent`) sits at
   its `_position`, scaled by `_scale` about it; the top one is the 1280×720 canvas. Nothing is looked up by address: the game
@@ -192,7 +192,7 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   Test: `ArkeyanJuiceMenuTest`, `tools/regress/swapforce_menu_mouse.sh <disc>` (title to the tutorial with clicks and a
   hover, then a hover and a click on OPTIONS in the pause menu). Back has no mouse button.
 - **Gui menus** (SuperChargers, Imaginators; `engines/alchemy/gui_menu.{h,cpp}`, `gui_pointer.cpp`, started by
-  `games/{superchargers,imaginators}/menus.cpp`): the Juice classes became the Gui ones (`igGuiList`, `igGuiPlaceable` with
+  `games/*/{superchargers,imaginators}/menus.cpp`): the Juice classes became the Gui ones (`igGuiList`, `igGuiPlaceable` with
   the same fields), but the menus no longer use the lists: the pages read as Juice lists hold no item and never the focus.
   Every screen is a project (`igGuiProject`) of the Gui context (`igGuiContext`; the game makes several in the physical heap
   and runs its screens in the one that holds projects, found by a scan of the heap, ~0.1 s, then kept), its `_projects` by
@@ -334,7 +334,7 @@ opaque, `glyphs::draw::Ink`, from the guest's base level), not across the whole 
 every screen (SSA's marks, START pill and BACK pill fill different shares of their 128x128 textures); the pad, the
 256x256 stick and the keyboard's arrows keep the whole texture. The Toy Box's hints draw the same pictures for a pad (`HintButton`, toybox/draw.cpp).
 
-Each game lists its glyph textures in its adapter (`game::Adapter::glyphTextures`, `games/<id>/adapter.cpp`), in two kinds:
+Each game lists its glyph textures in its adapter (`game::Adapter::glyphTextures`, `games/*/<id>/adapter.cpp`), in two kinds:
 - **whole textures** (the texture is one button): drawn at the texture's size, with its mips;
 - **atlas cells** (the texture is a font atlas and only some cells are buttons): the guest's base level is decoded (DXT1 or
   DXT5, `GuestBaseRgba` in `d3d/render.cpp`), each cell (its picture's bounding box, plus one pixel) is cleared and
@@ -343,7 +343,7 @@ A texture stored upside down (`flipped`) is drawn upside down too. **Models** (`
 whose button is letters of geometry on a textured card (Trap Team's RT): its cells are drawn over the game's pixels
 (`over`), the letters' indexed draw (index count + XXH3 of its indices) is skipped, and the card's shaders get the
 identity for the texture matrix they spin (a vertex constant), all only while a style other than the 360's is in use
-(`HidesDraw`, `UvMatrix`, called by `d3d/render.cpp`; [glyphs.md](../../../games/trapteam/docs/glyphs.md#the-world-prompts-2026-11-02)); `IssueDraw` calls `HidesDraw` first, before the `Prompt` pairing: it was dropped by mistake in 0.9.0 and the 360's "RT" showed over the keycap, [glyphs.md](../../../games/trapteam/docs/glyphs.md#the-rt-card-showed-the-keycap-and-the-360s-letters-together-090-fixed-2026-11-06)).
+(`HidesDraw`, `UvMatrix`, called by `d3d/render.cpp`; [glyphs.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/glyphs.md#the-world-prompts-2026-11-02)); `IssueDraw` calls `HidesDraw` first, before the `Prompt` pairing: it was dropped by mistake in 0.9.0 and the 360's "RT" showed over the keycap, [glyphs.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/glyphs.md#the-rt-card-showed-the-keycap-and-the-360s-letters-together-090-fixed-2026-11-06)).
 **World prompts** (`glyphs::Prompt`, `game::Adapter::glyphPrompts`, 2026-11-05): the 3D prompts of the later Alchemy engine
 (`models/UI/ButtonPrompt/XENON`, SuperChargers and Imaginators) are two meshes, a flat **face** (a disc, a pill) and the
 button's **letters** of geometry on it, both coloured by a flat 4x4 map and a tint, so no texture holds the button. Each
@@ -360,8 +360,8 @@ flips orient it, `uScale` undoes the stretch the game's shader applies to u), an
 held draw as the game drew it, first. A prompt's draws repeat in the depth pass and the colour pass; both are treated
 alike. A face whose layout is not those formats stays the game's, with one
 log line. The Xbox 360 style changes nothing. Unit test: `ArkeyanGlyphModelsTest`. Per game: SuperChargers
-([art.md](../../../games/superchargers/docs/art.md), "World prompts"), Imaginators
-([art.md](../../../games/imaginators/docs/art.md), "World prompts").
+([art.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/art.md), "World prompts"), Imaginators
+([art.md](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/art.md), "World prompts").
 
 **Named mash models** (issue #94): `engines/alchemy/mash_prompts.h` supplies A/B/X/Y picture mappings for both later
 Alchemy games. A `Prompt` can name an `archive` and `asset` instead of embedding mesh fingerprints.
@@ -391,7 +391,7 @@ back_mark): the CRC-32 of the name is a key of `text/global_alllang.lxb`, whose 
 - **the blue arrows** `arrow_rl` (`7BBEBB5A5444F7C2`, 64x32) and `arrow_ud` (`D6AA804FD58B90A5`, 32x32) are drawn as the
   left stick's keys (A D, W S) [V] (`arrow_ud drawn as keyboard` in a menu);
 - **the two hints that name the stick** (no string says START or BACK by word; scan of every `text/<lang>/*.lxb`):
-  level_008's boat (`A0DDCEC4`) and level_025's War Machine (`7A811D43`), in ten languages. `games/ssa/stick_text.cpp`
+  level_008's boat (`A0DDCEC4`) and level_025's War Machine (`7A811D43`), in ten languages. `games/spyros-adventure/ssa/stick_text.cpp`
   hooks the text lookup (`Text_Lookup` `sub_82861060`, r5 the key) and its compile (`Text_Compile` `sub_82860FC8`, r3 the raw
   text): on the keyboard style the language's noun for the stick (a short word list, no game text) becomes
   `&ICON(0,ICON_RL)` (boat) or `&ICON(0,ICON_RL)&ICON(0,ICON_UD)` (aim), drawn as the keys. [?] the two scenes were not
@@ -401,7 +401,7 @@ back_mark): the CRC-32 of the name is a key of `text/global_alllang.lxb`, whose 
 **Giants [Alchemy] [V]** (2026-10-26, coin 2026-10-27): the buttons are **characters of the UI fonts**: each font atlas (DXT5, one level)
 has, after the letters, A, X, Y, B, the four d-pad arrows (kept: they suit every device), LS, RS, and the START (play
 arrow) and BACK (back arrow) pills. Atlases: `AD2E31ADEC576354` (512x512, the prompts' font: "New Game", "Back",
-"Accept"), `462EB82E5F1D8851` (1024x1024, the large font); their cells are in `games/giants/adapter.cpp`. Whole
+"Accept"), `462EB82E5F1D8851` (1024x1024, the large font); their cells are in `games/giants/giants/adapter.cpp`. Whole
 textures: `F4C85169D542FC77`, a 64x64 DXT5 green A ("Press A to begin" on the title), stored upside down;
 `E88F26B298A077B7`, a 64x64 DXT1 **gold Y coin** floating above a rock to smash (a world prompt in the tutorial: it only
 shows when a Giant is on the portal; stored upside down too), drawn as the style's Y (the coin's gold is replaced by the
@@ -409,7 +409,7 @@ style's button); and (2026-10-28) the **large coins of the world prompts' model*
 `UI_Controller_Prompt.ai` in 79 levels), 128x128 DXT1, upside down: `6DE08CB96DD4DD23` the Y of the **"Mash!"** prompt
 when a Giant lifts the rock (the Y the user still saw on the keyboard in 0.6.0) and `7FAE9AE5883D1AB9` its A [V]; and the
 giant robot's RT keycap `179828095390F2C2` (86x85, [?] not seen). A third atlas, `1F11BD3F9CB5136B` (1024x1024), has **Wii** buttons (A, B, Z, C, the nunchuk, +, -):
-loaded, never shown on the 360, left alone. Every inventory (what was searched, what stays): [art.md](../../../games/giants/docs/art.md), "Button pictures".
+loaded, never shown on the 360, left alone. Every inventory (what was searched, what stays): [art.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/art.md), "Button pictures".
 
 **Swap Force [Alchemy] [SwapForce] [V]** (2026-10-27): the game draws every string into small textures it fills on the CPU
 (the HUD's "Press (X) to Attack", the menus' "Select" / "Back"), so the GPU never samples a font atlas or a button. The
@@ -438,7 +438,7 @@ then the alternate one; nothing cached) for U+0001 in the info font with metrics
 empty part of the button image (x 199-245, y 0-55), where the adapter's added Start cell is drawn in every style (the
 Xbox 360 style too, since the game has none). The log: `START shown as the Start button's picture`, `the info font's Start
 character made at <address>`.
-Inventory: [art.md](../../../games/swapforce/docs/art.md), "Button pictures".
+Inventory: [art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md), "Button pictures".
 
 **Audit, Giants against Swap Force and Trap Team** (2026-10-31; "follows" = the style's picture or the bound keycap; [V] seen in a capture, [?] not seen on a screen):
 

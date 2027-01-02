@@ -2,10 +2,10 @@
 
 > **Purpose:** how "Copy the game data" copies and verifies the disc's files, and how the runtime, Arkeyan-Builder and the launcher use the copy · **Status:** current (2026-10-26) · **Tags:** [Xbox] [V]
 
-Code: [`host/collection/game_data.{h,cpp}`](../../../runtime/host/collection/game_data.cpp) (the copy, its manifest, its checks),
-[`vfs.{h,cpp}`](../../../runtime/vfs.cpp) (the reader's folder mode), `CopiedGameData` in
-[`host/launcher.cpp`](../../../runtime/host/launcher.cpp) (the runtime's choice), tests
-[`game_data_test.cpp`](../../../runtime/host/collection/game_data_test.cpp) (`ArkeyanGameDataTest`). Class: **[Xbox]** and
+Code: [`host/collection/game_data.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/host/collection/game_data.cpp) (the copy, its manifest, its checks),
+[`vfs.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/vfs.cpp) (the reader's folder mode), `CopiedGameData` in
+[`host/launcher.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/launcher.cpp) (the runtime's choice), tests
+[`game_data_test.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/collection/game_data_test.cpp) (`ArkeyanGameDataTest`). Class: **[Xbox]** and
 engine-generic (both games, any future one). The launcher's side is in the Arkeyan Launcher repo: its launcher_ui doc, "Game data".
 
 ## What the player gets
@@ -84,4 +84,4 @@ other scratch variables ([testing.md](../../getting-started/testing.md), "Isolat
   no file left), unsafe names, damaged (shortened file, missing file, garbage manifest), repaired by copying again.
 - Arkeyan Launcher's `ArkeyanLauncherTest` runs the same on the real disc's small files and drives its window (`ARKEYAN_LAUNCHER_TEST_COPY`).
 - Verified with real discs, 2026-10-26: both games copied whole (8.1 GB each, files checked against the disc) and run isolated from
-  the copy with **no disc image argument** (see `games/<id>/docs/status.md`).
+  the copy with **no disc image argument** (see `games/*/<id>/docs/status.md`).

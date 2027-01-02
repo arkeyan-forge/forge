@@ -2,8 +2,8 @@
 
 > **Purpose:** how the host mixes a program's DSP sources into stereo samples · **Status:** current (2026-12-29) · **Tags:** none
 
-Code: [`3ds/dsp_mixer.{h,cpp}`](../../../runtime/3ds/dsp_mixer.cpp), `ctr::dsp::Mixer`.
-Test: [`ArkeyanCtrDspTest`](../../../runtime/3ds/dsp_mixer_test.cpp), synthetic memory and samples only.
+Code: [`3ds/dsp_mixer.{h,cpp}`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/dsp_mixer.cpp), `ctr::dsp::Mixer`.
+Test: [`ArkeyanCtrDspTest`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/dsp_mixer_test.cpp), synthetic memory and samples only.
 The mixer runs on the CPU. Each call produces 160 stereo frames at 32728.498 Hz, using 24 persistent source states.
 
 ## Calling it
@@ -17,7 +17,7 @@ Call `Frame(int16_t* out)` on that thread with room for 320 samples: left, right
 and shared memory updates. All state and scratch storage have fixed sizes; the mixer allocates and logs nothing
 inside `Frame`.
 
-`dsp::DSP` ([`dsp.cpp`](../../../runtime/3ds/dsp.cpp)) owns it: one thread, started at the program's first wake of
+`dsp::DSP` ([`dsp.cpp`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/dsp.cpp)) owns it: one thread, started at the program's first wake of
 the firmware and kept for good (a sleep then a wake must not start a second), calls `Frame` every 160 samples (4.89 ms),
 signals the program's interrupt event, and queues the samples on an SDL audio stream at 32728 Hz. Up to five frames
 late it catches up, less than the reserve of six queued after a dry run; the frames missed beyond that are skipped. Past

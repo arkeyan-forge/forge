@@ -12,7 +12,7 @@ instructions, the game's executable, the operating system, the GX renderer, the 
 |---|---|
 | Disc: RVZ images, partitions, file system, hash check | done: [disc_rvz.md](disc_rvz.md) |
 | CPU: the 750CL's paired singles, quantized loads and stores, GQRs, in XenonRecomp | done: [xenonrecomp.md](../../tools/toolchain/xenonrecomp.md#the-750cl-wii) |
-| The game's code: its ELF translated (functions from its symbols, the jump tables, the CodeWarrior helpers) | done: [games/racing/](../../../games/racing/README.md) |
+| The game's code: its ELF translated (functions from its symbols, the jump tables, the CodeWarrior helpers) | done: [games/racing/racing/](https://github.com/arkeyan-forge/racing/blob/main/racing/README.md) |
 | The host: address space (MEM1 and MEM2 with their mirrors), executable, boot information, the first boot to the first IOS request | done: [memory_boot.md](memory_boot.md) |
 | Threads, events (the interrupts), the decrementer and the video retrace | done: [threads.md](threads.md) |
 | IOS: the calls, the state module, the disc drive | done: [ios.md](ios.md) |
@@ -25,13 +25,13 @@ instructions, the game's executable, the operating system, the GX renderer, the 
 | Everything else | not started (#82) |
 
 ## Where the code is
-[`runtime/disc/`](../../../runtime/disc/): `rvz.{h,cpp}` (the image), `wii_disc.{h,cpp}` (partitions, files, hashes),
-`sha1.{h,cpp}`. [`vfs.cpp`](../../../runtime/vfs.cpp) opens an RVZ like any other disc. The CPU: the decoder's
-750CL mode in [`tools/xenonrecomp/ppc_decoder.cpp`](../../../tools/xenonrecomp/ppc_decoder.cpp), the instructions in
+[`runtime/disc/`](https://github.com/arkeyan-forge/runtime/tree/main/disc): `rvz.{h,cpp}` (the image), `wii_disc.{h,cpp}` (partitions, files, hashes),
+`sha1.{h,cpp}`. [`vfs.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/vfs.cpp) opens an RVZ like any other disc. The CPU: the decoder's
+750CL mode in [`tools/recompilers/xenonrecomp/ppc_decoder.cpp`](https://github.com/arkeyan-forge/recompilers/blob/main/xenonrecomp/ppc_decoder.cpp), the instructions in
 `XenonRecomp/recompiler_750cl.inl` ([`patches/xenonrecomp.patch`](../../../patches/xenonrecomp.patch)), on with the
-config's `paired_singles`. The host: [`runtime/wii/`](../../../runtime/wii/) (`memory_map`, `executable`, `boot_info`,
+config's `paired_singles`. The host: [`consoles/wii/`](https://github.com/arkeyan-forge/runtime-wii) (`memory_map`, `executable`, `boot_info`,
 `os`, `processor`, `threads`, `timers`, `ios`, `ios_calls`, `ios_devices`, `ios_disc`, `hid`, `ios_nand`, `nand`, `settings`,
-`audio`, `ax`, `module`, `gx_fifo`, `gx_thread`, `gather_pipe.h`, `gx_vertex`, `gx_texture`, `gx_efb`, `gx_raster`, `video`, `remote`, `main`), the portal in [`runtime/host/local_portal.cpp`](../../../runtime/host/local_portal.cpp); the module's link: [`tools/rso_link.py`](../../../tools/rso_link.py), the game's bindings in `games/racing/` (`addresses.h`, `hooks.cpp`).
+`audio`, `ax`, `module`, `gx_fifo`, `gx_thread`, `gather_pipe.h`, `gx_vertex`, `gx_texture`, `gx_efb`, `gx_raster`, `video`, `remote`, `main`), the portal in [`runtime/host/local_portal.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/local_portal.cpp); the module's link: [`tools/rso_link.py`](../../../tools/rso_link.py), the game's bindings in `games/racing/racing/` (`addresses.h`, `hooks.cpp`).
 
 ## How to test it
 `ArkeyanRvzTest` (in `ctest` and `tools/test_all.sh`) builds synthetic images; `ArkeyanRvzTest --disc <image.rvz>`

@@ -4,7 +4,7 @@
 
 Distilled from [engine_notes.md](../engines/lux/engine_notes.md) (the detail, with addresses and evidence),
 the getting-started pages and the git log. Paths are repository paths under
-`runtime/` unless they start with another top folder (`d3d/render.cpp` = `runtime/d3d/render.cpp`). "Dn" = gotcha n in
+`runtime/` unless they start with another top folder (`d3d/render.cpp` = `consoles/xbox360/d3d/render.cpp`). "Dn" = gotcha n in
 [gotchas.md](gotchas.md).
 
 Class column: **Xbox** = Xbox 360 generic (kernel, XAM, the XDK's D3D9, Xenos, XMA, Bink, XenonRecomp/XenosRecomp/plume,
@@ -14,7 +14,7 @@ game's addresses, menus, first level, assets: re-find or redo.
 
 Rule zero: **never reuse an SSA address.** Re-find each with the string / pattern / call-graph clue of
 [engine_notes.md](../engines/lux/engine_notes.md) (section 2's grep table, and the "Next game" notes). The per-game
-addresses live in `games/<id>/addresses.h` ([../architecture/hooks.md](../architecture/hooks.md)).
+addresses live in `games/*/<id>/addresses.h` ([../architecture/hooks.md](../architecture/hooks.md)).
 
 Not here: the order of work from a disc to a playable game (worked
 example [day1.md](day1.md)); the test-run rules and aids
@@ -26,13 +26,13 @@ example [day1.md](day1.md)); the test-run rules and aids
 | Symptom | Cause | Fix | Files | Class |
 |---|---|---|---|---|
 | Rare null fault in heap coalesce `sub_828A2360` at frontend load (1 in 10-94 runs) | no fences emitted for lwsync/sync/eieio; spin-lock release visible early on ARM64 | real fences (1773 sites) | `patches/xenonrecomp.patch` | Xbox |
-| "Indirect call to unrecompiled guest code (ctr=0x826854A8)" at slot choice | packed leaf functions without .pdata | `packed_leaves` pass | `tools/find_switch_tables.py`, `games/ssa/config/SSA.toml` | Xbox |
+| "Indirect call to unrecompiled guest code (ctr=0x826854A8)" at slot choice | packed leaf functions without .pdata | `packed_leaves` pass | `tools/find_switch_tables.py`, `games/spyros-adventure/ssa/config/SSA.toml` | Xbox |
 | Switch tables missing | compiler's jump-table shape unlike XenonAnalyse patterns | concrete simulation per index | `tools/find_switch_tables.py` | Xbox |
 | `__builtin_debugtrap` / wrong results | missing instructions, `blrl`, `vupkd3d128` FLOAT16 | added | `patches/xenonrecomp.patch` | Xbox |
 | x64 crash that arm64 hides | `divw`/`divd` by 0 or INT_MIN/-1 trap on x64 | divides return as on ARM64 | `patches/xenonrecomp.patch` | Xbox |
 | Fault at start on x86 only (Windows Giants under Wine): a jump-table load 4 GB off in `sub_821C7A70` | `switch (ctx.r11.u64)` on an index whose upper half is set by `addi` on a negative word (the game's `cmplwi` is 32-bit); undefined behaviour, arm64 hid it | `switch (ctx.rN.u32)` | `patches/xenonrecomp.patch` | Xbox |
 | Every `Read<float>` garbage, viewports 0,0,0,0 | `XenonUtils::ByteSwap(float)` converts numerically (D7) | swap bits | `memory.h` | Xbox |
-| SIGBUS / garbage host pc in `sub_829B71D0` (billboard render), `[guard]` lines as a level unloads | a particle Action deleted by the game thread while the job still draws the frame sent before | the delete waits for the frames already sent to be drawn | `engines/lux/patches.cpp` | Lux |
+| SIGBUS / garbage host pc in `sub_829B71D0` (billboard render), `[guard]` lines as a level unloads | a particle Action deleted by the game thread while the job still draws the frame sent before | the delete waits for the frames already sent to be drawn | `games/spyros-adventure/lux/patches.cpp` | Lux |
 | HEAD crashes at main menu after an innocent change | stale prebuilt `libArkeyanRecompLib.a` | rebuild when `ppc/` changes | build | Xbox |
 | UWP `_setjmp` binds to a private CRT | translated code imports `_setjmp` | redirect to ucrtapp's | UWP build | Xbox |
 
@@ -56,8 +56,8 @@ example [day1.md](day1.md)); the test-run rules and aids
 ### Threads, sync, memory, heap
 | Symptom | Cause | Fix | Files | Class |
 |---|---|---|---|---|
-| Swap Force: the picture turns plain green (0, 153, 0) and stays so, the game frozen, after some minutes in Wildwoods (`ww2`) | `MmQueryAddressProtect` answered `PAGE_READWRITE` for write-combined memory; the game makes a CPU copy, in its 247 MB pool, of every render buffer not in write-combined memory, the pool runs out and its out-of-memory handler draws green for ever | answer the protection the memory was allocated with, cache attributes included | `kernel/memory.cpp`, `kernel/address_protect.h`, `games/swapforce/out_of_memory.cpp` (the `[memory]` report) | Xbox |
-| Heap crash at frontend load after `hudmenu.str` (~1 in 40 logs) | corrupt free-list neighbour; source not found in ~300 runs | free skipped and logged when neighbour is corrupt | `engines/lux/patches.cpp` (`sub_828A25F8`) | SSA (Lux heap) |
+| Swap Force: the picture turns plain green (0, 153, 0) and stays so, the game frozen, after some minutes in Wildwoods (`ww2`) | `MmQueryAddressProtect` answered `PAGE_READWRITE` for write-combined memory; the game makes a CPU copy, in its 247 MB pool, of every render buffer not in write-combined memory, the pool runs out and its out-of-memory handler draws green for ever | answer the protection the memory was allocated with, cache attributes included | `kernel/memory.cpp`, `kernel/address_protect.h`, `games/swap-force/swapforce/out_of_memory.cpp` (the `[memory]` report) | Xbox |
+| Heap crash at frontend load after `hudmenu.str` (~1 in 40 logs) | corrupt free-list neighbour; source not found in ~300 runs | free skipped and logged when neighbour is corrupt | `games/spyros-adventure/lux/patches.cpp` (`sub_828A25F8`) | SSA (Lux heap) |
 | Bink planes 4 KB too low | 0xE0000000 window maps physical +0x1000 (D8) | honour the offset | `memory.*` | Xbox |
 | XMA silent | XMA buffers must come from MmAllocatePhysicalMemoryEx; MmMapIoSpace must return guest address | done | `kernel/xma.cpp` | Xbox |
 | Giants' render thread 27 % in `NtReleaseSemaphore`, frames 15-24 ms of work, spikes to 100-300 ms | every kernel signal was `notify_all` on one condition variable shared by ~25 waiting threads; they all woke and fought over `g_kernelLock` | each waiter sleeps on its own condition variable, listed in the objects it waits for (`KernelObject::sleepers`) | `kernel/objects.*`, `sync.cpp`, `thread.cpp`, `overlapped.cpp` (f4264be) | Xbox |
@@ -66,7 +66,7 @@ example [day1.md](day1.md)); the test-run rules and aids
 | Windows cannot commit 4 GB | commit charge | reserve + commit 64 KB on first fault, kernel writes commit first, race retry | `platform` Win32 (30453bc) | Xbox |
 | Quit crash `pthread_mutex_lock+12`, report cut short | SDL_Quit freed audio stream under the audio thread (D28) | `_Exit` at once on quit; also on guest main exit and window hidden | `main.cpp` (fd05ed6, 5bb2976) | Xbox |
 | `GuestHeap::Free` zeroes the wrong address | physical offset used as virtual | not fixed (harmless) | `memory` | Xbox |
-| Swap Force stops at the title after one `SL_LOAD_SLOTS Thread` line under load (3 of 195 tour runs) | a race in the game: the save task's start (`sub_829CF218`) starts the worker thread, then clears the done byte the worker sets last; a short task ends first on a loaded host and the poll waits for ever | the poll hook sets the done byte again once the task's igThread is no longer running | `games/swapforce/save_tasks.cpp` ([history.md](../../games/swapforce/docs/history.md) "The stop at the save slots") | SwapForce (the pattern: Xbox, a game race the console's timing hid) |
+| Swap Force stops at the title after one `SL_LOAD_SLOTS Thread` line under load (3 of 195 tour runs) | a race in the game: the save task's start (`sub_829CF218`) starts the worker thread, then clears the done byte the worker sets last; a short task ends first on a loaded host and the poll waits for ever | the poll hook sets the done byte again once the task's igThread is no longer running | `games/swap-force/swapforce/save_tasks.cpp` ([history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md) "The stop at the save slots") | SwapForce (the pattern: Xbox, a game race the console's timing hid) |
 
 ### GPU: PM4, Xenos, D3D, shaders
 | Symptom | Cause | Fix | Files | Class |
@@ -98,7 +98,7 @@ example [day1.md](day1.md)); the test-run rules and aids
 | Alpha test function ignored (always GEQUAL) | not implemented; right only because the ring gives the real function | open | `render.cpp` | Xbox |
 | Swap Force level: the 3D view one colour wash, the character a faint ghost | inverted viewport depth range (MinZ 1 > MaxZ 0.2, reversed depth through the viewport) swapped by `PrepareDraw`: the sky dome won every depth test | keep MinZ > MaxZ as it is | `d3d/render.cpp` | Xbox |
 | Swap Force level: lit scene black, then a zoomed top-left quarter of the G-buffer | unnormalized texture coordinates (`texCoordDenorm`) ignored by XenosRecomp; then not scaled for resolves at resolution scale > 1 | `tfetch2DDenorm`, `g_ScaledTextures` | `patches/xenosrecomp.patch`, `gpu/draw.*`, `d3d/render.cpp` | Xbox |
-| Swap Force: the lava canyon's and crystal tunnel's walls shimmer in patches, at a steady 60 and at 30 (2026-10-29) | the walls' G-buffer decals (VS `1A20887C`, GEQUAL, no depth write) ask for a polygon offset (`PA_SU_SC_MODE_CNTL` bits 11-13, `PA_SU_POLY_OFFSET_*` slope 16/48) the runtime ignored: they depth-fought the wall, a different patch winning each frame | the offset becomes the host pipeline's depth bias (Xenia's units: slope / 16 x the resolution scale, offset x 2^19 or 2^23); `ARKEYAN_POLY_OFFSET=0` shows the fault | `d3d/render.cpp` (`PrepareDraw`), check `tools/regress/analyze.py shimmer` ([shaders.md](../../games/swapforce/docs/shaders.md#the-lava-shimmers-cause-the-polygon-offset-2026-10-29-swapforce-alchemy-xbox-v)) | Xbox |
+| Swap Force: the lava canyon's and crystal tunnel's walls shimmer in patches, at a steady 60 and at 30 (2026-10-29) | the walls' G-buffer decals (VS `1A20887C`, GEQUAL, no depth write) ask for a polygon offset (`PA_SU_SC_MODE_CNTL` bits 11-13, `PA_SU_POLY_OFFSET_*` slope 16/48) the runtime ignored: they depth-fought the wall, a different patch winning each frame | the offset becomes the host pipeline's depth bias (Xenia's units: slope / 16 x the resolution scale, offset x 2^19 or 2^23); `ARKEYAN_POLY_OFFSET=0` shows the fault | `d3d/render.cpp` (`PrepareDraw`), check `tools/regress/analyze.py shimmer` ([shaders.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md#the-lava-shimmers-cause-the-polygon-offset-2026-10-29-swapforce-alchemy-xbox-v)) | Xbox |
 
 ### Light pre-pass and shadows (level frames)
 | Symptom | Cause | Fix | Files | Class |
@@ -116,7 +116,7 @@ unless written back. In Giants, find CPU readers of resolve addresses early (wri
 |---|---|---|---|---|
 | Every draw its own render pass (2.4 fps level) | plume `setFramebuffer` ends Metal encoder | bind on change | `gpu/draw.cpp` (785e687) | Xbox (host) |
 | Render target read early after a flush | plume Metal resources untracked; no order between command buffers | per-queue MTLEvent | `patches/plume_queue_order.patch` | Xbox (host) |
-| Cold `.app` stalls (2.6 s level start) | `.app` has its own Metal cache (D32) | pipeline list + built-in baseline | `gpu/draw.cpp`, `games/ssa/pipelines/baseline.zst` | Xbox (host) |
+| Cold `.app` stalls (2.6 s level start) | `.app` has its own Metal cache (D32) | pipeline list + built-in baseline | `gpu/draw.cpp`, `games/spyros-adventure/ssa/pipelines/baseline.zst` | Xbox (host) |
 | lavapipe crashed on first pipeline | cache SPIR-V is smol-v | decode | `gpu/draw.cpp` (b4d2dca) | Xbox (host) |
 | D3D12 drew nothing | no DXIL; no spec constants | one signed DXIL per specialization; root CBVs/SRV | `patches/xenosrecomp.patch`, `gpu/draw.cpp` | Xbox (host) |
 | Terrain black under vkd3d-proton | switch-based jumps gave invalid SPIR-V via dxil-spirv | `if (pc <= N)` blocks | afeef89 | Xbox (host) |
@@ -145,8 +145,8 @@ unless written back. In Giants, find CPU readers of resolve addresses early (wri
 | Long loads (3.4 s level) | translated zlib at ~30 MB/s on the game thread | host zlib per guest `z_stream` | `inflate.cpp` | Lux |
 | Windows loads slower | no zlib found in mingw build | open (miniz is in tree) | | Xbox (host) |
 | Assets found by format | `.str` = `strm` + one zlib stream of records; images `APKF` (`\0XET`, `SYHP`); shaders `\0ASL` `.lsa` | readers | `tools/shaders/lsa.py`, `host/figures/` | Lux |
-| Giants: challenge levels fault at `0x78` (`sub_82246390`) or stop, only in the level tour | the `ARKEYAN_LEVEL` redirect loads a challenge level alone: no base mesh (`challengeMesh_*.bld`, which holds the Havok world, null at `0x82673738`) and no challenge session | none needed (not a runtime bug; the six base meshes run alone with 0 faults, 2026-10-27: started the game's way, through Cali's select with every challenge unlocked (`tools/regress/coverage_all.sh`), 39 of the 45 play with 0 faults on macOS and Windows, 004, 028 and 055 included; Cali does not offer 003, 010, 018, 026, 030, 031); the tour's allow-list says why ([history.md](../../games/giants/docs/history.md), "Challenge levels in the tour") | `private/test-refs/giants/tour.txt` | Giants (test aid) |
-| Trap Team: `arena_challenge_309/311/361_000` fault at `0x8C` (`sub_8264B3F0`), only in the level tour | the `ARKEYAN_LEVEL` redirect loads an arena alone: no base mesh (`Arena_Mesh_*.bld`, which holds the Havok world, null at `0x8284EB50`) | none needed (not a runtime bug); the coverage row says so ([status.md](../../games/trapteam/docs/status.md), "Arenas in the tour") | `tools/regress/coverage.sh` | Trap Team (test aid) |
+| Giants: challenge levels fault at `0x78` (`sub_82246390`) or stop, only in the level tour | the `ARKEYAN_LEVEL` redirect loads a challenge level alone: no base mesh (`challengeMesh_*.bld`, which holds the Havok world, null at `0x82673738`) and no challenge session | none needed (not a runtime bug; the six base meshes run alone with 0 faults, 2026-10-27: started the game's way, through Cali's select with every challenge unlocked (`tools/regress/coverage_all.sh`), 39 of the 45 play with 0 faults on macOS and Windows, 004, 028 and 055 included; Cali does not offer 003, 010, 018, 026, 030, 031); the tour's allow-list says why ([history.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/history.md), "Challenge levels in the tour") | `private/test-refs/giants/tour.txt` | Giants (test aid) |
+| Trap Team: `arena_challenge_309/311/361_000` fault at `0x8C` (`sub_8264B3F0`), only in the level tour | the `ARKEYAN_LEVEL` redirect loads an arena alone: no base mesh (`Arena_Mesh_*.bld`, which holds the Havok world, null at `0x8284EB50`) | none needed (not a runtime bug); the coverage row says so ([status.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md), "Arenas in the tour") | `tools/regress/coverage.sh` | Trap Team (test aid) |
 
 ### Portal and figures
 | Symptom | Cause | Fix | Files | Class |
@@ -158,7 +158,7 @@ unless written back. In Giants, find CPU readers of resolve addresses early (wri
 | Pad deaf after Toy Box | sticks never read exactly 0 | dead zones | d247210 | Xbox (host) |
 | Nickname lost on HUD after re-place | unknown | open | | SSA ? |
 | Figure crypto | AES key = MD5(block0, block1, n, Activision string) | `host/figures/` | | Lux (series) |
-| Swap Force "stalls" after the title's A (two `SL_LOAD_SLOTS Thread`, then nothing; every headless kit movie pass) | no portal (`ARKEYAN_PORTAL=none`): the game's own "PORTAL DISCONNECTED" screen, not a hang | the kit's movie pass gets an empty emulated portal for Swap Force (`movie_portal=emulated` in `game.txt`) | `tools/arkeyan-builder/main.cpp`, `games/swapforce/game.txt` | Alchemy (SwapForce) |
+| Swap Force "stalls" after the title's A (two `SL_LOAD_SLOTS Thread`, then nothing; every headless kit movie pass) | no portal (`ARKEYAN_PORTAL=none`): the game's own "PORTAL DISCONNECTED" screen, not a hang | the kit's movie pass gets an empty emulated portal for Swap Force (`movie_portal=emulated` in `game.txt`) | `tools/arkeyan-builder/main.cpp`, `games/swap-force/swapforce/game.txt` | Alchemy (SwapForce) |
 
 ### Saves, UI, language
 | Symptom | Cause | Fix | Files | Class |
@@ -167,11 +167,11 @@ unless written back. In Giants, find CPU readers of resolve addresses early (wri
 | Some strings in random languages with French | unknown (D29) | English text default | 114fe5e | SSA |
 | Voice language tied to text | one index drives text, movies, Wwise | hook Wwise language and Bink track | `language.cpp` | Lux |
 | Glyphs per pad | glyphs are whole 128x128 DXT5 textures | replace by content hash | `host/glyphs.cpp` | Lux (hashes SSA) |
-| Swap Force survival arenas started alone (`ARKEYAN_LEVEL`) fault at the first wave in `sub_82A5D168` | the objective builds its rules object only in an arena game mode; a new game is in Story Mode (1) | `ARKEYAN_LEVEL` stores Solo Survival's mode (64) as the next zone's mode; the game applies it | `engines/alchemy/zone.cpp`, `games/swapforce/addresses.h` | SwapForce (Giants' challenge levels started alone: the same kind) |
+| Swap Force survival arenas started alone (`ARKEYAN_LEVEL`) fault at the first wave in `sub_82A5D168` | the objective builds its rules object only in an arena game mode; a new game is in Story Mode (1) | `ARKEYAN_LEVEL` stores Solo Survival's mode (64) as the next zone's mode; the game applies it | `engines/alchemy/zone.cpp`, `games/swap-force/swapforce/addresses.h` | SwapForce (Giants' challenge levels started alone: the same kind) |
 | Swap Force `brn3`, `ww1` black with `ARKEYAN_SKIP_MOVIES` | their intro movie plays inside a cutscene that a one-frame movie stalls on its black surface | none needed (a test aid); the tour plays their movies | `tools/pipelines/tour_swapforce.sh` | SwapForce |
 | SuperChargers: every presented frame black, draws not skipped | empty device scissor applied with the scissor test off | scissor only with the test on | `runtime/d3d/render_scale.h`, `render.cpp` | Xbox |
 | SuperChargers: world black under the HUD, UI trails | SHORT4N position read with its 16-bit halves swapped (w = 0) | swap the halves back for non-texcoord 16-bit pair inputs | `runtime/d3d/vertex_pairs.h`, `render.cpp` | Xbox |
-| SuperChargers: `No code padding left for a host thunk` at start | one code section, no run of 16 zero words | a lone zero word no function starts at | `runtime/thunk_slot.h`, `loader.cpp` | Xbox |
+| SuperChargers: `No code padding left for a host thunk` at start | one code section, no run of 16 zero words | a lone zero word no function starts at | `consoles/xbox360/thunk_slot.h`, `loader.cpp` | Xbox |
 
 ### Perf, settings, platforms, packaging
 | Symptom | Cause | Fix | Files | Class |
@@ -195,9 +195,9 @@ unless written back. In Giants, find CPU readers of resolve addresses early (wri
 ---
 
 ## Giants leads written before the Giants boot (2026-10-25)
-What happened to them: [games/giants/docs/boot.md](../../games/giants/docs/boot.md).
+What happened to them: [games/giants/giants/docs/boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md).
 - SSA's code accepts its four sidekicks 505, 514, 519, 526 ([engine_notes.md](../engines/lux/engine_notes.md) §3.13); the hat field at 0x14 starts
-  with Giants [?]; the catalogue lists 22 Giants toys, unverified (`resources/collection/catalogue.json`).
+  with Giants [?]; the catalogue lists 22 Giants toys, unverified (`common/resources/collection/catalogue.json`).
 - Later games add portal commands (J, L, M, V: lights, speaker) [?]; HID VID/PID stays 1430:0150.
 - Expect the same light pre-pass (sun tiles, ambient cube) and the same NGL ring writes: capture one level frame
   first and compare with [engine_notes.md](../engines/lux/engine_notes.md) §3.6.

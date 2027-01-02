@@ -1,5 +1,5 @@
 #!/bin/sh
-# SSA's spoken lines skipped with B (engines/lux/dialogue_skip.cpp, docs/engines/lux/dialogue_skip.md): the fast recipe
+# SSA's spoken lines skipped with B (games/spyros-adventure/lux/dialogue_skip.cpp, docs/engines/lux/dialogue_skip.md): the fast recipe
 # into level_027 (its B at 30-34 s skip the level's first cinematic, the game's own skip, and a line of the second),
 # then B during Hugo's speech (from ~40 s to ~61 s, in a cinematic the game does not let the player skip), A on the
 # visiting-Skylander dialog that follows, and the hero walking. It fails unless Hugo's line is skipped, the level's next

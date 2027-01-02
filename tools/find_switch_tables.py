@@ -11,7 +11,7 @@ ending in `b <next function>` (it runs into the next function), and code only re
 function pointers in data (vtables) that the analyzer merged into a neighbour.
 
 usage: python3 -I tools/find_switch_tables.py private/image.bin private/xexdump.txt private/functions.toml \
-           [private/ssa/ppc/ppc_func_mapping.cpp] > games/ssa/config/SSA_switch_tables.toml
+           [private/ssa/ppc/ppc_func_mapping.cpp] > games/spyros-adventure/ssa/config/SSA_switch_tables.toml
 The optional mapping from a previous XenonRecomp run excludes pointer targets that already are functions.
 """
 import bisect

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# SSA's ending and credits played to their end in the game's own movie player ([Lux] [SSA]; games/ssa/docs/status.md,
+# SSA's ending and credits played to their end in the game's own movie player ([Lux] [SSA]; games/spyros-adventure/ssa/docs/status.md,
 # "Story tour"). A script cannot beat Kaos, so the start-up movies are swapped for the ending ones (ARKEYAN_MOVIE_SWAP, a
-# test switch: runtime/kernel/files.cpp): the legal screen (the first start-up movie) is read from movies\sl_sc30.bik
+# test switch: consoles/xbox360/kernel/files.cpp): the legal screen (the first start-up movie) is read from movies\sl_sc30.bik
 # (the ending, 5025 frames, 167 s; level_010b's mission names it) and the Activision logo (the second) from
 # movies\credit.bik (the credits roll, 13804 frames, 460 s). The game plays them as it plays its logos, in that order,
 # then goes on to the title.
-# Passes when the log shows "[movie] legal ended after <n> updates" and the same for atvilogo (engines/lux/movie.cpp
+# Passes when the log shows "[movie] legal ended after <n> updates" and the same for atvilogo (games/spyros-adventure/lux/movie.cpp
 # names the movie the game asked for: these are sl_sc30 and credit), with no fault. 2026-10-28: 5026 and 13799 updates. Shots at a few seconds (ARKEYAN_GPU_SNAPSHOT_SECONDS) in <work dir>/shot.
 #
 #   tools/pipelines/ssa_ending.sh <SSA .iso> <work dir>

@@ -94,6 +94,14 @@ class Kits(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "top-level"):
             kits.inventory(self.kit("linux-x64", stubs))
 
+    def test_linux_games_export_their_function_names(self):
+        def link(*options):
+            return lambda files: files.update({"commands/racing/link.args": "\n".join(["${CXX}", *options, ""]).encode()})
+        kits.inventory(self.kit("linux-x64", link("-Wl,--export-dynamic", "-rdynamic")))
+        kits.inventory(self.kit("windows-x64", link()))
+        with self.assertRaisesRegex(ValueError, "exports no function names"):
+            kits.inventory(self.kit("linux-x64", link()))
+
     def test_rejects_traversal_symlinks_and_unwanted_inputs(self):
         for filename in ("../escape", "/absolute", "config/ssa/fingerprints.txt", "image.bin",
                          "lib/ssa/runtime/guest_layout_record.cpp.o"):

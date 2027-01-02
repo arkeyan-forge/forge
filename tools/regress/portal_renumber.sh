@@ -42,7 +42,7 @@ for game in "${games[@]}"; do
     esac
     # Trap Team stays on its title with a 02 0A 05 08 portal (it reads the toy with a Traptanium one, 02 1B).
     id=${wanted_id:-02 0A 05 08}; [ "$game" = trapteam ] && [ -z "$wanted_id" ] && id="02 1B"
-    exe="$root/$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$root/$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     if [ -z "$iso" ] || [ ! -f "$iso" ] || [ ! -x "$exe" ]; then echo "SKIP: $game (no disc or no build)"; continue; fi
     r=$work/$game; rm -rf "${r:?}"; mkdir -p "$r/collection" "$r/save" "$r/data" "$r/real"
     spec=""

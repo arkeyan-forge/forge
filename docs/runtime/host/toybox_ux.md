@@ -278,8 +278,8 @@ without a separate portal command or a reserved hardware slot. Adventure keeps a
 The game receives the original toy type, variant and stored tag data through the existing portal block reads;
 the host does not turn a trap into a character or a vehicle into an adventure piece. Trapped villains remain tag
 data, with no new villain editor for the later games. Catalogue recognition alone does not prove a reward or race
-has unlocked: follow [SuperChargers' checks](../../../games/superchargers/docs/toybox.md#traps-issue-101) and
-[Imaginators' checks](../../../games/imaginators/docs/toybox.md#vehicles-and-traps-issue-101).
+has unlocked: follow [SuperChargers' checks](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md#traps-issue-101) and
+[Imaginators' checks](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/toybox.md#vehicles-and-traps-issue-101).
 
 ### Swappers: one card, two tags [SwapForce] (built 2026-10-27)
 
@@ -305,7 +305,7 @@ linked), search (either half finds it).
   take swappers (all seven today). The first free slot is the fallback. **How the title reads two tags
   for one player** [V] (status.md, the swapper rows): it takes a top and a bottom on the portal as one character (a swapper with
   matching halves plays as that swapper, mixed halves as the mixed one; a lone half is not a character and a second
-  character for the same player is "too many": `games/swapforce/docs/status.md`); which player a pair belongs to when two
+  character for the same player is "too many": `games/swap-force/swapforce/docs/status.md`); which player a pair belongs to when two
   characters are on the portal is not read from the tags but from the order [?] (only player 1 was run with a swapper).
 - **Pairing what is already on the portal.** At start (`portal.txt`, `ARKEYAN_PORTAL_PLACE`) or after F7, the Toy Box gives
   each tag a seat; a top whose bottom (its collection link) is on the portal too takes both tags into one seat, and a
@@ -373,7 +373,7 @@ catalogue's `racing_villains`, four each): the villain's name and **"captured: r
 (**capturé** / **pas capturé**), the in-game twin of Arkeyan Launcher's Edit switches. A, Left or Right flips the row and
 writes at once (`Model::PutCaptured`: `collection::SetTrophyVillains`, the trophy lifted off the emulated portal and put
 back so that the game reads it again; a real portal's trophy says **"Take the trophy off the portal first"**). The game
-shows a captured villain at Racing's driver select, with its own vehicle (`games/superchargers/docs/toybox.md`, "Racing
+shows a captured villain at Racing's driver select, with its own vehicle (`games/superchargers/superchargers/docs/toybox.md`, "Racing
 villains"). Add a figure never lists a racing villain or its vehicle, and the shelf never shows a dump of one
 (`Toy::FromTrophy`): they are no toys. Proof: `ArkeyanCollectionTest` (the write, the list), `ArkeyanToyboxAddListTest`.
 ### Prepared in the launcher, live in the game
@@ -567,13 +567,33 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 
 - **Both gamepads open them**, with the same buttons (hold View, View + Y, View + Start); the keys open them for the
   keyboard's player. The Toy Box and the wheel open on the opener's first seat: Player 2's for Player 2.
+- **Whose seat**: the one of the Skylander that pad plays. The game may make Player 1 of the second gamepad (the one that
+  pressed Start at the title), so its adapter says which player a pad's user plays (`game::Adapter::PlayerOfUser`, kept in
+  `Owner::plays`): Spyro's Adventure ([players.md](../../engines/lux/players.md), "Who is Player 1") and Giants
+  ([boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md)). The others take Player 1 for the first gamepad, which is wrong there
+  too when the second one starts Swap Force or Trap Team [?]. Online, the seats are the computers'.
+- **Whose figure** (2027-01-01): a game may give its players the figures in the order it reads them, whatever their
+  slots. Its adapter then says who plays the figure of each slot (`game::Adapter::PlayerOfSlot`), and every refresh moves
+  the figures to their players' seats (`Model::FollowPlayers`), which the wheel, the lock and the prompts all read.
+  Spyro's Adventure ([players.md](../../engines/lux/players.md), "Which figure is whose") and Giants
+  ([boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md)); the other games show the seats as the Toy Box filled them, wrong in Trap
+  Team when Player 2 places the first figure on an empty portal [V], the rest [?]. "Swap
+  players" takes both figures off and puts them back one at a time where two at once can go either way
+  (`game::Adapter::swapInTurn`, Spyro's Adventure); it closes the Toy Box, which pauses the game. Unit check:
+  `ArkeyanToyboxLibraryTest`.
 - **The player who opened it drives it** until it closes: their pad, and their keys and mouse when the keyboard is theirs
   (`host/toybox/owner.h`, `ArkeyanToyboxOwnerTest`). The other player keeps playing (nothing pauses); their shortcuts do
   nothing meanwhile and stay away from the game. With the keyboard as a player, a pad's menu leaves the keys and the
   mouse to the game, and a keyboard's menu leaves the pad to it.
 - **Each player's seats are their own** while the other player has a pad or the keyboard (`Owner::MayChange`): the
   driver cannot pick, drag, take off or replace the other player's figure ("Player 1 is playing it"), nor swap the
-  players; that seat shows LOCKED. With one player, when it opened by itself, and from the launcher's window, every seat.
+  players; that seat shows LOCKED, and the pad, LB/RB (the wheel's too) and the pointer pass over it. With one player,
+  when it opened by itself, and from the launcher's window, every seat.
+- **The Add button offers the opener's own seat** ("Put it on Player 2 now", `Model::OpenerSeat`), whatever seat was
+  crossed on the way; a toy that seat does not take (a trap, a vehicle), the first seat that takes it and that the opener
+  may change; none, no question (`puton::OfferedSeat`). An Add card in the list offers the seat the list is for. The
+  names suggested are the opener's only ("Player 2's ..."), Player 1's and Player 2's when it opened by itself. The Toy
+  Box reached from the F3 menu opens on the opener's seat too.
 - **Opened by the game** for a player's figure: that player drives it when they have a pad or the keyboard. Online,
   without either, or for a real toy's question: the keyboard and the first gamepad, as with one player.
 - **Button pictures**: the second gamepad's while it drives it (`glyphs::SetMenuPad`); the game's own keep the last
@@ -722,7 +742,7 @@ which does not pause; one card per figure; a real portal is read-only with "Save
 
 | Part | Where |
 |---|---|
-| The shelf, the card's level, the family pictures and marks | `runtime/host/collection/search.*` (`Shelf`), `collection.*` (`Group` Smart, `LevelText`, `HasProgress`), `icons.*` (`GameKindPicturePath`, `KindGlyph`), `catalogue.*` (`kind_pictures`), `resources/collection/catalogue.json` (SSA's family pictures; Giants' runtime), `art/game_art.cpp` (extracts them) |
+| The shelf, the card's level, the family pictures and marks | `common/host/collection/search.*` (`Shelf`), `collection.*` (`Group` Smart, `LevelText`, `HasProgress`), `icons.*` (`GameKindPicturePath`, `KindGlyph`), `catalogue.*` (`kind_pictures`), `common/resources/collection/catalogue.json` (SSA's family pictures; Giants' runtime), `art/game_art.cpp` (extracts them) |
 | Toy Box logic | `runtime/host/toybox/model.*`: the top row (seats, Add a figure, Manage), the grid (the sort's titled sections, or one untitled shelf), LB/RB = other seat, Y = search (`OpenSearch`), the Figure page's main actions, More, Details |
 | Toy Box look | `runtime/host/toybox/draw.cpp`: the seats row, `Card` (the shared card), the empty states, the wheel's level lines |
 | Launcher | Arkeyan Launcher `docs/collection_ui.md` |
@@ -874,7 +894,7 @@ refused it again ("is already there"). A real portal never changes a toy in plac
   most. The player sees a toast with the figure's card, "P1 next: Spyro (once the game is ready)". Putting the seat's
   own figure on again is never held, and it drops a held pick for that seat. The re-place waits for the arrival too.
   Log: `[toybox] P1: Spyro held: the game brings a figure in`, then `[toybox] P1: held 1.8 s, put on now`.
-- The arrival per game (`games/<id>/adapter.cpp`, from what the prompt already reads; the classifiers are in
+- The arrival per game (`games/*/<id>/adapter.cpp`, from what the prompt already reads; the classifiers are in
   `ArkeyanPortalTest`):
 
   | Game | Arriving while |

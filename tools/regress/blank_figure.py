@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A never-played figure dump, as CreateBlankFigure (runtime/host/figures/figure_data.cpp) makes it, with a serial drawn
+"""A never-played figure dump, as CreateBlankFigure (common/host/figures/figure_data.cpp) makes it, with a serial drawn
 from a seed: two runs of a test get the same figure, so a run with no figure dumps (a fresh machine) still repeats.
 
     blank_figure.py <out.sky> <toy type> [--variant N] [--seed TEXT]

@@ -37,5 +37,5 @@ First public release, source only: each player builds the game from their own di
 - A game log on every desktop platform (`SSARecomp.log` in the game's folder, the previous one kept), with the
   system, GPU and settings first and the `[perf]` lines every 10 s; `resolution_scale=auto` by default (x1 on
   integrated GPUs); `--portal-probe` for the launcher's portal test; HID portals found on Windows.
-- A built-in pipeline list (`games/ssa/pipelines/baseline.zst`: shader hashes and render states only) so pipelines are
+- A built-in pipeline list (`games/spyros-adventure/ssa/pipelines/baseline.zst`: shader hashes and render states only) so pipelines are
   built while loading instead of during play.

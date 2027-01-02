@@ -6,7 +6,7 @@
 Arkeyan Launcher is the **public launcher** (`Arkeyan-Launcher`, MIT, Dear ImGui on SDL3); this repository is the
 **public runtime and game adapters**. Arkeyan Launcher contains **no game code and no game art**: it verifies the player's own disc, downloads
 the **player kit** and runs its `Arkeyan-Builder` to build the game on the player's machine, starts the built game
-(the full game title from `games/<id>/game.txt` for all six games), shows the shared collection and updates itself. Its look (colours, fonts,
+(the full game title from `games/*/<id>/game.txt` for all six games), shows the shared collection and updates itself. Its look (colours, fonts,
 background, layout) is **the designer's design**. It is not the runtime's own `--launcher` window
 ([../../runtime/host/runtime_launcher.md](../../runtime/host/runtime_launcher.md)).
 
@@ -28,15 +28,15 @@ The released versions are on the launcher's [releases page](https://github.com/m
    - `figures/` `figure_catalog`, `figure_crypto`, `figure_data`, `figure_tag` (`.h`, `.cpp`) -> `src/shared/figures/`;
    - `collection/` `json`, `catalogue`, `collection`, `icons`, `datadir`, `save_backup`, `game_data`, `upgrades`, `search` -> `src/shared/collection/`;
    - `art/` `xenos_texture`, `alchemy_archive`, `lux_images`, `game_art` -> `src/shared/art/`;
-   - `resources/collection/catalogue.json`, `cmake/embed_file.cmake`, `cmake/join_json.cmake`, and each
-     `games/<id>/art.json` (all six games) -> the same name under Arkeyan Launcher's
+   - `common/resources/collection/catalogue.json`, `common/cmake/embed_file.cmake`, `common/cmake/join_json.cmake`, and each
+     `games/*/<id>/art.json` (all six games) -> the same name under Arkeyan Launcher's
      resources folder (one subfolder per game). Swap Force's data folder is `SwapForce/` (`datadir::GameFolderName`).
 
    Arkeyan Launcher's `tools/sync_collection.sh [--check] <this repo>` is the same copy from its side. **This repo's copies
    are the reference** (they have the tests): change them here, then sync.
 3. **Names and data the launcher depends on**: the runtime names (`GameInfo::runtime` in Arkeyan Launcher's
-   `src/launcher/launcher_games.cpp` = `runtime=` in `games/<id>/game.txt`), the disc table (title ID, media ID, SHA-256
-   of `default.xex`; here `games/<id>/info.cpp`), `launcher.ini` (shared: the runtime's keys in
+   `src/launcher/launcher_games.cpp` = `runtime=` in `games/*/<id>/game.txt`), the disc table (title ID, media ID, SHA-256
+   of `default.xex`; here `games/*/<id>/info.cpp`), `launcher.ini` (shared: the runtime's keys in
    [../../getting-started/settings.md](../../getting-started/settings.md)), the `Arkeyan` data folder
    ([../../getting-started/platforms/data_folders.md](../../getting-started/platforms/data_folders.md)), the collection
    ([../../runtime/host/collection.md](../../runtime/host/collection.md)), the log and `--portal-probe`
@@ -47,7 +47,7 @@ The released versions are on the launcher's [releases page](https://github.com/m
 |---|---|---|
 | Runtime or game behaviour | this repo | rebuild the kits (`tools/make_kit.sh`), attach them with `release_kit.sh` |
 | The figure, collection or art library | this repo (`runtime/host/`, with its tests) | `tools/sync_launcher.sh` into Arkeyan Launcher, commit there |
-| A new supported game | `games/<id>/` here (`info.cpp`, `game.txt`); a `GameRelease` + `GameInfo` row in Arkeyan Launcher | [../../porting/day1.md](../../porting/day1.md) |
+| A new supported game | `games/*/<id>/` here (`info.cpp`, `game.txt`); a `GameRelease` + `GameInfo` row in Arkeyan Launcher | [../../porting/day1.md](../../porting/day1.md) |
 | The launcher's look or flow | Arkeyan Launcher | a launcher release; the kit is untouched |
 | The kit contract | **both** | bump the kit `version`; document it in [kit_contract.md](kit_contract.md) |
 

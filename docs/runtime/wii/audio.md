@@ -13,7 +13,7 @@ samples at 32 kHz), from the game's own code (`__AXOutInit`, `__AXOutNewFrame`, 
 - the DSP runs the list, then yields its task; the task's resume callback, `__AXDSPResumeCallback`, marks the frame
   done (or starts the next at once, when the interface asked meanwhile).
 
-## On the host (`runtime/wii/audio.cpp`, `audio_out.{h,cpp}`, `ax.{h,cpp}`, `ax_mix.{h,cpp}`, `timers.cpp`)
+## On the host (`consoles/wii/audio.cpp`, `audio_out.{h,cpp}`, `ax.{h,cpp}`, `ax_mix.{h,cpp}`, `timers.cpp`)
 - `AIInit` is skipped (it times the interface's sample counter); `AIRegisterDMACallback`, `AIInitDMA` (kept, and its
   registers written too), `AIStartDMA`, `AIStopDMA` are the host's; `AIGetDMABytesLeft` is 0. From `AIStartDMA` on,
   the host's timers post the interface's interrupt every buffer (3 ms), which calls the DMA callback as an event
@@ -86,7 +86,7 @@ Aux A/B/C mixes accumulate and their gains advance, but their buffers are not tr
 their samples are left out of the final output. Still to connect: the mode's input buffers, aux bus callback
 transfers and effects, the remotes' speakers.
 
-**The host's sound** (`runtime/wii/audio_out.{h,cpp}`): at each audio interface interrupt, the buffer the DMA just
+**The host's sound** (`consoles/wii/audio_out.{h,cpp}`): at each audio interface interrupt, the buffer the DMA just
 played (the one `AIInitDMA` had set when that DMA began) goes to an SDL audio stream, 16-bit stereo at 32 kHz, its
 samples turned to the host's byte order. The device opens at the first `AIStartDMA`; with none (no audio driver) the
 game runs silent. The device plays once 100 ms is queued (`ReserveMs`), a reserve against the guest's and the timer

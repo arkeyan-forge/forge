@@ -2,11 +2,11 @@
 
 > **Purpose:** how does the runtime play the title's audio: the XAudio2 render driver, the XMA hardware model, the decoder and the host output? · **Status:** current (2026-11-07) · **Tags:** [Xbox] [XDK] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
 
-Code: [`kernel/audio.cpp`](../../../runtime/kernel/audio.cpp) (XAudio render driver),
-[`kernel/xma.cpp`](../../../runtime/kernel/xma.cpp) (hardware register model, hooks),
-[`apu/xma_context.*`](../../../runtime/apu/xma_context.cpp) (decoder context),
-[`apu/xma_decoder_ffmpeg.cpp`](../../../runtime/apu/xma_decoder_ffmpeg.cpp),
-[`host/audio.cpp`](../../../runtime/host/audio.cpp) (SDL3 out), [`host/audio_xaudio2.cpp`](../../../runtime/host/audio_xaudio2.cpp) (UWP out).
+Code: [`kernel/audio.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/audio.cpp) (XAudio render driver),
+[`kernel/xma.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/xma.cpp) (hardware register model, hooks),
+[`apu/xma_context.*`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/apu/xma_context.cpp) (decoder context),
+[`apu/xma_decoder_ffmpeg.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/apu/xma_decoder_ffmpeg.cpp),
+[`host/audio.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/audio.cpp) (SDL3 out), [`host/audio_xaudio2.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/audio_xaudio2.cpp) (UWP out).
 Class: render driver and XMA register model **[Xbox]**; engine addresses **[SSA]**; Wwise needs **[Lux]**.
 
 ## Layers
@@ -62,7 +62,7 @@ Wwise (Lux)  --voices-->  XAudio2 (XDK) --render driver client--> kernel/audio.c
 ## 5.1: the speakers setting
 
 `[<game>.audio] speakers = auto | stereo | 5.1` (or `[audio]`; env `ARKEYAN_SPEAKERS`; default auto), the F3 menu's **Speakers**
-row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`host/speakers.h`](../../../runtime/host/speakers.h)
+row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`host/speakers.h`](https://github.com/arkeyan-forge/runtime/blob/main/host/speakers.h)
 (the rule, the frame functions), `host/audio.cpp` / `host/audio_xaudio2.cpp` (the output), `kernel/audio.cpp` (what the title is told).
 
 - **Auto**: 5.1 when the default output device reports 6 channels or more (`SDL_GetAudioDeviceFormat`; XAudio2: the mastering
@@ -142,7 +142,7 @@ to a word is left. So each hook also reads the voice it was given (r3: context c
 below) and adds a **kick for every context of the voice** (VoiceKick) and a **clear for every context the writer created**
 (VoiceClear: the record's +64 was 0 before). Without it, a voice of several contexts in one word (Swap Force's 8-channel
 tutorial stream: 4 stereo contexts) had only its last context decoded and the Wwise voice service spun forever on the
-others ([Swap Force boot.md](../../../games/swapforce/docs/boot.md), "XMA"). Locks need nothing.
+others ([Swap Force boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md), "XMA"). Locks need nothing.
 
 | Register | Offset | Role |
 |---|---|---|

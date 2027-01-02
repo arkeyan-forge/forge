@@ -2,7 +2,7 @@
 
 > **Purpose:** how do the Metal, Vulkan and D3D12 backends work, which plume patches do we carry, and what are the limits? · **Status:** current (2026-11-11) · **Tags:** [Xbox]
 
-Code: [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), `gpu/draw.cpp`, `thirdparty/plume` (renderbag, MIT, RT64's RHI, pinned at `e48a55b`, no upstream tags),
+Code: [`gpu/gpu.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/gpu.cpp), `gpu/draw.cpp`, `thirdparty/plume` (renderbag, MIT, RT64's RHI, pinned at `e48a55b`, no upstream tags),
 [`thirdparty/plume.cmake`](../../../thirdparty/plume.cmake), [`patches/plume.patch`](../../../patches/plume.patch) (459 lines),
 [`patches/plume_queue_order.patch`](../../../patches/plume_queue_order.patch) (59),
 [`patches/plume_vulkan_strict.patch`](../../../patches/plume_vulkan_strict.patch) (strict Vulkan drivers, below),

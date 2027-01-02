@@ -2,7 +2,7 @@
 
 > **Purpose:** how does a 3DS game talk to its portal, and how does the host answer with its own? · **Status:** current (2026-12-29) · **Tags:** none
 
-Code: [`3ds/ir.cpp`](../../../runtime/3ds/ir.cpp). Test: `ArkeyanCtrKernelTest` ("ir:USER"). The host's portal, the
+Code: [`3ds/ir.cpp`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/ir.cpp). Test: `ArkeyanCtrKernelTest` ("ir:USER"). The host's portal, the
 same as the other games': [portal.md](../host/portal.md).
 
 ## On the console

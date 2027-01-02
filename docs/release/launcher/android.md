@@ -68,7 +68,7 @@ The runtime builds for arm64 Android with the NDK's CMake toolchain file (`ANDRO
 code, where `__linux__` is defined too):
 
 - **The library.** `ArkeyanRuntime` is a shared library there, `libmain.so`: SDL's activity (SDL 3's Java classes,
-  `org.libsdl.app`) loads it and calls its `SDL_main` (`runtime/main.cpp` includes `SDL3/SDL_main.h` on Android
+  `org.libsdl.app`) loads it and calls its `SDL_main` (`consoles/xbox360/main.cpp` includes `SDL3/SDL_main.h` on Android
   only). SDL is linked in statically, so an activity's `getLibraries()` names that one library.
 - **Vulkan.** plume makes the surface from the window's `ANativeWindow` (`thirdparty/plume.cmake`; `GetRenderWindow`
   in `runtime/gpu/gpu.cpp`), not through SDL. The output is `R8G8B8A8_UNORM`: Android's surfaces offer no
@@ -177,12 +177,12 @@ and start it: the log in `/sdcard/Arkeyan` must end with `[check] PASS`.
 
 ## A Unity game's C#
 Cloud Patrol's C# is compiled ahead of time by its own Mono, run from a first program translated from the libraries
-up to `libmono.so` ([cloudpatrol](../../../games/cloudpatrol/README.md#the-c-ahead-of-time)). On a computer
+up to `libmono.so` ([cloudpatrol](https://github.com/arkeyan-forge/cloud-patrol/blob/main/cloudpatrol/README.md#the-c-ahead-of-time)). On a computer
 Arkeyan-Builder runs that program once per assembly. On Android it cannot run it: it makes the first program into the
 game's APK (`mono/out/`) and emits `@run-game <work>/aot/run.txt`, as the movie pass does ([The shaders](#the-shaders)),
 with every assembly in `ARKEYAN_MONO_AOT` (`a.dll;b.dll;...`) and the first program's image, the OBB, the assets and
 `aot/data` as its arguments. The launcher installs it (the player's first "Install" tap) and starts it; Mono compiles
-the assemblies one after the other in that one run (`runtime/android_guest/mono_aot.cpp`) and the game creates
+the assemblies one after the other in that one run (`consoles/mobile/mono_aot.cpp`) and the game creates
 `aot/exited.txt` before it ends. Arkeyan-Builder waits up to an hour for that file, assembles each module with the
 device clang (`--target=armv7a-linux-androideabi`: the toolchain builds the ARM target for this), translates the game
 with them, and emits `@done <apk>`: the finished game, an update of the same package (the second tap).

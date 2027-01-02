@@ -44,7 +44,7 @@ play() {
     esac
     local dir=${EXE_DIR:-$root/build-$game}
     [ $game = ssa ] && dir=${EXE_DIR:-$root/build}
-    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     rm -rf "${R:?}"
     mkdir -p "$R/figures" "$R/save" "$R/data" "$R/shots"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null

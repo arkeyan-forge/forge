@@ -2,7 +2,7 @@
 
 > **Purpose:** how SSA picks the text, voice and movie language, and how we override it · **Status:** current (2026-10-26) · **Tags:** [Lux] [SSA]
 
-Code: [`language.cpp`](../../../games/ssa/language.cpp), [`kernel/xconfig.cpp`](../../../runtime/kernel/xconfig.cpp), [`host/settings.cpp`](../../../runtime/host/settings.cpp). Class **[Lux]** structure, **[SSA]** addresses.
+Code: [`language.cpp`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/language.cpp), [`kernel/xconfig.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/xconfig.cpp), [`host/settings.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/settings.cpp). Class **[Lux]** structure, **[SSA]** addresses.
 
 ## How the title picks a language
 
@@ -28,7 +28,7 @@ The disc has **10** languages (dut eng fre ger ita spa swe fin nor dan); the cod
 
 ## What the disc holds, per game (Arkeyan Launcher's Language tab) [Lux] [SSA] [Giants] [TrapTeam] [V]
 
-`art::LanguagesOnDisc(game, files, archive)` ([`runtime/host/art/disc_languages.h`](../../../runtime/host/art/disc_languages.h)) gives the text and voice languages the disc holds; Arkeyan Launcher stores them when it checks the disc and lists only these. It reads **names** only: the disc's file names and, for Trap Team, the entry names of two or three archives (`archive` is the reader that gives them; without it Trap Team's lists are empty). Empty lists mean unknown (the launcher shows a short list: Swap Force English and French, Trap Team English, the others every language they can set). The codes it can name, in the order the lists keep: `en fr de es es-419 it nl pt sv no da fi pl ru cs hu tr el ja ko zh`.
+`art::LanguagesOnDisc(game, files, archive)` ([`common/host/art/disc_languages.h`](https://github.com/arkeyan-forge/common/blob/main/host/art/disc_languages.h)) gives the text and voice languages the disc holds; Arkeyan Launcher stores them when it checks the disc and lists only these. It reads **names** only: the disc's file names and, for Trap Team, the entry names of two or three archives (`archive` is the reader that gives them; without it Trap Team's lists are empty). Empty lists mean unknown (the launcher shows a short list: Swap Force English and French, Trap Team English, the others every language they can set). The codes it can name, in the order the lists keep: `en fr de es es-419 it nl pt sv no da fi pl ru cs hu tr el ja ko zh`.
 - **SSA**: text = a folder `text/<eng|fre|ger|spa|ita|dut|swe|nor|dan|fin>/` with files; voices = `audio/<folder>/voice.bnk` (decided apart, though the disc has the same ten of both). The code table also names `chs cht euk jap kor` but the title picks only the ten above (`sub_82808190`), so a folder of another name is not a language it can show and is ignored.
 - **Swap Force**: `archives/<name>_<code>.pak`, text and voices alike: `en fr` on the USA/Australia disc, `es it` on the European one. Any code of the list above counts (the engine's `IG_CORE_LANGUAGE` has the same languages as Trap Team's); a suffix that is not one (`_staging.pak`) is ignored. [?] no disc with `pl`, `ru` or `ja` was seen, and the runtime sets the text through the console language only (`--language`), so Dutch, Swedish, Norwegian, Danish and Finnish would need the hook Trap Team has.
 - **Giants**: no file name marks a language (the packs are inside each `.bld`), and its only known release holds all twelve: always the full list of twelve.

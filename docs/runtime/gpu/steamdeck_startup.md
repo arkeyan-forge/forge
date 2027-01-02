@@ -17,7 +17,7 @@ References below are to `private/issue22/report.txt`; no game content is reprodu
 - Lines 1376, 5252 and 5506 report successful shader translation during installation. Missing translations are therefore
   a weaker explanation than a missing GPU context: `gpu::FindXenosShader` in `runtime/gpu/draw.cpp` returns null before
   consulting the cache when `g_context` is null. The skipped-shader wording does not distinguish these cases.
-- Before this change, `runtime/main.cpp` ignored the result of combined video/gamepad/audio `SDL_Init`.
+- Before this change, `consoles/xbox360/main.cpp` ignored the result of combined video/gamepad/audio `SDL_Init`.
   `ResolveGameSource` (`runtime/host/launcher.cpp`) also initialized video without checking it, so the runtime could inherit
   an already selected SDL driver from its built-in source picker. Failure to initialize video, or having no usable
   displays, can make both window creation calls fail. `CreateDisplayWindow` then short-circuits

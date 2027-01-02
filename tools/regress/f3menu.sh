@@ -22,7 +22,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce|superchargers|imaginators> <disc image>" >&2; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce|superchargers|imaginators> <disc image>" >&2; exit 2; }
 case $game in
     ssa) dir=build; name="Skylanders Spyro's Adventure" ;;
     giants) dir=build-giants; name="Skylanders Giants" ;;
@@ -68,15 +68,15 @@ cp "$r/game.log" "$r/a.log"
 
 echo "== $game: run B, the menu"
 # The side panel opens on Resume: Up is Volume (Left x2: 80); Down x4 is Settings, Enter opens the page on its first row
-# (Commands); the rows by section (Game, Video, Audio, Debug) end with FPS counter, Debug screen, Record a performance log,
+# (Commands); the rows by section (Game, Video, Audio, Toy Box, Debug) end with FPS counter, Debug screen, Record a performance log,
 # so Up x3 (round the top) is the FPS counter, Enter: on. A game with a known FXAA pass also moves Edge smoothing (Video's
-# row above VSync, Volume, Speakers and the counter): Up x4 more, Right (applied and written at once). Escape: back to the panel on
+# row above VSync, Volume, Speakers, the three Toy Box rows and the counter): Up x7 more, Right (applied and written at once). Escape: back to the panel on
 # Settings; Down x2: Report a problem, Enter.
 edge=0
-tr '\n' ' ' < "$root/games/$game/addresses.h" | grep -q 'HostKernelPixelShader = *0x' && edge=1
+tr '\n' ' ' < "$("$root/tools/game_dir.sh" $game)/addresses.h" | grep -q 'HostKernelPixelShader = *0x' && edge=1
 script="F3:30,shot=open:31,Up:31.3,Left:31.6,Left:31.9,Down:32.2,Down:32.4,Down:32.6,Down:32.8,Return:33.1"
 script="$script,Up:33.5,Up:33.7,Up:33.9,Return:34.2,shot=settings:34.6"
-[ $edge -eq 1 ] && script="$script,Up:34.8,Up:35,Up:35.2,Up:35.4,Right:35.6"
+[ $edge -eq 1 ] && script="$script,Up:34.8,Up:34.9,Up:35,Up:35.1,Up:35.2,Up:35.3,Up:35.4,Right:35.6"
 script="$script,Escape:35.8,Down:36.1,Down:36.3,Return:36.6,shot=report:38,F3:39,shot=closed:41"
 # Then the debug screen: Shift+F3 twice (Full), F3+R records ten seconds of the performance log, F3+C copies the screen,
 # F3+G hides and shows the graphs; after the ten seconds, Settings' last row (Record a performance log: Down x3, Enter, Up

@@ -1,7 +1,7 @@
 #!/bin/bash
 # SuperChargers: the in-game Toy Box seats a SuperCharger on Player 1 and a vehicle on Vehicle 1, the game takes both in the
 # intro (its "place a LAND VEHICLE" moment), and a trophy goes on the item seat ([SuperChargers];
-# docs/runtime/host/toybox_ux.md, games/superchargers/docs/toybox.md). Same shape as trapteam_toybox.sh: a scratch collection
+# docs/runtime/host/toybox_ux.md, games/superchargers/superchargers/docs/toybox.md). Same shape as trapteam_toybox.sh: a scratch collection
 # of new dumps, the game on an empty portal, the Toy Box driven by ARKEYAN_TOYBOX_SCRIPT, a picture of each screen, the log checked.
 #
 #   SUPERCHARGERS_ISO=<SuperChargers .iso> tools/regress/superchargers_toybox.sh [<run name>]   (about 4 min; build-superchargers/)
@@ -25,7 +25,7 @@ for toy in 3400 3227 3500; do
 done
 
 # The Toy Box opens on Player 1's list: Return seats Fiesta; Page Down goes to Vehicle 1 (Return: Crypt Crusher), then to the
-# item seat (Return: the trophy); F2 shows a sheet. The menus take an A every 4 s up to the intro (games/superchargers/docs/boot.md).
+# item seat (Return: the trophy); F2 shows a sheet. The menus take an A every 4 s up to the intro (games/superchargers/superchargers/docs/boot.md).
 script=${SC_TOYBOX_SCRIPT:-"F6:30,shot=01_seats:32,Return:33,shot=02_p1_seated:35,PageDown:36,shot=03_vehicle_choose:38,Return:39,shot=04_vehicle_seated:41,F2:42,shot=05_sheet_vehicle:44,Escape:45,PageDown:46,PageDown:47,PageDown:48,shot=06_item_choose:50,Return:51,shot=07_item_seated:53,Escape:54"}
 press=$(awk 'BEGIN { for (t = 60; t <= 236; t += 4) printf "%sa:%d", (t > 60 ? "," : ""), t }')
 secs=${SC_SECONDS:-240}

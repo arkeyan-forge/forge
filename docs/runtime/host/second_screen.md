@@ -2,8 +2,8 @@
 
 > **Purpose:** where does the 3DS's bottom screen or the Wii U GamePad's go, and how does its own window work? · **Status:** current (2026-12-31) · **Tags:** none
 
-Code: [`host/screen_places.h`](../../../runtime/host/screen_places.h) (the places, the settings' words, no SDL),
-[`host/second_screen.cpp`](../../../runtime/host/second_screen.cpp) (the view in force, the window). Each console draws its own two
+Code: [`host/screen_places.h`](https://github.com/arkeyan-forge/runtime/blob/main/host/screen_places.h) (the places, the settings' words, no SDL),
+[`host/second_screen.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/second_screen.cpp) (the view in force, the window). Each console draws its own two
 screens: [3ds/screens.md](../3ds/screens.md), [wiiu/picture.md](../wiiu/picture.md). Tests: `ArkeyanSecondScreenTest`,
 `ArkeyanCtrScreensTest`, `ArkeyanWiiuInputTest` (the window opened, touched and closed on SDL's offscreen driver).
 

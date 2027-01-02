@@ -8,7 +8,7 @@ for one to be plugged in), resets and activates it, reads each toy put on whole,
 needs no disc image, opens no window and writes no log file. It runs until it reads `quit` or its input ends: the launcher
 stops it before it starts a game or the portal test, so the portal is never opened twice.
 
-Code: `PortalToysMain()` in `runtime/host/portal.cpp`; the protocol side, `PortalToys` in `host/portal_toys.{h,cpp}`
+Code: `PortalToysMain()` in `consoles/xbox360/host/portal.cpp`; the protocol side, `PortalToys` in `host/portal_toys.{h,cpp}`
 (tested by `ArkeyanPortalToysTest` against the emulated portal). An online session reads its real portal with the same
 class ([netplay.md](netplay.md), "A real portal").
 

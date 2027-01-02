@@ -34,12 +34,12 @@ the whole macOS build took about 8 minutes on an M1 Pro (clone 1 min, game data 
 
 Get the source with its submodules:
 
-    git clone --recurse-submodules <repository URL> Arkeyan
+    git clone <repository URL> Arkeyan && python3 -I Arkeyan/tools/repos.py setup
     cd Arkeyan
 
-(If you cloned without `--recurse-submodules`: `git submodule update --init --recursive`.)
+(`setup` fetches every submodule; run it again when `python3 -I tools/repos.py status` shows a folder that is not at its pin.)
 
-Once per clone: `git config core.hooksPath tools/git-hooks` (checks the format, the identity and the staged files before each commit).
+It also installs the hooks, which check the format, the identity and the staged files before each commit.
 
 In the commands below, `"<disc>.iso"` is the path to your disc image (keep the quotes: the file name has spaces).
 
@@ -203,7 +203,7 @@ The mouse works too on PC and Mac. More: [`docs/runtime/host/figures.md`](../run
 
 ## Known issues
 
-What is open, per game: [SSA](../../games/ssa/docs/status.md), [Giants](../../games/giants/docs/status.md); per platform:
+What is open, per game: [SSA](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/status.md), [Giants](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/status.md); per platform:
 [platforms/](platforms/README.md). In short: macOS is played daily; Windows works on a real PC; Linux was only tested
 in containers; the Xbox port is paused. 60 FPS (`--fps-limit 60`) is experimental. Bink movies are drawn by the GPU
 only when the shaders the game builds at run time were dumped first (`ARKEYAN_DUMP_SHADERS=<dir>`, then

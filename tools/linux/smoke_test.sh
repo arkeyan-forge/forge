@@ -34,6 +34,6 @@ docker run --rm --platform "linux/$arch" --user "$(id -u):$(id -g)" -v "$root:/s
     -e ARKEYAN_PORTAL=emulated -e ARKEYAN_FIGURES=/src/private/figures -e ARKEYAN_PORTAL_PLACE="${ARKEYAN_PORTAL_PLACE:-new_14.sky}" -e ARKEYAN_LEVEL="${ARKEYAN_LEVEL:-}" \
     -e ARKEYAN_GPU_SNAPSHOT=/out/gpu -e ARKEYAN_GPU_SNAPSHOT_EVERY="${ARKEYAN_GPU_SNAPSHOT_EVERY:-60}" \
     -e ARKEYAN_DUMP_FRAME="${ARKEYAN_DUMP_FRAME:-30}" -e ARKEYAN_DUMP_PREFIX=/out/dump -e ARKEYAN_RENDER_STATS=1 \
-    -e GAME_EXE="$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")" -e RUN_SECONDS="$seconds" \
+    -e GAME_EXE="$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")" -e RUN_SECONDS="$seconds" \
     "arkeyan-linux-$arch" sh -c 'timeout -k 5 "$RUN_SECONDS" "$GAME_EXE" /game.iso > /out/log 2>&1; echo exit=$? >> /out/log'
 tail -3 "$out/log"

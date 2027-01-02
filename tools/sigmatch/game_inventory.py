@@ -7,7 +7,7 @@ usage: python3 -I tools/sigmatch/game_inventory.py <game id> [out.json]      (de
   python3 -I tools/sigmatch/sigmatch.py match tools/sigmatch/<game>_hooks.json private/<target>/day1/image.bin \
       --sigs private/<target>/day1/<game>_sigs.json --out private/<target>/day1/<game>_sigmap.json --toml
 
-Entries: every GAME_HOOK_ and nonzero data address of games/<game>/addresses.h and the [main] block of its config. The field
+Entries: every GAME_HOOK_ and nonzero data address of games/*/<game>/addresses.h and the [main] block of its config. The field
 "ssa" holds that game's own address (sigmatch's name for the reference). Metadata only: the signatures (game bytes) go to
 private/. tools/sigmatch/giants_inventory.py is the same for Giants (it does not join continued #define lines).
 """
@@ -19,8 +19,8 @@ import sys
 ROOT = __file__.rsplit("/tools/", 1)[0]
 game = sys.argv[1]
 out = sys.argv[2] if len(sys.argv) > 2 else f"{ROOT}/tools/sigmatch/{game}_hooks.json"
-src = re.sub(r"\\\n\s*", " ", open(f"{ROOT}/games/{game}/addresses.h").read())
-config = glob.glob(f"{ROOT}/games/{game}/config/*.toml")
+src = re.sub(r"\\\n\s*", " ", open(glob.glob(f"{ROOT}/games/*/{game}/addresses.h")[0]).read())
+config = glob.glob(f"{ROOT}/games/*/{game}/config/*.toml")
 toml = open(next(c for c in config if "switch_tables" not in c)).read()
 what = f"games/{game}/addresses.h"
 entries = []

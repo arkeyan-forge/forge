@@ -2,7 +2,7 @@
 
 > **Purpose:** how do the vblank, the graphics interrupt, the null-GPU fences and frame pacing work? · **Status:** current (2026-11-03) · **Tags:** [Xbox] [Lux]
 
-Code: [`kernel/video.cpp`](../../../runtime/kernel/video.cpp), [`d3d/null_gpu.cpp`](../../../runtime/d3d/null_gpu.cpp).
+Code: [`kernel/video.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/video.cpp), [`d3d/null_gpu.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/null_gpu.cpp).
 Class: **[Xbox]** (the console's behaviour), with **[Lux]** consumers marked.
 
 ## The graphics interrupt thread
@@ -82,7 +82,7 @@ gives the game stays right.
 | Swap Force, tutorial window (310-327 draws) | 26.5 fps | 25.4 fps | 40.2 fps |
 
 Game clock (SSA only, `ARKEYAN_CLOCK_STEP=82B62CA4`, Lux's F): 1.000 s/s at 120, 0.988 at 60; at 30 the machine gave 17.7 fps, under the
-engine's 20 fps clamp, hence 0.832 (that is the 20 fps slow-down, not the rate). Swap Force: 1.00 game s per wall s at 30 and 60 by a probe on the engine's frame time (`games/swapforce/docs/boot.md`, "Frame rate", 2026-10-27). Giants and Swap Force at 120: by a cutscene, below. Draws a frame stay the same across the rates in each window (particles and scene are not rate-dependent in
+engine's 20 fps clamp, hence 0.832 (that is the 20 fps slow-down, not the rate). Swap Force: 1.00 game s per wall s at 30 and 60 by a probe on the engine's frame time (`games/swap-force/swapforce/docs/boot.md`, "Frame rate", 2026-10-27). Giants and Swap Force at 120: by a cutscene, below. Draws a frame stay the same across the rates in each window (particles and scene are not rate-dependent in
 these windows). Menus: the runs press through them at every rate (the tutorial / level was reached each time). Falls: Swap Force logged
 the `[fall]` scale once at 60 and at 120 (`FrameScale()` 0.5 and 0.25); no player was put back in these windows, but no long fall was played [?].
 
@@ -99,21 +99,22 @@ each boundary was checked on a dumped frame at 30 fps. Load average 3-9, the oth
 | Swap Force, the flash (shot B) | the fall to ~70 draws | draws rise to ~400 (the player, HUD) | 5.6, 5.1 | 5.7, 5.6 | same runs |
 
 Verdict. **Swap Force: the clock is the same** (A + B 19.4 and 19.5 s at 30, 19.3 and 19.3 at 120; the 0.5 s spread at 30 is the noise), but
-at "120" the game only reached 54 fps: the swap wait (`games/swapforce/swap_wait.cpp`) holds it near 54-60 on this machine, so this proves a
+at "120" the game only reached 54 fps: the swap wait (`games/swap-force/swapforce/swap_wait.cpp`) holds it near 54-60 on this machine, so this proves a
 clock at 54 fps, not at 120 [?]. **Giants: the clock differs a little**: at 30 shot A is 11.2-11.8 s and shot B 6.1 s in all four runs; at ~105 fps
 A is 10.7 and 11.2 s (about 5 % shorter, inside the 30 fps spread) and B is 5.5 s in both runs (0.6 s, 10 % shorter, every run on each side). A + B:
 17.3-17.9 s at 30, 16.2 and 16.7 s at 120 (about 6 % shorter). **Giants is capped at 60 until this is fixed** (`Adapter::maxFpsLimit`, the launcher's list); not fixed; one reading: shot B's end follows something timed
 by wall clock or by a fixed number of frames at the lower rate, not the clock. Not explained [?]. Three runs of the first batch were meant for 30 and 120 but all ran at 30 (a loop mistake: the log says `fps_limit=120 ... is not a number`); they are the four 30 fps runs of Giants.
 
 **Not proven, for the owner's real display:** that 120 holds on a ProMotion or 120 Hz screen with vsync on (offscreen has no refresh and
-its vsync stand-in is 60 Hz); that Swap Force really exceeds 60 (its swap wait is a blank callback, `games/swapforce/swap_wait.cpp`: the
+its vsync stand-in is 60 Hz); that Swap Force really exceeds 60 (its swap wait is a blank callback, `games/swap-force/swapforce/swap_wait.cpp`: the
 40.2 fps at 120 against 25.4 at 60 says only that it is not held to the limit; a quiet machine must show 100+); and the evenness of the
 frames on a real display. The launcher's "Display refresh rate" stays at 60 until those pass.
 
 - **`FrameScale()`** (`kernel/video.h`) = 30 / `fps_limit`, at most 1 (0 counts as 240): the factor for a per-frame step tuned for
-  30 FPS. Users: Swap Force's stuck-falling threshold (`games/swapforce/fall_check.cpp`, [SwapForce]); Swap Force's
-  head-turn gains (`games/swapforce/look_at.cpp`, issue #79: by the measured time between calls, `FrameScale()` only to
-  skip the limit of 30); Imaginators' Sky Fortress wrecking ball (`games/imaginators/script_rate.cpp`, issue #134: the
+  30 FPS. Users: Trap Team's jumps (`games/trap-team/trapteam/jump.cpp`, issue #867: by the script's own step, `FrameScale()` only
+  to skip the limit of 30); Swap Force's stuck-falling threshold (`games/swap-force/swapforce/fall_check.cpp`, [SwapForce]); Swap Force's
+  head-turn gains (`games/swap-force/swapforce/look_at.cpp`, issue #79: by the measured time between calls, `FrameScale()` only to
+  skip the limit of 30); Imaginators' Sky Fortress wrecking ball (`games/imaginators/imaginators/script_rate.cpp`, issue #134: the
   crane's step scaled by the frame's game time, the ball's detector run 30 times a second; `FrameScale()` only to skip
   the limit of 30). Found nowhere else so far:
   the engines step by measured time ([Lux] F, [Alchemy] the interval); a new fixed step found at a rate above 30 goes in this list.
@@ -203,7 +204,7 @@ Giants' measured clock limitations above 60 are documented above; the launcher a
 No game flag or game patch is needed for this switch.
 
 The GPU performance hint (`gpu/gpu.cpp`, `slowWindows`) only logs advice after sustained GPU pressure; it does not
-change the limit or resolution. Swap Force's guest swap-status wait (`games/swapforce/swap_wait.cpp`) waits for a
+change the limit or resolution. Swap Force's guest swap-status wait (`games/swap-force/swapforce/swap_wait.cpp`) waits for a
 pending swap's interrupt, not an adaptive 30-FPS choice. Movie playback follows the movie clock and may repeat
 frames; it does not write `g_fpsLimit`. These paths remain independent of the switch.
 
