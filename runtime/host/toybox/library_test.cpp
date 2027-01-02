@@ -8,6 +8,7 @@
 #include "host/toybox/model.h"
 #include "host/toybox_host.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -31,6 +32,7 @@ namespace
 
     std::vector<std::string> g_placed;
     std::string g_folder;
+    int g_players[2] = { 1, 0 }; // the game's player of each slot's figure
 
     void Key(SDL_Keycode key, bool down)
     {
@@ -71,8 +73,10 @@ int PortalPlaceFigureAt(const std::string& path, int) { return PortalPlaceFigure
 bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
 {
     for (const PortalFigureChange& change : changes)
-        if (!change.path.empty())
-            g_placed.push_back(change.path);
+    {
+        g_placed.resize(std::max(g_placed.size(), size_t(change.slot) + 1));
+        g_placed[size_t(change.slot)] = change.path;
+    }
     return true;
 }
 void PortalRemoveFigure(int) {}
@@ -208,6 +212,39 @@ int main()
         model.seats[2].physical = true; // a real toy the game has not read
         CHECK(figure.toy != nullptr &&
               model.ToysForReport() == figure.toy->name + " (p1) + an unknown toy (p2, real portal)");
+    }
+
+    // The game gives the figure of the second slot to Player 1: the seats hold what each player plays.
+    {
+        const std::string first = collection::Create(16), second = collection::Create(9);
+        CHECK(!first.empty() && !second.empty());
+        toybox::Model model;
+        model.game = "ssa"; // one that reads them
+        model.Init(false);
+        model.seats.assign(2, {});
+        for (size_t i = 0; i < 2; i++)
+            model.seats[i].seat = { i == 0 ? "p1" : "p2", int(i) + 1, { collection::Category::Core } };
+        g_placed = { first, second };
+        model.swapInTurn = true;
+        model.playerOfSlot = [](int slot) { return slot > 1 ? -1 : g_players[slot]; };
+        uint64_t now = SDL_GetTicksNS() + 1'000'000'000;
+        model.Tick(now);
+        CHECK(model.seats[0].path == second && model.seats[0].slot == 1 && model.seats[0].seat.id == "p1");
+        CHECK(model.seats[1].path == first && model.seats[1].slot == 0 && model.seats[1].seat.id == "p2");
+
+        // Swap players: both leave, and each comes once the game has the players as the seats show them.
+        CHECK(model.RemoteSwap().empty() && model.seats[0].path.empty() && model.seats[1].path.empty());
+        CHECK(model.Swapping(0) && model.Swapping(1) && !model.RemoteSwap().empty());
+        model.Tick(now += 300'000'000);
+        CHECK(model.seats[0].path.empty()); // the game has not seen them leave
+        g_players[0] = g_players[1] = -1;
+        model.Tick(now += 300'000'000);
+        CHECK(model.seats[0].path == first && model.seats[0].slot == 0 && !model.Swapping(0));
+        model.Tick(now += 300'000'000);
+        CHECK(model.seats[1].path.empty() && model.Swapping(1));
+        g_players[0] = 0;
+        model.Tick(now += 300'000'000);
+        CHECK(model.seats[0].path == first && model.seats[1].path == second && !model.Swapping(1));
     }
 
     SDL_DestroyWindow(window);

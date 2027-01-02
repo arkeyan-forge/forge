@@ -71,18 +71,76 @@ namespace
     struct Variables
     {
         uint32_t error = 0, state = 0;
+        uint32_t players = 0; // the list of the players' records
     };
+
+    // The list's storage, 0 when `object` is not the list of the players' records.
+    uint32_t PlayersStorage(uint32_t object)
+    {
+        if (!Plausible(object, 0x20) || NameOf(object, GiantsScriptListVtable) != GiantsPlayersList)
+            return 0;
+        const uint32_t storage = Word(object + GiantsStorageOffset);
+        return Plausible(storage, 0x1C) && Word(storage) == GiantsListStorageVtable &&
+                       NameOf(Word(storage + GiantsItemTypeOffset), GiantsTypeVtable) == GiantsPlayerType
+                   ? storage
+                   : 0;
+    }
+
+    // Member `index` of a script structure, 0 when there is none.
+    uint32_t Member(uint32_t structure, uint32_t index)
+    {
+        if (!Plausible(structure, 0x20) || Word(structure) != GiantsStructureVtable)
+            return 0;
+        const uint32_t storage = Word(structure + GiantsStorageOffset);
+        if (!Plausible(storage, 0x1C) || Word(storage) != GiantsStructureStorageVtable ||
+            Word(storage + GiantsCountOffset) <= index)
+            return 0;
+        const uint32_t members = Word(storage + GiantsItemsOffset);
+        return Plausible(members, 4 * (index + 1)) ? Word(members + 4 * index) : 0;
+    }
+
+    // The record of player `index` (0 or 1) of the list, 0 when there is none yet.
+    uint32_t PlayerRecord(uint32_t list, uint32_t index)
+    {
+        const uint32_t players = PlayersStorage(list);
+        if (players == 0 || index >= Word(players + GiantsCountOffset))
+            return 0;
+        const uint32_t items = Word(players + GiantsItemsOffset);
+        return Plausible(items, 8) ? Word(items + 4 * index) : 0;
+    }
+
+    // The user who plays player `index`, -1 when nobody does yet.
+    int PlayerUser(uint32_t list, uint32_t index)
+    {
+        const uint32_t controller = Member(PlayerRecord(list, index), GiantsControllerMember);
+        return IsVariable(controller, GiantsControllerVariable)
+                   ? GiantsControllerUser(ValueName(controller, GiantsControllerVtable))
+                   : -1;
+    }
+
+    // The identity of player `index`'s figure, 0 without one.
+    uint32_t PlayerFigure(uint32_t list, uint32_t index)
+    {
+        const uint32_t loaded = Member(PlayerRecord(list, index), GiantsLoadedMember);
+        if (!IsVariable(loaded, GiantsLoadedVariable))
+            return 0;
+        const uint32_t rfid = Member(Member(Word(loaded + GiantsValueOffset), GiantsTagMember), GiantsRfidMember);
+        return Plausible(rfid, 0x24) ? Word(rfid + GiantsIntegerOffset) : 0;
+    }
 
     Variables FindVariables()
     {
         Variables found;
         g_physicalHeap.ForEachAllocation([&](uint32_t base, uint32_t size) {
-            if (found.error != 0 && found.state != 0)
+            if (found.error != 0 && found.state != 0 && found.players != 0)
                 return;
             uint32_t begin = 0xA0000000u | base;
             for (uint32_t offset = 0; offset + 0x20 <= size; offset += 4)
             {
-                if (Word(begin + offset) != GiantsScriptReferenceVtable)
+                const uint32_t vtable = Word(begin + offset);
+                if (vtable == GiantsScriptListVtable && found.players == 0 && PlayersStorage(begin + offset) != 0)
+                    found.players = begin + offset;
+                if (vtable != GiantsScriptReferenceVtable)
                     continue;
                 if (found.error == 0 && IsVariable(begin + offset, GiantsErrorVariable))
                     found.error = begin + offset;
@@ -96,6 +154,8 @@ namespace
     // What the watcher last read, as one packed value: kind in the low byte, player above it.
     std::atomic<uint32_t> g_prompt{ 0 };
     std::atomic<bool> g_arriving{ false };
+    std::atomic<int> g_users[2] = { -1, -1 }; // the users of Players 1 and 2, -1: not in yet
+    std::atomic<uint32_t> g_figures[2] = { 0, 0 }; // the identities of their figures, 0: none
 
     void Watch()
     {
@@ -111,8 +171,10 @@ namespace
                     vars.error = 0;
                 if (vars.state != 0 && !IsPortalStateVariable(vars.state))
                     vars.state = 0;
+                if (vars.players != 0 && PlayersStorage(vars.players) == 0)
+                    vars.players = 0;
                 auto now = steady_clock::now();
-                if ((vars.error == 0 || vars.state == 0) && now - lastScan >= seconds(2))
+                if ((vars.error == 0 || vars.state == 0 || vars.players == 0) && now - lastScan >= seconds(2))
                 {
                     lastScan = now;
                     Variables found = FindVariables();
@@ -120,6 +182,8 @@ namespace
                         vars.error = found.error;
                     if (vars.state == 0)
                         vars.state = found.state;
+                    if (vars.players == 0)
+                        vars.players = found.players;
                     if (PortalLogEnabled() && (found.error != 0 || found.state != 0))
                         fprintf(stderr, "[toybox] portal prompt: script variables at %08X (message) and %08X (state)\n",
                             vars.error, vars.state);
@@ -134,6 +198,13 @@ namespace
                 Prompt prompt = ClassifyGiants(error, state);
                 g_prompt.store(uint32_t(prompt.kind) | uint32_t(prompt.player) << 8);
                 g_arriving.store(GiantsArriving(state));
+                const int users[2] = { PlayerUser(vars.players, 0), PlayerUser(vars.players, 1) };
+                if (PortalLogEnabled() && (users[0] != g_users[0] || users[1] != g_users[1]))
+                    fprintf(stderr, "[toybox] Player 1 is user %d, Player 2 user %d\n", users[0], users[1]);
+                g_users[0].store(users[0]);
+                g_users[1].store(users[1]);
+                for (uint32_t i = 0; i < 2; i++)
+                    g_figures[i].store(PlayerFigure(vars.players, i));
             }
             std::this_thread::sleep_for(milliseconds(30));
         }
@@ -150,6 +221,21 @@ namespace
         StartWatch();
         uint32_t packed = g_prompt.load();
         return { Kind(packed & 0xFF), int(packed >> 8) };
+    }
+
+    // Players 1 and 2 are the order the pads joined in.
+    int PlayerOfUser(int user) { return GiantsPlayerOfUser(user, g_users[0].load(), g_users[1].load()); }
+
+    // The player asked first gets the first figure the game reads, whatever its slot.
+    int PlayerOfSlot(int slot)
+    {
+        StartWatch();
+        const PortalSlotSeen seen = PortalSeen(slot);
+        if (!seen.present || (seen.blocks & 1) == 0)
+            return -1;
+        uint32_t identity;
+        std::memcpy(&identity, seen.data.data(), sizeof(identity));
+        return GiantsPlayerOfFigure(identity, g_figures[0].load(), g_figures[1].load());
     }
 
     // The button glyphs (docs/runtime/xbox360/input.md, "Glyphs"). Giants draws its prompts' buttons from its fonts:
@@ -223,7 +309,8 @@ namespace
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, giants::SetVoiceLanguage, GlyphTextures,
         IntroMovies, true, giants::SetTextLanguage, { "\\level\\level_213_tutotial", std::string_view("\0.", 2) }, {},
         false, {}, nullptr, game::LevelArcOfFile, 60, {}, InputRows, MouseDefaults, MenuLevels, 0, {}, 0, {}, true,
-        false, 0.5f, giants::MenuOpen, true, {}, glyphs::Look::Classic, nullptr, cheats::Multiplier, true };
+        false, 0.5f, giants::MenuOpen, true, {}, glyphs::Look::Classic, nullptr, cheats::Multiplier, true, nullptr,
+        true, false, false, false, {}, PlayerOfUser, PlayerOfSlot };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
