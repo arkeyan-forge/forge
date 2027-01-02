@@ -1,6 +1,6 @@
 # The in-game menu (F3), the problem report and where a crash happened
 
-> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, Portal, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
+> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, Portal, Online, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2027-01-01, 0.10.4: the Portal and Online pages) · **Tags:** [Xbox] [SSA] [Giants]
 
 Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
@@ -13,7 +13,7 @@ Check: `tools/regress/f3menu.sh`, `tools/regress/f3commands.sh`, `ArkeyanCommand
 
 Since 0.9.0 (2026-11-06, the owner's redesign "in the launcher's look"; the look: [ingame_ui.md](ingame_ui.md)) F3 opens a
 **side panel** on the right of the screen, the game visible on its left, and the panel opens **full screens beside a rail**:
-Toy Box, Achievements, Settings, Extras, Controls (the Commands page), Portal and Performance (the debug screen over the game). Every
+Toy Box, Achievements, Settings, Extras, Controls (the Commands page), Portal, Online and Performance (the debug screen over the game). Every
 behaviour of the old single menu is kept: the same settings, keys, saved values, log lines and report.
 
 | Open | Close |

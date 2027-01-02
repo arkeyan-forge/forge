@@ -181,6 +181,14 @@ namespace game
         bool oneLanguage = false;
         // The F3 menu's chests, for a game whose save keeps a pile of them (host/collection/chests.h); at most 9.
         std::span<const chests::MenuKind> chestRows = {};
+        // The game's player (0 to 3) a user's pad plays, read from its memory every frame: a game may make Player 1 of the
+        // pad that pressed Start. nullptr: the game's players are the users.
+        int (*PlayerOfUser)(int user) = nullptr;
+        // The game's player (0 to 3) who plays the figure on a slot of the portal, -1: nobody yet. For a game that
+        // gives its players the figures in the order it reads them. nullptr: the seats as the Toy Box fills them.
+        int (*PlayerOfSlot)(int slot) = nullptr;
+        // Two figures put on at once can go to either player: the Toy Box then swaps the players one figure at a time.
+        bool swapInTurn = false;
     };
 
     // The adapter of the game being built, defined by games/<id>/adapter.cpp.

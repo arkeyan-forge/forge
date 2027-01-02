@@ -319,7 +319,9 @@ namespace game
     // 2's, +8 the players' bits 2 and 4, +12 a 48-byte place per player, +157 a 32-byte block per player), the copies
     // of the pad records the pad poll makes for unlocked records (44 bytes each, buttons at +0), a lock byte per pad
     // record, the portal object (four slots of 88 bytes from +4: a pointer to the slot's state at +0, 1 or 3 while a figure is there;
-    // +5032, +5036 and +5040 the slots places 0, 1 and 2 hold; +5060 a word per slot, 32 when it can be reported).
+    // +5032, +5036 and +5040 the slots places 0, 1 and 2 hold; +5060 a word per slot, 32 when it can be reported). A
+    // slot's state is one of the sixteen records, one per slot of the portal, from PortalReports.
     constexpr uint32_t PortalManager = 0x82C569B0, FigureTable = 0x82C58DB0, PadCopies = 0x82BB6050, PadCopyStride = 44,
-                       PadLocks = 0x82B80828, PortalObject = 0x82C5E980;
+                       PadLocks = 0x82B80828, PortalObject = 0x82C5E980, PortalReports = 0x82C4EFB4,
+                       PortalReportSize = 1060;
 }

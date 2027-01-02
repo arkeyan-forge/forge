@@ -119,6 +119,23 @@ int main()
     keyboardP2.pads[0] = true;
     CHECK(!keyboardP2.MayChange(2) && keyboardP2.MayChange(1));
 
+    // The second gamepad started the game: user 1 plays Player 1 and user 0 Player 2.
+    Owner crossed;
+    crossed.Devices(0, 0, true, true);
+    crossed.plays[0] = 1;
+    crossed.plays[1] = 0;
+    CHECK(
+        crossed.PlayerOf(1) == 0 && crossed.PlayerOf(0) == 1 && crossed.PlayerOf(2) == 2 && crossed.PlayerOf(-1) == -1);
+    crossed.player = 1;
+    CHECK(crossed.PadDrives(1, true) && !crossed.PadDrives(0, true)); // the pads stay the users'
+    CHECK(crossed.MayChange(1) && !crossed.MayChange(2) && crossed.MayChange(0));
+    crossed.player = 0;
+    CHECK(!crossed.MayChange(1) && crossed.MayChange(2));
+    CHECK(crossed.ForPrompt(0, false) == 1 && crossed.ForPrompt(1, false) == 0);
+    CHECK(crossed.ForPrompt(0, true) == -1 && crossed.ForPrompt(4, false) == -1);
+    crossed.pads[1] = false; // Player 1's pad is gone: their seat is free
+    CHECK(crossed.MayChange(1) && crossed.ForPrompt(0, false) == -1);
+
     if (g_failures != 0)
     {
         fprintf(stderr, "toybox owner: %d of %d checks failed\n", g_failures, g_checks);

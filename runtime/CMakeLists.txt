@@ -1002,6 +1002,9 @@ add_executable(ArkeyanSsaMenuTest ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer_tes
 add_executable(ArkeyanSsaPlayerTextTest ${CMAKE_SOURCE_DIR}/games/ssa/player_text_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_text.cpp)
 # Players 3 and 4's ring pictures in Spyro's Adventure (games/ssa/player_ring.h; no game data): ./ArkeyanSsaPlayerRingTest
 add_executable(ArkeyanSsaPlayerRingTest ${CMAKE_SOURCE_DIR}/games/ssa/player_ring_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_ring.cpp)
+# Which player a user's pad plays in Spyro's Adventure (games/ssa/player_pads.h; no game data): ./ArkeyanSsaPlayerPadsTest
+add_executable(ArkeyanSsaPlayerPadsTest ${CMAKE_SOURCE_DIR}/games/ssa/player_pads_test.cpp)
+arkeyan_add_tests(ArkeyanSsaPlayerPadsTest)
 # When a trapped hero is put back in Spyro's Adventure (games/ssa/trapped_hero.h; no game data): ./ArkeyanSsaTrappedHeroTest
 add_executable(ArkeyanSsaTrappedHeroTest ${CMAKE_SOURCE_DIR}/games/ssa/trapped_hero_test.cpp)
 arkeyan_add_tests(ArkeyanSsaTrappedHeroTest)
