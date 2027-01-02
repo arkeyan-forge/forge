@@ -116,7 +116,8 @@ frames on a real display. The launcher's "Display refresh rate" stays at 60 unti
   head-turn gains (`games/swap-force/swapforce/look_at.cpp`, issue #79: by the measured time between calls, `FrameScale()` only to
   skip the limit of 30); Imaginators' Sky Fortress wrecking ball (`games/imaginators/imaginators/script_rate.cpp`, issue #134: the
   crane's step scaled by the frame's game time, the ball's detector run 30 times a second; `FrameScale()` only to skip
-  the limit of 30). Found nowhere else so far:
+  the limit of 30); Trap Team's pull on a flying Skylander (`games/trap-team/trapteam/flight.cpp`, issue #868: scaled by the frame's
+  game time, `FrameScale()` only to skip the limit of 30). Found nowhere else so far:
   the engines step by measured time ([Lux] F, [Alchemy] the interval); a new fixed step found at a rate above 30 goes in this list.
   `ARKEYAN_CLOCK_STEP=<hex address>` (test aid) sums a float step in 60ths of a second per flip and logs `[clock]` every 5 s.
   `tools/regress/framerate.sh <game> <disc> <fps>` runs one game at one rate and prints the table row.
