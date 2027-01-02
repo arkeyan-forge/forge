@@ -364,6 +364,7 @@ namespace toybox
         bool addVersions = false;
         int addVersion = 0;
         int addSeat = -1; // opened from that seat's +: the figure made goes onto it (-1: none)
+        bool addFromList = false; // opened from the list's own card: its chosen seat is offered first
         bool addFits = false; // only the toys addSeat takes, then "Show all figures" (the grid's last cell, a Fold)
         std::vector<Version> versions;
         NameEntry name;
@@ -574,6 +575,10 @@ namespace toybox
         // --- What the drawing asks ----------------------------------------------------------------------------------
         int SeatOf(const std::string& path) const; // -1 if not on a seat
         bool SeatWritable(int index) const;
+        std::vector<bool> WritableSeats() const; // SeatWritable, by seat index
+        int OwnSeat(int player) const; // a player's (0 to 3) Skylander seat ("p1", "p2"), -1: none
+        int
+        OpenerSeat() const; // the Skylander seat of who opened it, -1: it opened by itself, or the launcher's window
         const collection::Figure* SeatFigure(int index) const; // null if empty or physical
         bool Accepts(const SeatState& s, const collection::Figure& f) const;
         // Why the seat would not take the card (PutOn's refusal, its toast aside); None: it would.
@@ -742,6 +747,7 @@ namespace toybox
         void SaveStats();
         void OpenName(NameEntry entry);
         void CreateFrom(const Version& version);
+        std::vector<std::string> PlayerNames(const std::string& base) const; // "Player 2's <base>": the opener's
         void NameCreated(const std::string& path, const std::string& base, int owned); // then the seat it goes onto
         void SaveCopy(int seatIndex); // real portal: keep a dump of the toy
         void FollowRealCopies();

@@ -89,6 +89,12 @@ namespace toybox::nav
         return -1;
     }
 
-    // LB / RB: the seat before or after, never round the end.
-    inline int SeatStep(int seat, int step, int count) { return std::max(0, std::min(seat + step, count - 1)); }
+    // LB / RB: the seat before or after that may be focused (`allowed`, by seat index), never round the end.
+    inline int SeatStep(int seat, int step, const std::vector<bool>& allowed)
+    {
+        for (int next = seat + step; next >= 0 && next < int(allowed.size()); next += step)
+            if (allowed[size_t(next)])
+                return next;
+        return seat;
+    }
 }

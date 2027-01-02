@@ -6,6 +6,7 @@
 namespace
 {
     std::vector<std::string> g_calls;
+    int g_locked = -1; // the seat of another player
 }
 const char* ToyboxGameId() { return "test"; }
 void toybox::Model::Run(Command command) { g_calls.push_back("run=" + std::to_string(int(command))); }
@@ -33,7 +34,7 @@ void toybox::Model::DropSeat(int from, int to)
     g_calls.push_back("drop seat " + std::to_string(from) + " on " + std::to_string(to));
 }
 toybox::puton::Refusal toybox::Model::Refuses(int, const std::string&) const { return puton::Refusal::None; }
-bool toybox::Model::SeatWritable(int) const { return true; }
+bool toybox::Model::SeatWritable(int index) const { return index != g_locked; }
 
 int main()
 {
@@ -212,6 +213,17 @@ int main()
     Click(model, 40, 210, 1, false);
     check(g_calls == std::vector<std::string>{ "seat=1" });
     model.seats[1].physical = false;
+    // Another player's seat: no click, no +, no hover; a right click there does not go through as Back.
+    g_locked = 1;
+    seatAdds();
+    g_calls.clear();
+    Click(model, 40, 210, 1, false);
+    Click(model, 31, 201, 1, true);
+    Click(model, 31, 201, 3, false);
+    check(g_calls.empty());
+    Pointer(40, 210, true);
+    check(HoveredHit() < 0);
+    g_locked = -1;
     model.realPortal = true;
     seatAdds();
     g_calls.clear();

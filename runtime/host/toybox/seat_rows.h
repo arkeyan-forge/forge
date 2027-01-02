@@ -75,20 +75,26 @@ namespace toybox::seat_rows
     // A pad move from a seat: Left and Right along its row, Up and Down to the seat nearest under it in the other row
     // (`spans` by seat index, as drawn). Returns the new seat, or -1 when the move leaves the seats: Up from the first
     // row, Down from the last, Right from the end of the first row (to Add a figure and Manage), Left from a row's start
-    // (to the rail).
-    inline int Move(
-        const std::vector<std::vector<int>>& rows, const std::vector<nav::Span>& spans, int seat, nav::Move move)
+    // (to the rail). Seats not `allowed` (by seat index; empty: all are) are passed over.
+    inline int Move(const std::vector<std::vector<int>>& rows, const std::vector<nav::Span>& spans, int seat,
+        nav::Move move, const std::vector<bool>& allowed = {})
     {
+        auto may = [&](int s) { return allowed.empty() || allowed[size_t(s)]; };
         const Place at = Find(rows, seat);
         if (at.row < 0)
             return -1;
         const std::vector<int>& row = rows[size_t(at.row)];
         switch (move)
         {
-        case nav::Move::Left: return at.index > 0 ? row[size_t(at.index) - 1] : -1;
+        case nav::Move::Left:
+            for (int i = at.index - 1; i >= 0; i--)
+                if (may(row[size_t(i)]))
+                    return row[size_t(i)];
+            return -1;
         case nav::Move::Right:
-            if (at.index + 1 < int(row.size()))
-                return row[size_t(at.index) + 1];
+            for (size_t i = size_t(at.index) + 1; i < row.size(); i++)
+                if (may(row[i]))
+                    return row[i];
             return at.row == 0 ? -1 : seat;
         case nav::Move::Up:
         case nav::Move::Down:
@@ -96,12 +102,20 @@ namespace toybox::seat_rows
             const int next = at.row + (move == nav::Move::Down ? 1 : -1);
             if (next < 0 || next >= int(rows.size()))
                 return -1;
+            std::vector<int> open;
             std::vector<nav::Span> under;
             for (int s : rows[size_t(next)])
+            {
+                if (!may(s))
+                    continue;
+                open.push_back(s);
                 under.push_back(s < int(spans.size()) ? spans[size_t(s)] : nav::Span{});
+            }
+            if (open.empty())
+                return -1;
             const float x = seat < int(spans.size()) ? spans[size_t(seat)].Centre() : 0;
             const int nearest = nav::Nearest(under, x);
-            return rows[size_t(next)][size_t(nearest < 0 ? 0 : nearest)];
+            return open[size_t(nearest < 0 ? 0 : nearest)];
         }
         }
         return seat;
