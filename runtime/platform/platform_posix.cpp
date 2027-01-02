@@ -1,10 +1,10 @@
+#include "platform/guest_symbol.h"
 #include "platform/platform.h"
 #include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <iterator>
@@ -168,7 +168,7 @@ namespace
     // that was running from them.
     constexpr int MaxGuestFrames = 4;
     int g_guestFrames;
-    char g_guestNames[MaxGuestFrames][32];
+    uint32_t g_guestAddresses[MaxGuestFrames];
     int g_namedFrames; // frames dladdr named at all: none means the executable exports no symbols
 
     void PrintCodeAddress(const char* label, uintptr_t address)
@@ -176,17 +176,12 @@ namespace
         Dl_info info{};
         // NOLINTNEXTLINE(performance-no-int-to-ptr): an address from the interrupted code
         bool found = address != 0 && dladdr(reinterpret_cast<void*>(address), &info) != 0;
-        // The symbol is sub_XXXXXXXX, __imp__sub_XXXXXXXX or the C++ mangling of one: the guest address is the 8 hex digits.
-        if (const char* at = found && info.dli_sname != nullptr ? strstr(info.dli_sname, "sub_") : nullptr;
-            at != nullptr && g_guestFrames < MaxGuestFrames && strspn(at + 4, "0123456789ABCDEF") >= 8)
-        {
-            char name[13];
-            snprintf(name, sizeof(name), "%.12s", at);
-            if (g_guestFrames == 0 || strcmp(g_guestNames[g_guestFrames - 1], name) != 0)
-                snprintf(g_guestNames[g_guestFrames++], sizeof(g_guestNames[0]), "%s", name);
-        }
         if (found && info.dli_sname != nullptr)
         {
+            const uint32_t guest = GuestAddressOfSymbol(info.dli_sname);
+            if (guest != 0 && g_guestFrames < MaxGuestFrames &&
+                (g_guestFrames == 0 || g_guestAddresses[g_guestFrames - 1] != guest))
+                g_guestAddresses[g_guestFrames++] = guest;
             g_namedFrames++;
             fprintf(stderr, "%s 0x%llx %s + %llu (%s)\n", label, (unsigned long long)address, info.dli_sname,
                 (unsigned long long)(address - uintptr_t(info.dli_saddr)), info.dli_fname);
@@ -245,9 +240,9 @@ namespace
         // Which guest function it was: the innermost recompiled one on the host stack, then its callers.
         if (g_guestFrames > 0)
         {
-            fprintf(stderr, "[crash] guest function: %s", g_guestNames[0]);
+            fprintf(stderr, "[crash] guest function: sub_%08X", g_guestAddresses[0]);
             for (int i = 1; i < g_guestFrames; i++)
-                fprintf(stderr, "%s%s", i == 1 ? ", called from " : ", ", g_guestNames[i]);
+                fprintf(stderr, "%ssub_%08X", i == 1 ? ", called from " : ", ", g_guestAddresses[i]);
             fprintf(stderr, "\n");
         }
         else if (g_namedFrames > 0)

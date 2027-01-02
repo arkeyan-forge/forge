@@ -1,5 +1,6 @@
 // The Wii U edition's adapter (runtime/game.h): the portal prompt and the menus, read from the engine's own objects; the
 // actions' names on this edition's buttons. What asks an Xbox 360 picture or shader of the adapter stays empty.
+#include "../imaginators/chest_kinds.h"
 #include "game.h"
 #include "../swapforce/swapforce_portal_prompt.h"
 #include "alchemy/wiiu/nova/objects.h"
@@ -47,7 +48,8 @@ namespace
         .storyMovieSkipButton = SkipButtonY,
         .MenuOpen = nova::MenuOpen,
         .cheats = cheats::Gold | cheats::Invincible | cheats::Gates | cheats::Revive | cheats::Multiplier,
-        .playOnline = false };
+        .playOnline = false,
+        .chestRows = imaginators::ChestRows };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

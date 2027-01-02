@@ -46,10 +46,13 @@ int main()
     CHECK(Multiplied(Xp, 1, 900.0, Xp, Gold, 10, 10) == 900.0); // the figure's own XP loaded
     CHECK(Multiplied(9, 0, 3.0, Xp, Gold, 10, 10) == 3.0); // another stat
     CHECK(Multiplied(Xp, 0, 30.0, Xp, Gold, 1, 1) == 30.0); // off
-    // The XP lock: no gain of XP, gold at its own factor.
+    // XP x0: no gain of XP, gold at its own factor.
     CHECK(Multiplied(Xp, 0, 30.0, Xp, Gold, 0, 1) == 0.0);
     CHECK(Multiplied(Gold, 0, 25.0, Xp, Gold, 0, 1) == 25.0);
     CHECK(Multiplied(Gold, 0, 25.0, Xp, Gold, 0, 5) == 125.0);
+    CHECK(Multiplied(Gold, 0, 25.0, Xp, Gold, 5, 0) == 0.0); // no gold, XP at its own factor
+    CHECK(Multiplied(Xp, 0, 30.0, Xp, Gold, 5, 0) == 150.0);
+    CHECK(Multiplied(Gold, 0, -250.0, Xp, Gold, 5, 0) == -250.0); // a purchase still costs
     CHECK(Multiplied(Xp, 1, 900.0, Xp, Gold, 0, 5) == 900.0); // the figure's own XP loaded
     // Revive: what the portal's Load step calls out of health.
     using alchemy::OutOfHealth;
@@ -102,7 +105,7 @@ int main()
         awards.Read(N::ExpValue);
         CHECK(awards.Written(N::Amount, 0xA0, 0x7FFFFFF0, 0x7FFFFFF0, 10, 10).value == 0x7FFFFFFF);
     }
-    for (const uint32_t gold : { 1u, 5u }) // the XP lock: an orb gives nothing, the coin after it its gold
+    for (const uint32_t gold : { 0u, 1u, 5u }) // XP x0: an orb gives nothing, the coin after it its gold
     {
         Awards awards;
         awards.Written(N::Amount, 0xA0, 0, 25, 0, gold);

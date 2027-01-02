@@ -23,7 +23,7 @@ void macros::CheatsCalled(uint32_t macro, std::string_view name)
         if (gold)
             SetValue(amount, gain > 0 ? GoldCap : 0);
         else if (gain > 0)
-            SetValue(amount, std::min(gain * cheats::ActiveMultiplier(), double(GoldCap)));
+            SetValue(amount, std::min(gain * cheats::GoldFactor(), double(GoldCap)));
     }
     else if (name == "Player - Minion - Award Experience")
     {

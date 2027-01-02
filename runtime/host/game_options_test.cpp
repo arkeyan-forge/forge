@@ -112,15 +112,12 @@ int main()
     settings.cheats = cheats::Gold;
     gameoptions::Apply(open, settings, true);
     CHECK(cheats::Active() == 0);
-    // The XP and gold multiplier: only where the game offers it.
+    // The XP and gold multipliers: only where the game offers them.
     settings.cheats = 0;
-    settings.cheatMultiplier = 5;
+    settings.cheatXp = 0;
+    settings.cheatGold = 5;
     gameoptions::Apply(capped, settings, true);
-    CHECK(cheats::ActiveMultiplier() == 1 && settings.cheatMultiplier == 1);
-    // So is the XP lock, which leaves the gold's multiplier alone.
-    settings.cheatXpLock = true;
-    gameoptions::Apply(capped, settings, true);
-    CHECK(!cheats::XpLocked() && !settings.cheatXpLock && cheats::XpFactor() == 1);
+    CHECK(!cheats::GainsChanged() && settings.cheatXp == 1 && settings.cheatGold == 1);
     const game::Adapter multiplied{ .info = g_info,
         .ReadPortalPrompt = nullptr,
         .ultrawide = false,
@@ -128,17 +125,13 @@ int main()
         .glyphTextures = {},
         .introMovies = {},
         .cheats = cheats::Multiplier };
-    settings.cheatMultiplier = 5;
+    settings.cheatXp = 0;
+    settings.cheatGold = 5;
     gameoptions::Apply(multiplied, settings, true);
-    CHECK(cheats::ActiveMultiplier() == 5 && cheats::Active() == 0);
-    CHECK(cheats::XpFactor() == 5);
-    settings.cheatXpLock = true;
+    CHECK(cheats::XpFactor() == 0 && cheats::GoldFactor() == 5 && cheats::GainsChanged() && cheats::Active() == 0);
+    settings.cheatXp = settings.cheatGold = 1;
     gameoptions::Apply(multiplied, settings, true);
-    CHECK(cheats::XpFactor() == 0 && cheats::ActiveMultiplier() == 5);
-    settings.cheatXpLock = false;
-    settings.cheatMultiplier = 1;
-    gameoptions::Apply(multiplied, settings, true);
-    CHECK(cheats::ActiveMultiplier() == 1);
+    CHECK(!cheats::GainsChanged());
     g_nightmare = false;
 
     // Nothing asked: nothing set.

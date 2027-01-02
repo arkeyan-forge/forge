@@ -16,8 +16,8 @@ namespace
     void ChangeStat(PPCContext& ctx, uint8_t* base, PPCFunc* change)
     {
         if (cheats::GainsChanged())
-            ctx.f1.f64 = alchemy::Multiplied(ctx.r4.u32, ctx.r6.u32, ctx.f1.f64, Experience, CoinCount,
-                cheats::XpFactor(), cheats::ActiveMultiplier());
+            ctx.f1.f64 = alchemy::Multiplied(
+                ctx.r4.u32, ctx.r6.u32, ctx.f1.f64, Experience, CoinCount, cheats::XpFactor(), cheats::GoldFactor());
         if (!cheats::On(cheats::Gold) || !alchemy::FillGold(ctx.r4.u32, CoinCount))
         {
             change(ctx, base);

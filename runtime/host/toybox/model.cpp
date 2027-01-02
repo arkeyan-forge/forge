@@ -1700,6 +1700,8 @@ namespace toybox
                 before.push_back(s.path + (s.waiting ? "*" : "") + (s.physical ? std::to_string(s.physicalType) : ""));
             RefreshSeats(now);
             FollowRealCopies();
+            FollowPortal();
+            FollowRoom();
             std::optional<presence::Toy> playerOne;
             for (size_t i = 0; i < seats.size(); i++)
             {

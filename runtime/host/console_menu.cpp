@@ -90,10 +90,11 @@ void consoleinput::StartGameMenu(const RuntimeSettings& settings, SDL_Window* wi
     g_values.completeSaveOffered = game.completeSave;
     cheats::Set(settings.cheats & game.cheats);
     g_values.cheats = cheats::Active();
-    cheats::SetMultiplier((game.cheats & cheats::Multiplier) != 0 ? settings.cheatMultiplier : 1);
-    g_values.cheatMultiplier = cheats::ActiveMultiplier();
-    cheats::SetXpLock((game.cheats & cheats::Multiplier) != 0 && settings.cheatXpLock);
-    g_values.cheatXpLock = cheats::XpLocked();
+    const bool factors = (game.cheats & cheats::Multiplier) != 0;
+    cheats::SetXpFactor(factors ? settings.cheatXp : 1);
+    cheats::SetGoldFactor(factors ? settings.cheatGold : 1);
+    g_values.cheatXp = cheats::XpFactor();
+    g_values.cheatGold = cheats::GoldFactor();
     if (settings.nightmareFromStart && game.SetNightmareFromStart != nullptr)
         game.SetNightmareFromStart(true);
     g_values.hudEdge = settings.hudEdge;
@@ -242,22 +243,22 @@ namespace gamemenu
         return Save("", "cheats", cheats::Format(g_values.cheats));
     }
 
-    bool SetCheatMultiplier(uint32_t factor)
+    bool SetCheatXp(uint32_t factor)
     {
         if ((cheats::Multiplier & g_values.cheatsOffered) == 0)
             return false;
-        g_values.cheatMultiplier = factor;
-        cheats::SetMultiplier(factor);
-        return Save("", "cheat_multiplier", std::to_string(factor));
+        g_values.cheatXp = factor;
+        cheats::SetXpFactor(factor);
+        return Save("", "cheat_xp", std::to_string(factor));
     }
 
-    bool SetCheatXpLock(bool on)
+    bool SetCheatGold(uint32_t factor)
     {
         if ((cheats::Multiplier & g_values.cheatsOffered) == 0)
             return false;
-        g_values.cheatXpLock = on;
-        cheats::SetXpLock(on);
-        return Save("", "cheat_xp_lock", on ? "1" : "0");
+        g_values.cheatGold = factor;
+        cheats::SetGoldFactor(factor);
+        return Save("", "cheat_gold", std::to_string(factor));
     }
 
     bool SetHudEdge(uint32_t percent)

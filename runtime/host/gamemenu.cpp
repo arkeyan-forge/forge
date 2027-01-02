@@ -85,8 +85,8 @@ void gamemenu::Init(const RuntimeSettings& settings, SDL_Window* window, const c
     g_values.hudEdge = settings.hudEdge;
     g_values.hudEdgeShown = ::game::Current().hudEdge;
     g_values.cheats = cheats::Active();
-    g_values.cheatMultiplier = cheats::ActiveMultiplier();
-    g_values.cheatXpLock = cheats::XpLocked();
+    g_values.cheatXp = cheats::XpFactor();
+    g_values.cheatGold = cheats::GoldFactor();
     g_values.upscaler = uint32_t(settings.upscaler);
     g_values.fsrQuality = uint32_t(settings.fsrQuality);
     g_values.frameGeneration = settings.fsrFrameGeneration;
@@ -235,28 +235,27 @@ bool gamemenu::SetCheat(uint32_t cheat, bool on)
     return Save("", "cheats", cheats::Format(g_values.cheats));
 }
 
-bool gamemenu::SetCheatMultiplier(uint32_t factor)
+// A multiplier (`value` its entry of the menu, `set` the one in force) at once and in the game's section.
+static bool SetFactor(uint32_t& value, void (*set)(uint32_t), const char* key, uint32_t factor)
 {
     if (netplay::Online() || (cheats::Multiplier & g_values.cheatsOffered) == 0)
         return false;
-    g_values.cheatMultiplier = factor;
-    cheats::SetMultiplier(factor);
+    value = factor;
+    set(factor);
     if (factor != 1)
         recompachievements::Casual("cheats");
-    Logged("cheat_multiplier", std::to_string(factor));
-    return Save("", "cheat_multiplier", std::to_string(factor));
+    Logged(key, std::to_string(factor));
+    return Save("", key, std::to_string(factor));
 }
 
-bool gamemenu::SetCheatXpLock(bool on)
+bool gamemenu::SetCheatXp(uint32_t factor)
 {
-    if (netplay::Online() || (cheats::Multiplier & g_values.cheatsOffered) == 0)
-        return false;
-    g_values.cheatXpLock = on;
-    cheats::SetXpLock(on);
-    if (on)
-        recompachievements::Casual("cheats");
-    Logged("cheat_xp_lock", on ? "1" : "0");
-    return Save("", "cheat_xp_lock", on ? "1" : "0");
+    return SetFactor(g_values.cheatXp, cheats::SetXpFactor, "cheat_xp", factor);
+}
+
+bool gamemenu::SetCheatGold(uint32_t factor)
+{
+    return SetFactor(g_values.cheatGold, cheats::SetGoldFactor, "cheat_gold", factor);
 }
 
 bool gamemenu::SetHudEdge(uint32_t percent)

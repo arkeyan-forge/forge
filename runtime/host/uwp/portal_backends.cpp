@@ -1000,3 +1000,5 @@ std::string ProbeHidPortals(std::vector<PortalProbe>&) { return "not on this pla
 std::string ProbeUsbPortals(std::vector<PortalProbe>&) { return "not on this platform"; }
 
 std::vector<std::string> ProbeNotes() { return {}; }
+
+PortalProblem PortalSystemProblem() { return PortalProblem::None; }

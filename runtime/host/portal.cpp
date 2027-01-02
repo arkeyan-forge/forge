@@ -881,6 +881,15 @@ uint64_t PortalResets()
     return g_traffic.Resets();
 }
 
+PortalRealState PortalReal()
+{
+    if (g_async == nullptr)
+        return {};
+    const bool connected = g_async->IsConnected();
+    std::lock_guard lock(g_mutex);
+    return RealPortalState(connected, GameId, g_realId, g_realIdLength);
+}
+
 void PortalShutdown()
 {
     // Held: the title's own commands must not follow the deactivation.

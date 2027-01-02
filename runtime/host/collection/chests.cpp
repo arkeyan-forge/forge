@@ -8,7 +8,7 @@ namespace chests
     namespace
     {
         constexpr std::string_view RequestFile = "chests_add.txt", ClaimedFile = "chests_add.claimed",
-                                   StatusFile = "chests.txt";
+                                   AskedFile = "chests_add.asked", StatusFile = "chests.txt";
 
         std::string_view Trim(std::string_view text)
         {
@@ -167,6 +167,47 @@ namespace chests
             return false;
         m_written = std::move(text);
         return true;
+    }
+
+    std::optional<Request> Folder::Waiting(std::span<const std::string_view> kinds) const
+    {
+        if (m_folder.empty())
+            return std::nullopt;
+        const std::optional<Status> status = ParseStatus(savebackup::ReadFile(m_folder / StatusFile), kinds);
+        if (!status)
+            return std::nullopt;
+        std::optional<Request> request = ParseRequest(savebackup::ReadFile(m_folder / RequestFile), kinds);
+        return request && request->Total() > 0 ? request : Request{ status->slot, std::vector<int>(kinds.size(), 0) };
+    }
+
+    bool Folder::Ask(size_t kind, int step, std::span<const std::string_view> kinds)
+    {
+        const std::optional<Request> seen = Waiting(kinds);
+        if (!seen || kind >= kinds.size())
+            return false;
+        const std::optional<Status> status = ParseStatus(savebackup::ReadFile(m_folder / StatusFile), kinds);
+        if (!status || seen->slot != status->slot ||
+            (step > 0 ? RoomLeft(status->Total(), seen->Total()) < 1 : seen->counts[kind] < 1))
+            return false;
+        // Taken by a rename before it is changed, as the game claims it: what the game took first is not asked again.
+        Request request{ status->slot, std::vector<int>(kinds.size(), 0) };
+        const std::filesystem::path waiting = m_folder / RequestFile, asked = m_folder / AskedFile;
+        std::error_code error;
+        std::filesystem::rename(waiting, asked, error);
+        if (!error)
+        {
+            if (const std::optional<Request> taken = ParseRequest(savebackup::ReadFile(asked), kinds);
+                taken && taken->slot == status->slot)
+                request.counts = taken->counts;
+            std::filesystem::remove(asked, error);
+        }
+        else if (step < 0)
+            return false;
+        request.counts[kind] = std::max(0, request.counts[kind] + step);
+        if (request.Total() == 0)
+            return true;
+        const std::string text = FormatRequest(request, kinds);
+        return savebackup::WriteFileAtomic(waiting, text.data(), text.size());
     }
 
     std::optional<Request> Folder::Claim(int slot, std::span<const std::string_view> kinds)

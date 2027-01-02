@@ -27,8 +27,8 @@ namespace alchemy
 
     inline bool FillGold(uint32_t stat, uint32_t goldStat) { return stat == goldStat; }
 
-    // The XP and gold multiplier: a gain (a positive add) of the XP or the gold stat, times its factor (XP 0: the
-    // XP lock).
+    // The XP and gold multiplier: a gain (a positive add) of the XP or the gold stat, times its factor (0: no
+    // gain).
     inline double Multiplied(uint32_t stat, uint32_t mode, double amount, uint32_t xpStat, uint32_t goldStat,
         uint32_t xpFactor, uint32_t goldFactor)
     {

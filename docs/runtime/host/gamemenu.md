@@ -1,6 +1,6 @@
 # The in-game menu (F3), the problem report and where a crash happened
 
-> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
+> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, Portal, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
 
 Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
@@ -13,7 +13,7 @@ Check: `tools/regress/f3menu.sh`, `tools/regress/f3commands.sh`, `ArkeyanCommand
 
 Since 0.9.0 (2026-11-06, the owner's redesign "in the launcher's look"; the look: [ingame_ui.md](ingame_ui.md)) F3 opens a
 **side panel** on the right of the screen, the game visible on its left, and the panel opens **full screens beside a rail**:
-Toy Box, Achievements, Settings, Controls (the Commands page) and Performance (the debug screen over the game). Every
+Toy Box, Achievements, Settings, Extras, Controls (the Commands page), Portal and Performance (the debug screen over the game). Every
 behaviour of the old single menu is kept: the same settings, keys, saved values, log lines and report.
 
 | Open | Close |
@@ -50,7 +50,9 @@ can keep playing, but nothing will be saved.** The guest's game save becomes rea
 locally owned figures still retain their progress. Timeout or a lost connection has the same solo continuation;
 desync still ends the game. See [netplay.md](netplay.md#step-3-session-setup-game-side).
 
-In solo play **Play online** asks **Close the game and open Online in the launcher?** Confirmation writes
+In solo play **Play online** opens the **Online** page, below, when the launcher that started the game keeps rooms for it
+([netplay.md](netplay.md#the-room-in-the-games-menu-xbox)). Without one (a game started by hand, Android, a launcher before
+0.10.4) it asks **Close the game and open Online in the launcher?** Confirmation writes
 `<save dir>/open-online.txt`, containing the game id and one newline, and takes the normal quit-to-launcher path.
 A failed marker write keeps the game open and reports the failure.
 A game without online sessions (`Adapter::playOnline` false) has no such row.
@@ -66,20 +68,28 @@ Up and Down move (round the ends), A or Enter does the row, B or Esc closes; the
 it, a click does it. Toasts show on the left of the panel, over the game.
 
 **The pages beside the rail** (`Model::OpenPage`, `look::Page`): the rail on the left lists Toy Box, Achievements, Settings,
-Extras, Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), then
+Extras, Controls, Portal, Performance and Online (the page shown is lit in the accent; Performance has a dot while the debug screen is on; Online only with a launcher that keeps rooms), then
 under a line **Report a problem** (the Report dialog over the page shown, so the Toy Box opened alone reaches it; not on a host
 with no F3 menu), the profile at its bottom; a click on a row opens it. **The pad** reaches it too (`Model::railFocus`): **Left** from a page's
 leftmost element (the Toy Box's first seat, grid column, search field or empty state; Achievements' first column; Controls'
 first column; a Settings row with no value to change, the others keep Left for their value) puts the focus ring on the rail's
-row of the page shown; **Up / Down** walk the seven rows, **A** opens one, **Right** or **B** give the focus back to the page,
+row of the page shown; **Up / Down** walk its rows, **A** opens one, **Right** or **B** give the focus back to the page,
 where it was (the Toy Box stays open); the page's own focus ring hides and the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
-after among Achievements, Settings, Extras and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
+after among Achievements, Settings, Extras, Controls, Portal and Online (`look::PageStep`), except where they already mean something: the Toy Box's
 seats, Achievements' tabs. Performance turns the debug screen on (Compact) and goes back to the game to show it; on again, it
 turns it off.
 
+**Online** (`AddRoomRows`; which row shows when: `toybox/room_rows.h`) is a list like Settings. With no room: **Open a room**,
+**Join a room** (the keyboard page, filled with the clipboard's text when it can be a code), **Open my router** and
+**Cross-platform sessions**. In a room: **Your friend** (here, ready, their figures), **I'm ready** (asks first: the game
+closes at the start, and what it has not saved is lost), **Start** (host), **Your figures** (the Toy Box), **Copy the room
+code**, **Show the code** (off each time the page opens: a stream must not show it), **New code** while nobody is in,
+**Connection** and **Leave the room**. What went wrong, in the launcher's words, comes first in the focused row's help, and
+as a toast.
+
 **Settings** (`Screen::Settings`, `DrawSettings`, `Model::SettingsRows`): one list in sections (Game, Video,
-Audio, Debug; French Jeu, Vidéo, Audio, Débogage) as headings; the focused row shows its value as a stepper (the value between
+Audio, Toy Box, Debug; French Jeu, Vidéo, Audio, Toy Box, Débogage) as headings; the focused row shows its value as a stepper (the value between
 two chevrons, its place among the values as small steps under it; the mouse steps with the chevrons' halves, a click elsewhere
 does the row as A does). The right panel says what the focused setting does in one line, its cost to the graphics card (0 to 5
 steps, for the rows where it matters: resolution scale, texture filtering, edge smoothing, frame rate) and "Applies at the next
@@ -89,7 +99,10 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Section | Row | Applies | Saved in launcher.ini |
 |---|---|---|---|
 | Game | Commands | opens the Controls page, below: **at once** | `[<game>.input]` `key_<action>`, `pad_<button>` |
+| Game | Controllers *, Button pictures * | at the next start | `[input] device`, `glyphs` (shared by the games) |
+| Game | Game language *, Voices * (the disc's, when it has more than one; no Voices where they come with the text, `game::Adapter::oneLanguage`) | at the next start | `[<game>] language`, `voice_language` |
 | Video | Fullscreen | at once (`SDL_SetWindowFullscreen`) | `[<game>.video] fullscreen` |
+| Video | Window size * (not on Android and Xbox) | at the next start | `[<game>.video] window_size`, none: the size it last had |
 | Video | GamePad screen, or Bottom screen (Wii U and 3DS games) | at once | `[<game>.video] screens` ([second_screen.md](second_screen.md)) |
 | Video | Frame rate (30, 60; 0.9.4: no limit above 60, an older one shows as 60, `gamemenu::NormalFrameRate`) | at once (`SetFrameRateLimit`) | `[<game>.video] fps_limit` |
 | Video | Drop to 30 FPS when needed (only at 60) | at once (`SetFpsAutoFallback`) | `[<game>.video] fps_auto_fallback` |
@@ -100,19 +113,40 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Video | VSync * | at the next start | `vsync` of `[<game>.video]` |
 | Audio | Volume (0-100, steps of 10) | at once: a gain on every audio frame (`HostAudioSetVolume`) | `[<game>.audio] volume` |
 | Audio | Portal sound (only a game whose portal has a speaker: Trap Team) | at once (`PortalSetSound`): the traps' voices, on the Traptanium portal or the computer ([portal.md](portal.md), "The speaker") | `[<game>.audio] portal_sound` (on by default) |
+| Audio | Portal sound output * (with Portal sound on) | at the next start | `[<game>.audio] portal_sound_device`, none: the game's own |
 | Audio | Speakers (Auto, Stereo, 5.1; Auto shows the layout of this run, "Auto (5.1)") * | at the next start: the device is opened and the title told once ([audio_xma_xaudio.md](../xbox360/audio_xma_xaudio.md#51-the-speakers-setting)) | `[<game>.audio] speakers` (auto by default) |
+| Toy Box | Auto-open Toy Box *, Keep a copy of real toys *, Share the collection * | at the next start | `[portal] toybox_auto_open`, `keep_real_copies`, `[collection] share` (shared by the games) |
 | Debug | FPS counter | at once: a small readout, top right of the TV safe area (frames presented over the last half second, `gpu::FramesPresented`) | `[<game>.video] show_fps` |
 | Debug | Debug screen (Off, Compact, Full) | at once, below; any level hides the separate FPS counter | `[<game>.video] debug_screen` (0, 1, 2; off by default) |
 | Debug | Record a performance log | at once, below; not saved (this run only) | |
 
-**Extras** (Bonus in French; `Page::Extras`, the same list as Settings with `Model::extras` set, `OnExtras` picks its
-rows): what saves time or changes the game's rules, apart from the settings. **Mods**: Skip the start-up logos
+The `*` rows that only write `launcher.ini` are in `host/toybox/start_rows.h` (`ArkeyanStartRowsTest`): the launcher's keys,
+values and defaults, read when the page opens, shown with the value saved (not the one this run started with). A row with
+nothing to choose is not shown.
+
+**Extras** (Bonus in French; `Page::Extras`, the same list as Settings, `PageOf` picks its rows): what saves time or changes the game's rules, apart from the settings. **Mods**: Skip the start-up logos
 * (`skip_intro_movies` of `[<game>.video]`, at the next start), HUD position (a game with `game::Adapter::hudEdge`,
 Spyro's Adventure: a slider by 10, the players' panels toward the corners at once, `[<game>] hud_edge`; greyed "Not online"
-online, where it is 0), and online Nightmare from start (set by the host). A
+online, where it is 0), Nightmare from start * (`[<game>] nightmare_from_start`; online, the host's), Players 3 and 4 * and
+Shared pickups * (`four_players`, `share_pickups`; a game with `LocalPlayers`, `sharePickups`; not online). A
 tweak saves time and gives nothing; a cheat changes what the game gives or its rules. **Cheats**: one
 switch per cheat the game offers, then Complete this save ([cheats.md](cheats.md)); a game with neither shows "No cheats
-for this game yet".
+for this game yet". **Chests** (Imaginators, `game::Adapter::chestRows`; not online): one row per kind, the number that waits to
+be added to the save played last, changed by one (`chests::Folder::Ask`, the launcher's `chests_add.txt`; greyed until
+`chests.txt` names a save).
+
+**Portal** (Portail in French; `Page::Portal`, the same list again), so that a player who never opens Arkeyan Launcher can
+set a real portal up:
+- **Test the portal**: its value is the portal's state, the right panel says what to do. It is read from the reader the game
+  already has (`PortalReal`: plugged in, the model from its answer to `R`, whether the game takes that model), never by a
+  second one, which would fight the game for the device. For a portal the game could not open, `PortalSystemProblem` gives
+  the reason: on Windows the driver each portal is on (listed, nothing opened), on Linux the missing udev rule. Looked at when
+  the page opens, on A and four times a second for a change of the game's own state.
+- **Portal to use** * (Automatic, Virtual, Real): `[portal] mode`, shared by the games.
+- **Set up the portal** (Windows, an Xbox 360 portal without WinUSB): starts the launcher that started the game
+  (`ARKEYAN_LAUNCHER_EXE`) as `--portal-driver` behind Windows' administrator prompt, never before the press, and shows its
+  answer (`host/portal_setup.h`, its exit codes). Without that launcher the row is not there and the test names Arkeyan
+  Launcher's page. The game takes the portal at its next start.
 
 "*" rows apply at the next start (the right panel says so). **F3 opens the menu when it is released alone**; held with G, T,
 C or R it is the debug screen's key instead (below); Shift+F3 cycles the debug screen Off, Compact, Full in play.
@@ -302,15 +336,19 @@ pc 0x102720fa0 _Z11WaitForFlipj + 164 (...)
   those options still prints them. On a host thread (video, audio, the main loop) it says so.
 - **`[crash] guest function:`** (posix): the recompiled functions on the host stack, innermost first, from the symbol names
   (`sub_XXXXXXXX`, `__imp__sub_XXXXXXXX`, or the C++ mangling of one): `sub_822A95C0` is the guest function at 0x822A95C0 (look it
-  up in `games/<id>/` and the dump). "none named on the host stack" means the fault is in host code; "unknown (no symbol
-  names...)" means no frame was named at all, an executable without exported symbols. The Linux executable is linked with
-  `ENABLE_EXPORTS` for this (`ArkeyanCrashSymbolsTest`); before 0.9.10 every Linux report said "none named". The host stack
+  up in `games/<id>/` and the dump). The address always has 8 digits here; a Wii U symbol has 7
+  (`sub_2000048` is printed `sub_02000048`), which up to 0.10.3 was never named. "none named on the host stack" means the
+  fault is in host code; "unknown (no symbol names...)" means no frame was named at all, an executable without exported
+  symbols. On Linux every game's executable is linked with its functions exported for this (`arkeyan_crash_names`,
+  `cmake/Quality.cmake`; `ArkeyanCrashSymbolsTest`, and `tools/ci/kits.py` reads the kit's `link.args`): the Xbox 360 games since
+  0.9.10, the Wii, Wii U, 3DS and Android ones only after 0.10.3; without it a report says "none named". The host stack
   is the platform's own (`atos -o <executable> -l <base>`, or `addr2line -f -e <executable>` with the offsets, for raw
   addresses).
 - **Fatal errors**: `SIGABRT` is handled too, so `abort()` (a full system heap) gives the same
   block. Windows: the same `Fault (` block and `[crash] where:` from the unhandled-exception filter and `SIGABRT`; its frames are
   offsets in the executable, not symbol names, so there is no `guest function` line there (not run on Windows) [?].
 - **Test aid** `ARKEYAN_CRASH_TEST=fault|abort`: after the 400th flip the guest's render thread faults on a null pointer (or aborts).
+  Xbox 360 games only: the other hosts do not read it.
   `tools/regress/f3menu.sh` runs it, checks the three lines in the log, then checks that the next start's report carries them.
 
 ## Tests and shots

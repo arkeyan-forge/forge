@@ -352,6 +352,7 @@ namespace
             fprintf(stderr, "[portal] USB portal %04X:%04X: cannot open (%s)\n", descriptor.idVendor,
                 descriptor.idProduct, m_usb.error_name(result));
 #ifdef __linux__
+            g_portalNotPermitted = result == portal_usb::ErrorAccess;
             if (result == portal_usb::ErrorAccess)
                 fprintf(stderr,
                     "[portal] usb: Linux needs this udev rule to open the portal, in "
@@ -630,6 +631,18 @@ std::vector<std::string> ProbeNotes()
                         "\"Portal\" or \"Skylanders\")");
 #endif
     return notes;
+}
+
+PortalProblem PortalSystemProblem()
+{
+#ifdef _WIN32
+    for (const portal_usb::WindowsUsbNode& node : WindowsPortalNodes())
+        if (const PortalProblem problem = portal_usb::ProblemOf(node, UsesLibusb()); problem != PortalProblem::None)
+            return problem;
+    return PortalProblem::None;
+#else
+    return g_portalNotPermitted ? PortalProblem::NoPermission : PortalProblem::None;
+#endif
 }
 
 std::unique_ptr<PortalBackend> CreateUsbPortal()

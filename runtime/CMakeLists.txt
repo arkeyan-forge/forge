@@ -85,7 +85,6 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/portable.cpp
     host/xex_title.cpp
     host/collection/achievements.cpp
-    host/collection/chests.cpp
     host/log.cpp
     host/gamemenu.cpp
     host/gamemenu_debug.cpp
@@ -257,12 +256,11 @@ function(arkeyan_layout_record target)
     endif()
 endfunction()
 arkeyan_layout_record(ArkeyanRuntime)
-# Linux's C library has its own byteswap.h, found before a SYSTEM directory (Android's too). The executable's functions
-# go in its dynamic symbol table so that a fault report names the recompiled function (dladdr), as on macOS.
+# Linux's C library has its own byteswap.h, found before a SYSTEM directory (Android's too).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
     target_compile_options(ArkeyanRuntime PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
-    set_target_properties(ArkeyanRuntime PROPERTIES ENABLE_EXPORTS ON)
 endif()
+arkeyan_crash_names(ArkeyanRuntime)
 
 # The Toy Box overlay: Dear ImGui (MIT) rasterized on the CPU by host/imgui_software.cpp (every platform, the Xbox
 # too), with Outfit and Bungee built into the executable.
@@ -292,10 +290,11 @@ arkeyan_quality(ArkeyanGlyphDraw)
 # offline defaults (no online session, no F3 menu, no game adapter); the Xbox host defines it all and links only
 # ArkeyanToybox.
 add_library(ArkeyanToybox STATIC host/toybox.cpp host/toybox/add_list.cpp host/toybox/draw.cpp host/toybox/grid.cpp
-    host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/trap_villain.cpp
-    host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
+    host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/start_rows.cpp
+    host/toybox/trap_villain.cpp host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
+    host/room_link.cpp host/room_client.cpp
     host/imgui_software.cpp host/commands.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/mouse.cpp
-    host/profiles.cpp host/collection/presence.cpp host/portal_prompt.cpp host/touch.cpp)
+    host/profiles.cpp host/collection/chests.cpp host/collection/presence.cpp host/portal_prompt.cpp host/portal_setup.cpp host/touch.cpp)
 target_include_directories(ArkeyanToybox PUBLIC .)
 # The collection, the art and the disc (ArkeyanHostFiles) come from the host: the Xbox host compiles its own.
 target_link_libraries(ArkeyanToybox PUBLIC ArkeyanGlyphDraw ArkeyanRecompGpu ArkeyanNetplay fmt::fmt imgui SDL3::SDL3-static)
@@ -417,6 +416,11 @@ target_include_directories(ArkeyanToyboxStripTest PRIVATE .)
 # A card's name line: the element icon, the name, the type icon, centred (host/toybox/name_row.h): ./ArkeyanToyboxNameRowTest
 add_executable(ArkeyanToyboxNameRowTest host/toybox/name_row_test.cpp)
 target_include_directories(ArkeyanToyboxNameRowTest PRIVATE .)
+
+# The F3 menu's settings for the next start (host/toybox/start_rows.h): ./ArkeyanStartRowsTest
+add_executable(ArkeyanStartRowsTest host/toybox/start_rows_test.cpp host/toybox/start_rows.cpp host/window_size.cpp)
+target_include_directories(ArkeyanStartRowsTest PRIVATE .)
+arkeyan_add_tests(ArkeyanStartRowsTest)
 
 # The Edit screen's rows, upgrades inline, typed numbers (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
 add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)
@@ -571,7 +575,8 @@ arkeyan_add_tests(ArkeyanReadbackQueueTest)
 # A fault report names the recompiled function it stopped in (dladdr finds sub_XXXXXXXX): ./ArkeyanCrashSymbolsTest
 if(NOT WIN32)
     add_executable(ArkeyanCrashSymbolsTest platform/crash_symbols_test.cpp)
-    set_target_properties(ArkeyanCrashSymbolsTest PROPERTIES ENABLE_EXPORTS ON)
+    target_include_directories(ArkeyanCrashSymbolsTest PRIVATE .)
+    arkeyan_crash_names(ArkeyanCrashSymbolsTest)
 endif()
 
 # The buffer cache's range hash (chunks shared by overlapping ranges): ./ArkeyanRangeHashTest
@@ -1090,6 +1095,16 @@ if(WIN32)
     target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ws2_32)
 endif()
 
+# The online room's link: its messages and the game's end on the loopback, with a small launcher of the test, and when the rows
+# of the F3 > Online page show (no game data needed): ./ArkeyanRoomLinkTest
+add_executable(ArkeyanRoomLinkTest host/room_link_test.cpp host/room_link.cpp host/room_client.cpp host/toybox_link.cpp
+    host/toybox_socket.cpp)
+target_include_directories(ArkeyanRoomLinkTest PRIVATE .)
+target_link_libraries(ArkeyanRoomLinkTest PRIVATE ArkeyanArtReader)
+if(WIN32)
+    target_link_libraries(ArkeyanRoomLinkTest PRIVATE ws2_32)
+endif()
+
 # RecompLauncher's channel (host/recomp_achievements.h): unlocks, saves loaded, Casual, a connection lost, against a small
 # launcher of the test (a pipe or a socket path, and 127.0.0.1): ./ArkeyanRecompAchievementsTest
 add_executable(ArkeyanRecompAchievementsTest host/recomp_achievements_test.cpp host/recomp_achievements.cpp
@@ -1323,7 +1338,7 @@ target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid SD
 # The Toy Box on the Wii host's event pump, an emulated portal in scratch folders: ./ArkeyanWiiToyboxTest
 add_executable(ArkeyanWiiToyboxTest wii/toybox_test.cpp host/local_portal.cpp write_watch.cpp)
 target_compile_definitions(ArkeyanWiiToyboxTest PRIVATE ARKEYAN_GAME_ID="test")
-target_link_libraries(ArkeyanWiiToyboxTest PRIVATE ArkeyanWiiGpu ArkeyanWiiPortalHid ArkeyanToybox ArkeyanToyboxHost SDL3::Headers)
+target_link_libraries(ArkeyanWiiToyboxTest PRIVATE ArkeyanWiiGpu ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal SDL3::Headers)
 arkeyan_quality(ArkeyanWiiToyboxTest)
 add_executable(ArkeyanWiiHidTest wii/hid_test.cpp)
 target_link_libraries(ArkeyanWiiHidTest PRIVATE ArkeyanWii)

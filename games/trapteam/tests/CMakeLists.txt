@@ -23,6 +23,10 @@ target_include_directories(TTInputTest PRIVATE .. ${CMAKE_SOURCE_DIR}/runtime)
 arkeyan_add_tests(TTVoiceDiscTest TTInputTest)
 set_tests_properties(TTInputTest PROPERTIES ENVIRONMENT "ARKEYAN_PRESS_FILE=")
 
+add_executable(TTJumpTest jump_test.cpp)
+target_include_directories(TTJumpTest PRIVATE ..)
+arkeyan_add_tests(TTJumpTest)
+
 add_executable(TTCompleteSaveTest complete_save_test.cpp)
 target_include_directories(TTCompleteSaveTest PRIVATE ..)
 arkeyan_add_tests(TTCompleteSaveTest)
