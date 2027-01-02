@@ -1,0 +1,17 @@
+# Giants from New Game (tools/regress/playthrough.py). The first stretch: the menus, then the two tutorial levels.
+# Tree Rex (a Giant), the figure these waypoints were found with.
+portal new:112
+step title 150 ^\[level\] level_213_tutotial starts
+  every 4 a
+# The waypoints (x y z, y up, from ARKEYAN_HERO_POSITION) of level_213_tutotial: east around a wall, up the
+# ramp, then south-west off the ledge, down to the cannon (reached in ~100 s on the Mac). The way past the cannon is
+# not found yet: the step stays stuck there.
+step tutorial 900 ^\[level\] level_214_tutotial_2 starts
+  every 3 x
+  every 2 b
+  every 5 y
+  to 34 45 -85 3
+  to 36 49 -72 3
+  to 15 52 -76 3
+  to -1 52 -68 3
+  to -26 47 -52 3
