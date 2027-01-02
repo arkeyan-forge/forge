@@ -11,12 +11,21 @@
   index at +28. `AIPad` and `RemotePad` return -1 there. The controller factory `sub_826EF920` gives a new `PlayerPad`
   the index the level manager holds at +128 (`LevelManager_Get`, `sub_82808C60`), kept only if it is 0 to 3.
 - **That index** is written by `sub_827166A8` (index in r4) before a player's character is built; its retry
-  `sub_827190B0` passes the index kept at +156 of the same object. Where the first index comes from (which pad, which
-  figure) is not found yet.
-- **Pads**: four pad records of 252 bytes from `0x82BC8DE8` (`PadButtons` - 148 in `games/ssa/addresses.h`); record
+  `sub_827190B0` passes the index kept at +156 of the same object.
+- **Pads**: four pad records of 252 bytes from `0x82BC8DE8` (`PadButtons` - 148 in `games/spyros-adventure/ssa/addresses.h`); record
   i reads the controller at its +4, set to i at start (`sub_828545B8`). A `PlayerPad` with index p reads record p.
   `sub_82854808` (a r3, b r4, force r5) swaps records a and b, so a pad that joins moves into its player's record: the
   game's player number is not the pad's controller.
+- **Who is Player 1** [V] (2027-01-01): at the title, `sub_82805AB0` takes the first pad that presses and swaps its
+  record into record 0. With only the second pad pressing, the users of records 0 to 3 went from 0, 1, 2, 3 to 1, 0, 2, 3
+  until the end. The Toy Box asks for the player of a pad's user (`game::Adapter::PlayerOfUser`, `games/spyros-adventure/ssa/player_pads.h`).
+- **Which figure is whose** [V] (2027-01-01): the order the game reads the figures in, not their slots. The portal
+  update `sub_8264A2D0` keeps four slots of its own in the portal object (`0x82C5E980`), each pointing to one of sixteen
+  records, one per slot of the portal (1060 bytes each from `0x82C4EFB4`). A figure it has read takes the first free of
+  two places (+5032, +5036); the player of a place is at +40 and +44 of the portal manager. With figures on slots 0 and
+  1 at the start, slot 1's is read first and is Player 1's. A figure taken off frees its place alone, so the other
+  player keeps theirs; two put on at once can go either way. The Toy Box seats each figure with its player
+  (`game::Adapter::PlayerOfSlot`, `games/spyros-adventure/ssa/player_pads.h`).
 - **Joining** [V] (2026-12-15, three pads): `sub_827E9780` (the portal update, called by `sub_827EB1D8`) looks at the
   four pads; for one with A held it takes the first free player slot of **two** (`cmpwi r30,8` at `0x827E9828`), sets
   that player's bit in the figure table's word at +8 (2 for Player 1, 4 for Player 2) and swaps the pad's record into
@@ -43,7 +52,7 @@
   each, what joining reads) and then clears its held buttons and sticks, so a controller reading that record sees
   nothing. A record is filled by `sub_82854A20` from the user's pad, each axis through a filter at +16 (set up by
   `sub_82854210` when the pad connects); held buttons at +144, pressed +148, released +152, left stick +156/+160.
-- **Players 3 and 4** [V] (2026-12-15, scripted runs; `games/ssa/extra_players*.cpp`): indices 2 and 3, pad records 2
+- **Players 3 and 4** [V] (2026-12-15, scripted runs; `games/spyros-adventure/ssa/extra_players*.cpp`): indices 2 and 3, pad records 2
   and 3. A pad on an unlocked record 2 or 3 pressing A (its copy at `0x82BB6050`) joins **through Player 2's slot**:
   Player 2's figure word (ft+4), place (ft+60), block (ft+189) and the portal manager's +36/+188 are set aside, Player
   2's controller reads the joining pad's record and the joining pad takes record 1. The game then asks "Player 2" for a
@@ -82,7 +91,7 @@
   its two panel groups moved up 290. The game never updates the spare's animated widgets: the coin animation it plays
   there when gold is taken (`sub_826BBBE0` plays `0x3A57B2C5` and `0xA35EE37F` on Players 1 and 2's panels) is moved
   on by calling the widget update (`sub_826810A0`) for each of its widgets whose time (+640) stood still.
-- **HUD position** (`[ssa] hud_edge`, `games/ssa/hud_edge.h`): every HUD update writes each panel group's translation,
+- **HUD position** (`[ssa] hud_edge`, `games/spyros-adventure/ssa/hud_edge.h`): every HUD update writes each panel group's translation,
   its place (Players 3 and 4's raised 290) moved toward its corner by the slider, only when it differs. The panels'
   edges at their place [V] (2026-12-19, their widgets' model boxes): Player 1's left -335.7, Player 2's right 336.5,
   bottom -193.6, top -91.6, in units of a 480-high screen (frame edges +-426.7, +-240); the group matrices are identity
@@ -102,11 +111,11 @@
   figure positions at +40 and +44 (0 or 1; the other position gets the other player), the player asked for a figure at
   +72 (-1: none), two bytes per player at +192 and +194; index 2 is the magic item all through. The HUD (+3260 of
   `sub_82204058`'s object) has one panel per player at +96 and +100.
-- **Pads and profiles**: `sub_828989E0` polls four pads (`PadButtons`, `PadCount` in `games/ssa/addresses.h`); four
+- **Pads and profiles**: `sub_828989E0` polls four pads (`PadButtons`, `PadCount` in `games/spyros-adventure/ssa/addresses.h`); four
   `lux::LocalPlayer` records of 80 bytes (+4816 of the object `sub_82800640` returns) hold the signed-in users.
 
 ## What else reads two players [SSA]
-Each handled in `games/ssa/extra_players*.cpp` (join and play; `_hud`, `_rings`, `_figure`) [V] (2026-12-16, scripted runs unless said):
+Each handled in `games/spyros-adventure/ssa/extra_players*.cpp` (join and play; `_hud`, `_rings`, `_figure`) [V] (2026-12-16, scripted runs unless said):
 - **46 loops** over the players that stop at 2 run on for Players 3 and 4 (`[[midasm_hook]] SsaPlayersLoop` on each
   loop's closing branch, `config/SSA.toml`): those whose index only feeds `sub_82821220`. Loops keeping a record per
   player (`sub_828EEA78`: two positions some effects read) are left at two: raising it overran the record.
@@ -116,7 +125,7 @@ Each handled in `games/ssa/extra_players*.cpp` (join and play; `_hud`, `_rings`,
   open them. The menu keeps the player at +8800 (+8872 for the Skylander screen) of the game object and reads the
   figure table and the figure models (`sub_8220FBF0`, a model list per slot at +17124 + 32 * slot), both for Players 1
   and 2 only; player 2 there is the magic item. While a function reading +8800 or +8872 runs for Player 3 or 4
-  (`games/ssa/extra_players_menu.cpp`), the player is the slot whose model list holds its character's model (slot 1,
+  (`games/spyros-adventure/ssa/extra_players_menu.cpp`), the player is the slot whose model list holds its character's model (slot 1,
   the one they join through, when neither does: a paused game loads no model), with its figure, nickname and
   character standing in. [V] (2026-12-17, scripted runs: Player 3's Start and Back open the menus read by Player 3's
   pad, B closes them, and the Skylander screen shows Player 3's Skylander, name and model; Player 1's unchanged).
@@ -130,7 +139,7 @@ Each handled in `games/ssa/extra_players*.cpp` (join and play; `_hud`, `_rings`,
   While a handler of theirs runs, the toy accessors (`sub_82645800`, `sub_826456D8`, `sub_82649D58`, `sub_82649F30`)
   take place 0 as their figure's slot.
 - **Rings**: two more `PlayerIdentifier_<n>_Instance` prefabs, made and placed as the game's (`sub_827F15F8`,
-  `sub_827F0540`), drawn with a texture of their own (green 3, yellow 4; `games/ssa/player_ring.h`) swapped into the
+  `sub_827F0540`), drawn with a texture of their own (green 3, yellow 4; `games/spyros-adventure/ssa/player_ring.h`) swapped into the
   shared material for their draws only.
 - **Keys and presents** (static analysis only): the carried item's reach check `sub_8272FD38` asks Players 3 and 4
   after 1 and 2; a present's two places take Player 3 as Player 1 and Player 4 as Player 2.
@@ -154,7 +163,7 @@ r4 and the compares made on that register, so the counts are close, not exact:
   find no other player [V] (2026-12-17, static analysis).
 - `lux::PlayerCentroid` (vtable `0x820AB908`): the point between the players and the line drawn between them when they
   drift apart. Its setup `sub_827F15F8` builds `PlayerLink_%d_Instance` and `PlayerIdentifier_%d_Instance` for two.
-- The portal prompt knows Player 1 and Player 2 only ([ssa_portal_prompt.h](../../../games/ssa/ssa_portal_prompt.h)).
+- The portal prompt knows Player 1 and Player 2 only ([ssa_portal_prompt.h](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/ssa_portal_prompt.h)).
 
 ## The co-op pull, and the tether [SSA]
 `sub_827EF120` (each frame, dt f1, from `0x828266A8`) keeps the level's `SpyroCoopTeleport` points (a list at
@@ -176,7 +185,7 @@ at 22, before the tether holds the two at 23. [V] (2026-12-29, a scripted run in
 stopped 23.1 from Player 3 and 21.3 from Player 2 with a line to each, none to Player 1, 18.0 away.)
 
 With Player 3 or 4 in, a tether holds the four together without pulling anyone along (as Swap Force's;
-[tether.h](../../../games/ssa/tether.h), run after `sub_827EF120`); with two players nothing changes:
+[tether.h](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/tether.h), run after `sub_827EF120`); with two players nothing changes:
 - A player's own move that takes them past 23 across from another (any pair with Player 3 or 4) is undone: the last x
   and y written back to the node, the body stopped (`sub_82146E08`), as the edge guard does. Moving closer is never
   held. Players 1 and 2 keep the game's pull between them. [V] (2026-12-28, scripted runs in level_027, the
@@ -206,7 +215,7 @@ the last allowed place too, so every step is undone whatever the stick does. The
 shorter physics step at 60 FPS gets there from more places (#728; `level_006`, near (-127.7, 153.2, 8.6): +836 and +840
 frozen and +908 near 169 for 8 s).
 
-[trapped_hero.cpp](../../../games/ssa/trapped_hero.cpp) looks after each physics step (`sub_8283FF28`). When the guard
+[trapped_hero.cpp](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/trapped_hero.cpp) looks after each physics step (`sub_8283FF28`). When the guard
 has undone steps for 1 s with the stick held, 0.4 s of it the other way, the hero within 1 unit and touching scenery
 only, it puts the hero back at the last place on flat ground it walked away from (by 1 unit), and logs `[players]
 Player N was stuck at ...`. It uses guest state and the step's dt only, so both sides of an online game do it on the

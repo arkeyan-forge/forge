@@ -2,9 +2,9 @@
 
 > **Purpose:** how does an Android game's translated ARM code run without Android, and where is each piece? · **Status:** current (2026-12-21) · **Tags:** [Android]
 
-`runtime/android_guest/` is the system side of a game translated by [ArmRecomp](../../tools/toolchain/armrecomp.md).
+`consoles/mobile/` is the system side of a game translated by [ArmRecomp](../../tools/toolchain/armrecomp.md).
 Not to be confused with the forge's own Android build, which runs the other games *on* Android. Its users
-are [Battlegrounds](../../../games/battlegrounds/README.md) and [Lost Islands](../../../games/lostislands/README.md):
+are [Battlegrounds](https://github.com/arkeyan-forge/battlegrounds/blob/main/battlegrounds/README.md) and [Lost Islands](https://github.com/arkeyan-forge/lost-islands/blob/main/lostislands/README.md):
 they draw, play their sound and take the mouse, the wheel, the keyboard and controllers.
 Battlegrounds reads figures too ([portal.md](portal.md)).
 
@@ -33,7 +33,7 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `../host/art/etc1.cpp` | ETC1 and ETC2 (with its EAC alpha) textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
 | `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, the activity's callbacks, then the game's `Started` (a Unity game starts its engine from Java); Java's `System.loadLibrary` gives a later library its `JNI_OnLoad` |
-| `android_game.h` | what `games/<id>/` gives: the package, its languages, the activity's class, its Java answers |
+| `android_game.h` | what `games/*/<id>/` gives: the package, its languages, the activity's class, its Java answers |
 
 ## Memory and calls
 The guest gets 4 GB of reserved address space, so a guest address is an offset from `g_base`; both sides are
@@ -87,7 +87,7 @@ The game has one context, which its threads make current in turn. This path does
 The Toy Box hands its image to the few functions of `gpu/gpu.h` that `overlay.cpp` defines here. It is drawn after the
 copy by a second context on the same window, so the game's OpenGL state needs no saving.
 A game's hook replaces the wait of its own frame limit with `PaceFrame(60)`, which keeps the rate on a faster display.
-[Battlegrounds](../../../games/battlegrounds/README.md#60-fps) does.
+[Battlegrounds](https://github.com/arkeyan-forge/battlegrounds/blob/main/battlegrounds/README.md#60-fps) does.
 
 ## Mouse, controllers and keys
 The games are made for touch. Battlegrounds reads only touches and the Back key: its menus (Juice) ask the touch screen,
@@ -143,7 +143,7 @@ samples of a block.
 - To trace a function, define `sub_XXXXXXXX` in a source of your own, log, and call `__imp__sub_XXXXXXXX`.
 
 ## The test
-`ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
+`ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/recompilers/armrecomp` and calls the system
 functions as ARM code does: heap and aligned blocks, memory maps, the environment, threads' stacks, Linux's atomic helpers, wide characters, printf and scanf, sorting and searching with a guest callback, zlib's streams, signals to a waiting and a running thread, files and path escapes, threads, the
 JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 and ETC2 decoders, a sound player and FMOD's Java output, `strftime`, `strtoul`, the shared preferences. No
 game data.

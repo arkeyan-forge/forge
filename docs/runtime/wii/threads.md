@@ -5,9 +5,9 @@
 ## One processor
 The Wii has one processor; the operating system (the SDK's OS, linked into the game) schedules its threads by
 priority, with its queues in guest memory. On the host every guest thread has its own host thread, and only the one
-holding the processor (`wii::Processor`, `runtime/wii/processor.{h,cpp}`) runs guest code; the others wait for it to
+holding the processor (`wii::Processor`, `consoles/wii/processor.{h,cpp}`) runs guest code; the others wait for it to
 be handed to them. The host decides nothing: the SDK's scheduler (`SelectThread`) runs as the game's code, and the host
-only carries out its context switches (`runtime/wii/threads.cpp`):
+only carries out its context switches (`consoles/wii/threads.cpp`):
 - `OSSaveContext(context)`: the calling host thread now runs as `context`; r3 = 0 (saved). Only the stack pointer is
   written into the OSContext (the SDK's checks read it); the registers stay with the host thread.
 - `OSLoadContext(context)`: the processor is handed to that context's host thread, and the caller waits until its own
@@ -45,7 +45,7 @@ are no safe point (no event nests in another).
   unwinds the ended thread's frames. Before, each stayed, waiting, with its 8 MB of stack: one for every short job
   (dozens a race). A thread that another one cancels (`OSCancelThread`) still stays.
 
-## Timers (`runtime/wii/timers.cpp`)
+## Timers (`consoles/wii/timers.cpp`)
 One host thread waits for the next of two:
 - the **decrementer**: `PPCMtdec(ticks)` sets it (the OS's alarms do), the timebase's ticks (60.75 MHz); when it runs
   out, the SDK's `DecrementerExceptionCallback` runs, which fires the alarms due and sets it again;
@@ -55,7 +55,7 @@ One host thread waits for the next of two:
 - the **audio interface's** interrupt, every buffer (3 ms) from `AIStartDMA` on: the DMA callback ([audio.md](audio.md)),
   one at a time likewise.
 
-## What the game's addresses give (`games/racing/`)
+## What the game's addresses give (`games/racing/racing/`)
 `OSSaveContext`, `OSLoadContext`, `OSCreateThread`, the interrupt switch, `PPCMtdec`, `VIInit` (the host starts the
 retrace after it), `VIGetRetraceCount` (a poll point) are hooks; the scheduler's `RunQueueBits`, its idle context, `__OSReschedule`, `DecrementerExceptionCallback` and
 `__VIRetraceHandler` are addresses (`wii::os::GameAddresses`). The OS's own globals in low memory (the current thread

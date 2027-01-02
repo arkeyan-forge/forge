@@ -2,7 +2,7 @@
 
 > **Purpose:** what must the kit hold and print so that Arkeyan Launcher can install any game from it? The one page of the contract. · **Status:** current (2026-11-12) · **Tags:** [Xbox]
 
-Code: `tools/make_kit.sh`, `tools/arkeyan-builder/` (`main.cpp`, `kit_commands.py`), `games/<id>/game.txt`,
+Code: `tools/make_kit.sh`, `tools/arkeyan-builder/` (`main.cpp`, `kit_commands.py`), `games/*/<id>/game.txt`,
 `resources/kit-licenses/COMPONENTS.md`; Arkeyan Launcher's `src/launcher/game_install.cpp`, `updater.cpp`. How Arkeyan-Builder and
 `make_kit.sh` work inside: [../../tools/arkeyan-builder.md](../../tools/arkeyan-builder.md). **A change to anything on this page
 changes both repos: bump the kit `version`.**
@@ -41,14 +41,14 @@ The zip holds one folder, `skylanders-kit-<platform>/` (the launcher takes the z
 | `version` | The release the kit is built for: the tag `kits_local.sh --attach` publishes it to, without the `v` (`0.9.9`, `0.9.9b3`), else `git describe` (`0.9.9b3-4-gabc1234`); shown in Arkeyan-Builder's first `@log` line and used as the fallback for `[update] kit_tag` |
 | `build` | the git revision it was built from (`-dirty` with local changes): the launcher's "kit version" (another `build=` = "Update the game") |
 | `games` | **(0.5.0)** the games the kit builds, comma separated: `ssa,giants,swapforce,swapforce_wiiu,trapteam,trapteam_wiiu,superchargers,superchargers_wiiu,ssa_wiiu,imaginators,imaginators_wiiu,racing,battlegrounds,lostislands,cloudpatrol,ssa_3ds,giants_3ds,swapforce_3ds,trapteam_3ds,racing_3ds` by default. `KIT_GAMES="ssa giants swapforce"` keeps the previous three-game set; `KIT_GAMES="ssa"` makes a one-game kit. The launcher needs a kit whose `games=` lists the requested game. One `config/<id>/game.txt` each; Arkeyan-Builder stops if it is missing |
-| `game_version.<id>` | **(0.5.2)** the version of each game of `games=` (`0.8.0`), from `version=` in `games/<id>/game.txt` (`make_kit.sh` refuses a game without a `X.Y.Z`). The launcher records it when it builds the game and compares it with the release's `games.json`: a higher one there is an **UPDATE**. A kit before 0.5.2 has none |
+| `game_version.<id>` | **(0.5.2)** the version of each game of `games=` (`0.8.0`), from `version=` in `games/*/<id>/game.txt` (`make_kit.sh` refuses a game without a `X.Y.Z`). The launcher records it when it builds the game and compares it with the release's `games.json`: a higher one there is an **UPDATE**. A kit before 0.5.2 has none |
 | `compiler` | the first line of `--version` of the C++ compiler that built the kit (llvm-mingw's for Windows, `c++` or `$CXX` for macOS, zig's for Linux): two kits of one commit that differ can be told apart. Not read by the launcher or Arkeyan-Builder |
 | `llvm_mingw` | Windows kit: the llvm-mingw release the Windows compiler must be (`20260922`); the macOS kit had it until #525 |
 | `zig` | Linux and macOS kits: the zig release the player's compiler must be (`0.17.0`); Arkeyan-Builder stops if it is not its own |
 | `ppc_config_sha256.<id>`, `ppc_context_sha256` | SHA-256 of the headers the game's runtime was compiled against (`PPC_IMAGE_BASE/SIZE`, `PPC_CODE_BASE/SIZE`: one `ppc_config.h` per game, their memory layouts differ; XenonRecomp's context is the same for every game, hence one hash); **Arkeyan-Builder stops if the disc's translation differs (another disc version)**. Before 0.5.0 the first was a single `ppc_config_sha256` |
 | `kit_format` | **(#72, opt-in, not in a released kit)** absent in the default kit; `2` in a kit built with `KIT_LAYOUT_RECORD=1`, including `racing`, from public sources only ([kits_without_disc.md](kits_without_disc.md#step-4-done-2026-11-12)): no `ppc_config_sha256.*`/`ppc_context_sha256`, the ABI ids below instead, a `layout_record` for Xbox installs, no `fingerprints.txt`. Arkeyan-Builder refuses another value, a format 2 with a missing or malformed required id, and a `layout_record` without `kit_format` ("update the game tools"). The launcher does not read it yet (step 7) |
 | `abi.context`, `abi.policy.<id>` | **(format 2)** SHA-256 of the public `ppc_context.h` (`tools/abi/headers.py emit`, byte-identical to the one XenonRecomp writes) and, per game including `abi.policy.racing`, of the `#define PPC_CONFIG_*` lines of its `ppc_config.h`, in order, each with its newline (`headers.py ids <folder>`). After Xbox translation Arkeyan-Builder computes both from the player's headers: **another policy or context stops the install** ("this disc does not match the kit (ppc_config.h differs)"); the four bounds are the layout record's check. Wii retains its translation inventory and module-link checks; `headers.py check` verifies its public ABI against an available local translation |
-| `layout_record` | **(#72, format 2)** the version of the code layout record (`runtime/guest_layout.h`, `GuestLayoutVersion`, `1`). Its Xbox runtimes read the four bounds from a record and ship none: Arkeyan-Builder writes, compiles and links the install's own ([kits_without_disc.md](kits_without_disc.md#step-3-done-2026-11-12)); it stops on another version. Wii installs do not use a record. The launcher does not read it |
+| `layout_record` | **(#72, format 2)** the version of the code layout record (`consoles/xbox360/guest_layout.h`, `GuestLayoutVersion`, `1`). Its Xbox runtimes read the four bounds from a record and ship none: Arkeyan-Builder writes, compiles and links the install's own ([kits_without_disc.md](kits_without_disc.md#step-3-done-2026-11-12)); it stops on another version. Wii installs do not use a record. The launcher does not read it |
 
 - **`Arkeyan-Builder`** (`Arkeyan-Builder.exe`) at the kit's root, executable (the zip keeps the Unix modes); from 0.8.0 to the 0.9.0 kit a copy named `SkyBuild` (`SkyBuild.exe`) beside it, for launchers up to 0.7.2 (the 0.9.2 kit has none: a launcher fetches the kit of its own tag, and from 0.8.0 looks for `Arkeyan-Builder` first);
   from 0.6.1 there is no `SSABuild` copy (0.4.x launchers ran the builder under that old name); the launcher accepts an
@@ -64,7 +64,7 @@ the kits' `kit.txt`, which must agree): it reads the release's notes, replaces a
 notes back; `DRY_RUN=1` only prints them. The launcher reads the line from the release JSON it already fetches and offers **UPDATE**
 for a game whose version there is higher than the one it built ([updates_release.md](updates_release.md)); it strips HTML comments
 wherever it shows the notes.
-**To publish a fix of one game: bump `version=` in `games/<id>/game.txt`, rebuild the kits, release with `release_kit.sh`.**
+**To publish a fix of one game: bump `version=` in `games/*/<id>/game.txt`, rebuild the kits, release with `release_kit.sh`.**
 The launcher rebuilds a game only when that version differs from the built one: a runtime, engine, patch or builder
 change needs a bump of every game it reaches. `tools/ci/game_versions.py` (run by `kits_local.sh --attach`) refuses a
 game changed since the previous `v*` tag with the same version; its test is `python3 -I tools/ci/game_versions_test.py`.
@@ -74,7 +74,7 @@ game changed since the previous `v*` tag with the same version; its test is `pyt
 A kit builds every game of `games=` (by default `ssa,giants,swapforce,swapforce_wiiu,trapteam,trapteam_wiiu,superchargers,superchargers_wiiu,ssa_wiiu,imaginators,imaginators_wiiu,racing,battlegrounds,lostislands,cloudpatrol,ssa_3ds,giants_3ds,swapforce_3ds,trapteam_3ds,racing_3ds`); the player drops a disc and **Arkeyan-Builder picks the game**. For Xbox discs:
 
 1. It reads `default.xex` from the disc and takes its SHA-256 (`IdentifyGame`, before anything is downloaded).
-2. It compares that with `xex_sha256=` of each `config/<id>/game.txt`. The file comes from `games/<id>/game.txt` in this repo; `make_kit.sh` checks that its hashes are the ones `games/<id>/info.cpp` (the runtime's own disc check) accepts. **An unknown disc stops at once** with `@error this disc is not one of the games these tools build (<names>): update the game tools (default.xex SHA-256 ...)`. The launcher never starts Arkeyan-Builder on a disc the kit's `games=` lacks (it fetches the right kit first), so the message is for a hand-run Arkeyan-Builder and an older launcher.
+2. It compares that with `xex_sha256=` of each `config/<id>/game.txt`. The file comes from `games/*/<id>/game.txt` in this repo; `make_kit.sh` checks that its hashes are the ones `games/*/<id>/info.cpp` (the runtime's own disc check) accepts. **An unknown disc stops at once** with `@error this disc is not one of the games these tools build (<names>): update the game tools (default.xex SHA-256 ...)`. The launcher never starts Arkeyan-Builder on a disc the kit's `games=` lacks (it fetches the right kit first), so the message is for a hand-run Arkeyan-Builder and an older launcher.
 3. Everything else is that game's: its XenonRecomp config (`game.txt` `toml=`), its prebuilt runtime, the way its shaders are found (`shaders=`), the name of the built game (`runtime=`).
 
 `config/<id>/game.txt`, `key=value`: `id`, `version` (the game's own version, `X.Y.Z`; 1.0 = the game at 100 %: each fix bumps the last number; Arkeyan-Builder ignores it), `name` (shown in logs and errors), `runtime` (the built game: `Skylanders Spyro's Adventure`, `Skylanders Giants`, `Skylanders Swap Force`, `Skylanders Trap Team`, `Skylanders SuperChargers`, `Skylanders Imaginators`, `Skylanders SuperChargers Racing`, `Skylanders Battlegrounds`, `Skylanders Lost Islands`; the macOS bundle is `<runtime>.app`, the Windows file `<runtime>.exe`; it must be `GameInfo::runtime` in Arkeyan Launcher's game table), `toml` (XenonRecomp's config in the same folder), `xex_sha256` (comma separated), `image_sha256` (each release's loaded image, same order: a disc with one of them is accepted), `releases` (their labels, `;` separated), `title_id` (hex), `shaders`. Older kits may also have `fingerprints.txt` beside it: optional edition-report reference addresses, lengths, structural metadata and hashes ([edition_finder.md](../../tools/edition_finder.md)). New kits omit it; identification and disc acceptance do not depend on it. Unknown-code reports without address diagnostics say "Address matching is unavailable for this report." Optional, for the movie pass (the headless run that dumps the run-time shaders; the legacy no-target recipe uses a timed pass): `movie_portal` (its `ARKEYAN_PORTAL`, default `none`; Swap Force: `emulated`, an empty emulated portal, without which it stops at "PORTAL DISCONNECTED" after the title), `movie_press` (its `ARKEYAN_PRESS`; Swap Force: A every 2 s, through the menus to a new game) and `movie_shaders` (the run ends once that many new shaders are dumped, or after 120 s; Swap Force: 7; Trap Team: 16; a required target).
@@ -84,9 +84,9 @@ A kit builds every game of `games=` (by default `ssa,giants,swapforce,swapforce_
 | Value | Game | What Arkeyan-Builder does |
 |---|---|---|
 | `lsa` | SSA (Lux) | writes `shaders.lsa`, `effects.lsa` and the loaded `default.xex` image to `shaders/input/` |
-| `igz:<path>` | Giants (Alchemy) | reads the IGA v8 archive `<path>` (`/permanent/global.bld`, 8.7 MB), decodes its LZMA chunks, scans the IGZ v6 files for Xenos containers and writes each as `<hash>.vs\|.ps` to `shaders/input/`: **C++ in the kit** (`tools/arkeyan-builder/igz_shaders.cpp`, a small LZMA decoder included), so the kit needs no Python. The Python tool `tools/shaders/giants_extract.py` stays as the reference and gives the same 4394 containers. Formats: [Giants' shaders](../../../games/giants/docs/shaders.md) |
-| `igz:<path>` | Swap Force (Alchemy) | the same with the IGA v10 archive `/archives/shaders_xenon.pak` (592 KB) and its IGZ v7 files: 1074 containers, the same as `tools/shaders/swapforce_extract.py`. Formats: [Swap Force's shaders](../../../games/swapforce/docs/shaders.md) |
-| `igz:all` | Trap Team (Alchemy) | walks every `.arc` and `.bld` path on the disc, reads IGA v11 / IGZ v8 with the same C++ reader, and deduplicates containers across archives by content. The measured disc has 862 distinct containers (412 vertex, 450 pixel). No archives or containers ship in the kit. Recipe and limits: [Trap Team's shaders](../../../games/trapteam/docs/shaders.md) |
+| `igz:<path>` | Giants (Alchemy) | reads the IGA v8 archive `<path>` (`/permanent/global.bld`, 8.7 MB), decodes its LZMA chunks, scans the IGZ v6 files for Xenos containers and writes each as `<hash>.vs\|.ps` to `shaders/input/`: **C++ in the kit** (`tools/arkeyan-builder/igz_shaders.cpp`, a small LZMA decoder included), so the kit needs no Python. The Python tool `tools/shaders/giants_extract.py` stays as the reference and gives the same 4394 containers. Formats: [Giants' shaders](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/shaders.md) |
+| `igz:<path>` | Swap Force (Alchemy) | the same with the IGA v10 archive `/archives/shaders_xenon.pak` (592 KB) and its IGZ v7 files: 1074 containers, the same as `tools/shaders/swapforce_extract.py`. Formats: [Swap Force's shaders](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md) |
+| `igz:all` | Trap Team (Alchemy) | walks every `.arc` and `.bld` path on the disc, reads IGA v11 / IGZ v8 with the same C++ reader, and deduplicates containers across archives by content. The measured disc has 862 distinct containers (412 vertex, 450 pixel). No archives or containers ship in the kit. Recipe and limits: [Trap Team's shaders](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/shaders.md) |
 
 Every Xbox game declares a `movie_shaders` target. With an `igz:` recipe the builder first takes the run-time shaders from
 `default.xex`; the target reached, the game is not run. Otherwise the built game runs headless with isolated settings, saves and
@@ -100,7 +100,7 @@ A partial or empty capture fails with `@error` and emits no `@done`. Complete ca
 retry. `movies/done.txt` is committed only after translation, compilation and linking succeed, and required translations
 are checked on cached installs. The older recipe with no target stops 8 s after its first new shader and cannot prove
 completeness. Cross builds require a complete native capture. See [builder details](../../tools/arkeyan-builder.md)
-and [Trap Team's shader notes](../../../games/trapteam/docs/shaders.md).
+and [Trap Team's shader notes](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/shaders.md).
 
 The metadata loop writes each game's current `game_version.<id>` and `ppc_config_sha256.<id>`, alongside the shared
 `ppc_context_sha256`. All six Xbox games receive the same header, version and runtime-hash checks.
@@ -129,10 +129,10 @@ without shader or movie-capture steps. Successful installation emits the same `@
 icon extraction is unavailable; macOS uses the neutral bundle icon and Windows skips the Xbox resource object.
 
 With `KIT_LAYOUT_RECORD=1`, `tools/abi/headers.py emit racing <folder>` produces `ppc_config.h` from
-`games/racing/config/Racing.toml` and `ppc_context.h` using the same emitter as Xbox, including the 750CL paired-single
+`games/racing/racing/config/Racing.toml` and `ppc_context.h` using the same emitter as Xbox, including the 750CL paired-single
 policy and context fields. It also produces `ppc_recomp_shared.h`: only `PPC_EXTERN_FUNC(sub_XXXXXXXX);` declarations
-for guest names found in the public C++ sources under `runtime/wii/` and `games/racing/`, including the `GAME_HOOK_*`
-targets in `games/racing/addresses.h`. These names are scanned on every emission; adding a hook needs no separate list.
+for guest names found in the public C++ sources under `consoles/wii/` and `games/racing/racing/`, including the `GAME_HOOK_*`
+targets in `games/racing/racing/addresses.h`. These names are scanned on every emission; adding a hook needs no separate list.
 There are no image/code bounds, module-link header, translated functions or disc data in this public set.
 
 `make_kit.sh` builds `ArkeyanWiiRuntime` in a separate Ninja tree using `ARKEYAN_WII_PPC_DIR` pointed at a stub containing
@@ -206,7 +206,7 @@ checked against `SHA256SUMS` when it is downloaded, but nothing looked at the ex
 an unclear way. Arkeyan Launcher 0.8.1 checks the kit in use and every installed game at each start, on a thread, names a
 missing or changed file with what an antivirus does, and offers Repair (Arkeyan Launcher's `docs/install.md`, "File check"). An
 installed game's list is the launcher's (written when the install ends, in the game folder); the format and the checker are
-`runtime/host/collection/file_list.{h,cpp}`, shared with Arkeyan Launcher (`tools/sync_launcher.sh`), tested by
+`common/host/collection/file_list.{h,cpp}`, shared with Arkeyan Launcher (`tools/sync_launcher.sh`), tested by
 `ArkeyanFileListTest <scratch>` (FIPS 180-4 vectors at the block edges, the list format and unsafe paths, a missing file, a changed
 one, an extra one ignored, the record that spares a re-read, a damaged list, a cancel). Files that legitimately change
 (settings, saves, caches, logs) are in no list. [V]

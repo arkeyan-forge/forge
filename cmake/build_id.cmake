@@ -5,7 +5,7 @@ function(arkeyan_build_id source)
     if(NOT build)
         execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
             OUTPUT_VARIABLE build OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        execute_process(COMMAND git diff --quiet HEAD -- runtime ArkeyanRecompLib WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        execute_process(COMMAND git diff --quiet HEAD -- common runtime consoles ArkeyanRecompLib WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
             RESULT_VARIABLE dirty ERROR_QUIET)
         if(NOT build AND ARKEYAN_KIT_VERSION AND NOT ARKEYAN_KIT_VERSION STREQUAL "0.0.0")
             set(build "of kit ${ARKEYAN_KIT_VERSION}") # a kit is built from a copy of the source, without its history

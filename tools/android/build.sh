@@ -276,13 +276,13 @@ kit() {
     cp "$ndk_rt/aarch64/libunwind.a" "$ndk_rt/aarch64/libatomic.a" "$kit/clang/lib/linux/aarch64/"
     for g in ssa giants swapforce trapteam superchargers imaginators racing battlegrounds lostislands cloudpatrol; do
         mkdir -p "$kit/config/$g"
-        [ ! -d "games/$g/config" ] || cp games/$g/config/* "$kit/config/$g/"
-        cp "games/$g/game.txt" "$kit/config/$g/game.txt"
+        [ ! -d "$(tools/game_dir.sh $g)/config" ] || cp $(tools/game_dir.sh $g)/config/* "$kit/config/$g/"
+        cp "$(tools/game_dir.sh $g)/game.txt" "$kit/config/$g/game.txt"
     done
     cp thirdparty/XenonRecomp/XenonUtils/ppc_context.h thirdparty/XenosRecomp/XenosRecomp/shader_common.h \
-        runtime/guest_layout.h "$kit/share/"
+        consoles/xbox360/guest_layout.h "$kit/share/"
     mkdir -p "$kit/include"
-    cp ArkeyanRecompLib/indirect_call_guard.h runtime/gpu/shader_cache.h "$kit/include/"
+    cp runtime/indirect_call_guard.h runtime/gpu/shader_cache.h "$kit/include/"
     cp -R thirdparty/XenonRecomp/thirdparty/simde "$kit/include/simde"
     rm -rf "$kit/include/simde/.git"
     runtimes
@@ -322,11 +322,11 @@ kit() {
         echo "platform=android-arm64"
         echo "version=${version#v}"
         echo "games=$(echo $kit_games | tr ' ' ',')"
-        # Format 2: public headers, their ABI ids, and the record version Arkeyan-Builder writes (runtime/guest_layout.h).
+        # Format 2: public headers, their ABI ids, and the record version Arkeyan-Builder writes (consoles/xbox360/guest_layout.h).
         echo "kit_format=2"
-        echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' runtime/guest_layout.h)"
+        echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' consoles/xbox360/guest_layout.h)"
         for g in $kit_games; do
-            echo "game_version.$g=$(sed -n 's/^version=//p' "games/$g/game.txt")"
+            echo "game_version.$g=$(sed -n 's/^version=//p' "$(tools/game_dir.sh $g)/game.txt")"
             case $g in battlegrounds | lostislands | cloudpatrol) continue ;; esac
             echo "abi.policy.$g=$(python3 -I tools/abi/headers.py ids "/deps/build-kit-runtime/abi/$g" | sed -n 's/^policy=//p')"
         done

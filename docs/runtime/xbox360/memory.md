@@ -2,8 +2,8 @@
 
 > **Purpose:** how is the guest address space laid out (heaps, physical windows) and how do faults show? · **Status:** current (2026-10-26) · **Tags:** [Xbox]
 
-Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../../../runtime/kernel/memory.cpp),
-[`platform/*`](../../../runtime/platform). Class: **[Xbox]** unless marked.
+Code: [`memory.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/memory.cpp), [`kernel/memory.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/memory.cpp),
+[`platform/*`](https://github.com/arkeyan-forge/runtime/tree/main/platform). Class: **[Xbox]** unless marked.
 
 ## The guest address space
 

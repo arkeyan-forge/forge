@@ -13,18 +13,19 @@ runtime's own first-run window. The window, input and audio output are covered i
 
 | Code | What |
 |---|---|
-| `runtime/kernel/portal.cpp`, `runtime/host/portal*.cpp`, `runtime/host/uwp/portal_backends.cpp` | the portal: xam ordinals, backends (emulated, HID, USB, async, stall), identity, prompt watcher, probe |
-| `games/<id>/<id>_portal_prompt.*`, `games/<id>/adapter.cpp` | each game's prompt reader |
+| `consoles/xbox360/kernel/portal.cpp`, `runtime/host/portal*.cpp`, `consoles/xbox360/host/uwp/portal_backends.cpp` | the portal: xam ordinals, backends (emulated, HID, USB, async, stall), identity, prompt watcher, probe |
+| `games/*/<id>/<id>_portal_prompt.*`, `games/*/<id>/adapter.cpp` | each game's prompt reader |
 | `runtime/host/figures/` | the tag library: crypto, tag, data, catalogue, `figure_test.cpp` |
 | `runtime/host/collection/` | the shared collection: catalogue, collection, icons, json, datadir, save backups; the achievements' XDBF reader and cache (`achievements`), the unlocks and play time (`progress`) |
 | `runtime/host/toybox.cpp`, `runtime/host/toybox/{model,draw}.*`, `runtime/host/imgui_software.cpp` | the Toy Box |
-| `runtime/host/toybox_link.*`, `toybox_socket.*`, `toybox_remote.*` | the link to the launcher's Toy Box window ([toybox_link.md](toybox_link.md)) |
-| (design, 0.10.0) | online play in input lockstep, the deterministic netplay mode, rooms ([netplay.md](netplay.md)) |
+| `common/host/toybox_link.*`, `toybox_socket.*`, `toybox_remote.*` | the link to the launcher's Toy Box window ([toybox_link.md](toybox_link.md)) |
+| `runtime/host/room_link.*`, `room_client.*`, `toybox/room_rows.h` | the online room in F3, kept by the launcher ([netplay.md](netplay.md#the-room-in-the-games-menu-xbox)) |
+| `runtime/netplay/` | online play in input lockstep, the deterministic netplay mode, rooms ([netplay.md](netplay.md)) |
 | `runtime/host/art/` | the disc's pictures (Lux `strm`/APKF, Alchemy IGA/IGZ, Xenos texture decoding, the PNG cache) |
-| `runtime/host/profiles.*`, `runtime/kernel/xam_user.cpp` | the player profiles (name, picture, XUID) served as the console's gamer profiles |
-| `runtime/host/cheats.h`, `engines/alchemy/cheats.cpp` | the cheats each game offers ([cheats.md](cheats.md)) |
+| `runtime/host/profiles.*`, `consoles/xbox360/kernel/xam_user.cpp` | the player profiles (name, picture, XUID) served as the console's gamer profiles |
+| `common/host/cheats.h`, `engines/alchemy/cheats.cpp` | the cheats each game offers ([cheats.md](cheats.md)) |
 | `runtime/host/launcher*.cpp` | the disc check, and what a game opened on its own reads |
-| `resources/collection/catalogue.json` | every toy of the six games (271), seats and accepts per game |
+| `common/resources/collection/catalogue.json` | every toy of the six games (271), seats and accepts per game |
 
 ## How to test it
 
@@ -65,5 +66,5 @@ runtime's own first-run window. The window, input and audio output are covered i
 | [game_data.md](game_data.md) | Copying the disc's files into the game folder (no disc image needed afterwards): the copy, its manifest, the reader's folder mode |
 | [runtime_launcher.md](runtime_launcher.md) | How a game finds and checks its disc image or copied game data, and a game opened on its own (not Arkeyan Launcher) |
 
-Related: [engines/lux/portal_title_side.md](../../engines/lux/portal_title_side.md) (what the title's portal driver
+Related: [games/spyros-adventure/lux/portal_title_side.md](../../engines/lux/portal_title_side.md) (what the title's portal driver
 expects), [release/launcher/](../../release/launcher/README.md) (Arkeyan Launcher).

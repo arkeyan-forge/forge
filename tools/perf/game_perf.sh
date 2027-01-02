@@ -16,7 +16,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; level=${3:-}; fps=${4:-}; out=${5:-}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] && [ -n "$level" ] && [ -n "$fps" ] && [ -n "$out" ] ||
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] && [ -n "$level" ] && [ -n "$fps" ] && [ -n "$out" ] ||
     { sed -n '2,12p' "$0"; exit 2; }
 shift 5
 command -v cygpath > /dev/null && iso=$(cygpath -m "$iso") # Git Bash passes a /c/... argument to the game unchanged
@@ -45,7 +45,7 @@ case $game in
     imaginators) dir=build-imaginators; figure=new:9; press=; press_file=$out/presses.txt ;;
     *) exit 2 ;;
 esac
-exe=${GAME_EXE:-"$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"}
+exe=${GAME_EXE:-"$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"}
 [ -x "$exe" ] || { echo "no game executable: $exe" >&2; exit 2; }
 rm -rf "${out:?}"; mkdir -p "$out/save" "$out/figures" "$out/data"
 [ -n "${SAVE_SEED:-}" ] && cp -R "$SAVE_SEED"/. "$out/save/"

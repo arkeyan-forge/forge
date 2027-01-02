@@ -2,16 +2,16 @@
 
 > **Purpose:** how "Complete this save" completes a Giants save slot (story and finds, where the slot keeps them, how it reaches the file) and a Swap Force one (story, modes, arenas, challenges, collectibles, in the game's own objects), how their achievements stay off, and how they were checked · **Status:** current (2026-12-28) · **Tags:** [Alchemy] [Giants] [SwapForce]
 
-Code, Giants: [`games/giants/complete_save.cpp`](../../../games/giants/complete_save.cpp),
-[`games/giants/complete_save.h`](../../../games/giants/complete_save.h) (the bit order, the chapter's flag, the
+Code, Giants: [`games/giants/giants/complete_save.cpp`](https://github.com/arkeyan-forge/giants/blob/main/giants/complete_save.cpp),
+[`games/giants/giants/complete_save.h`](https://github.com/arkeyan-forge/giants/blob/main/giants/complete_save.h) (the bit order, the chapter's flag, the
 layout check, the save opens; checked by `ArkeyanGiantsCompleteSaveTest`), addresses in
-[`games/giants/addresses.h`](../../../games/giants/addresses.h). Swap Force:
-[`engines/alchemy/complete_save.cpp`](../../../engines/alchemy/complete_save.cpp),
-[`engines/alchemy/complete_save.h`](../../../engines/alchemy/complete_save.h) (what it completes, found by reflection
+[`games/giants/giants/addresses.h`](https://github.com/arkeyan-forge/giants/blob/main/giants/addresses.h). Swap Force:
+[`engines/alchemy/complete_save.cpp`](https://github.com/arkeyan-forge/alchemy/blob/main/complete_save.cpp),
+[`engines/alchemy/complete_save.h`](https://github.com/arkeyan-forge/alchemy/blob/main/complete_save.h) (what it completes, found by reflection
 names; checked by `ArkeyanAlchemyCompleteSaveTest`),
-[`engines/alchemy/complete_save_hooks.cpp`](../../../engines/alchemy/complete_save_hooks.cpp) (when, the slot's mark),
-addresses in [`games/swapforce/addresses.h`](../../../games/swapforce/addresses.h). Both:
-[`runtime/host/complete_save.h`](../../../runtime/host/complete_save.h) (the request and the slot's mark). What the
+[`engines/alchemy/complete_save_hooks.cpp`](https://github.com/arkeyan-forge/alchemy/blob/main/complete_save_hooks.cpp) (when, the slot's mark),
+addresses in [`games/swap-force/swapforce/addresses.h`](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/addresses.h). Both:
+[`runtime/host/complete_save.h`](https://github.com/arkeyan-forge/runtime/blob/main/host/complete_save.h) (the request and the slot's mark). What the
 player sees: [cheats.md](../../runtime/host/cheats.md#complete-this-save-the-100-save). Spyro's Adventure:
 [../lux/complete_save.md](../lux/complete_save.md).
 

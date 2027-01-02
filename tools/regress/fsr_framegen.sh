@@ -93,7 +93,7 @@ play() {
     esac
     local dir=${EXE_DIR:-$root/build-$game}
     [ $game = ssa ] && dir=${EXE_DIR:-$root/build}
-    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     rm -rf "${R:?}"
     mkdir -p "$R/figures" "$R/save" "$R/data" "$R/shots"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null
@@ -118,7 +118,7 @@ live() {
     local game=$1 secs=$2 press=$3 row=$4
     local R=$root/private/runs/fsr_framegen-$game-live iso=${GIANTS_ISO:-} exe
     local dir=${EXE_DIR:-$root/build-$game}
-    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     rm -rf "${R:?}"
     mkdir -p "$R/figures" "$R/save" "$R/data"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null

@@ -2,7 +2,7 @@
 
 > **Purpose:** why the game's own zlib is replaced and how · **Status:** current (2026-12-07) · **Tags:** [Lux] [SSA]
 
-Code: [`inflate.cpp`](../../../runtime/inflate.cpp). Class **[Lux]** (every Lux level/UI package is zlib), addresses **[SSA]**. Built with **miniz** on every system (`thirdparty/XenosRecomp/thirdparty/smol-v/testing/external/miniz/miniz.c`, v1.15, public domain, whose `mz_stream` is zlib's field for field; Windows since 2026-10-27, macOS and Linux since #347: their system zlib took another amount of input per call, which the game keeps in `next_in`/`avail_in`, so a Mac and a PC went apart online while loading the frontend; `ArkeyanInflateSplitTest` pins the amounts).
+Code: [`inflate.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/inflate.cpp). Class **[Lux]** (every Lux level/UI package is zlib), addresses **[SSA]**. Built with **miniz** on every system (`thirdparty/XenosRecomp/thirdparty/smol-v/testing/external/miniz/miniz.c`, v1.15, public domain, whose `mz_stream` is zlib's field for field; Windows since 2026-10-27, macOS and Linux since #347: their system zlib took another amount of input per call, which the game keeps in `next_in`/`avail_in`, so a Mac and a PC went apart online while loading the frontend; `ArkeyanInflateSplitTest` pins the amounts).
 **Xbox UWP keeps the translated inflate** until it is built with the same CMake path, untested. Adler-32 is verified by miniz too.
 
 - The title statically links **zlib 1.2.x**. It calls only `inflateInit_` (`0x825F23B8`, a tail call to `inflateInit2_` `0x825F2298` with windowBits 15), `inflate` (`0x825F24F8`, calls `inflate_fast` `0x825F3C18`) and `inflateEnd` (`0x825F3B80`).

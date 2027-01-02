@@ -13,7 +13,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; seconds=${3:-60}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce|trapteam> <disc image> [seconds]" >&2; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce|trapteam> <disc image> [seconds]" >&2; exit 2; }
 case $game in
     ssa) dir=build; name="Skylanders Spyro's Adventure"; logos=4 ;;
     giants) dir=build-giants; name="Skylanders Giants"; logos=2 ;;

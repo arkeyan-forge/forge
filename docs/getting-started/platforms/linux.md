@@ -56,7 +56,7 @@ image of the Docker host's architecture: arm64 on an Apple silicon Mac) with zig
 - **Swap Force** (2026-10-27) [SwapForce]: `KIT_GAMES="ssa giants swapforce" tools/make_kit.sh linux` (the variable is passed into the
   container now), then `ARKEYAN_PORTAL_PLACE=new:9 tools/linux/kit_test.sh ssa-player-ubuntu24 ...` with an A every 3 s: built from its disc to
   `@done` and ran to `tutorial_a.pak` and `eruptor.pak` at ~2 fps on lavapipe, no fault
-  ([../../../games/swapforce/docs/status.md](../../../games/swapforce/docs/history.md), "Installing Swap Force").
+  ([../../../games/swapforce/docs/status.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Installing Swap Force").
 - **SuperChargers and Imaginators** (2026-11-05) [V]: `GAME=<id> tools/build_linux.sh <disc> --arch amd64` (x86-64-v2, in
   `arkeyan-linux-amd64`), then `GAME=<id> tools/linux/smoke_test.sh`: SuperChargers to its intro (423 draws at 2.6 fps),
   Imaginators to its licence screen, no fault, the write watch on (SIGSEGV under Rosetta holds)

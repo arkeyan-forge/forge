@@ -1,3 +1,63 @@
+[submodule "common"]
+	path = common
+	url = ../common.git
+[submodule "recompilers"]
+	path = tools/recompilers
+	url = ../recompilers.git
+[submodule "runtime"]
+	path = runtime
+	url = ../runtime.git
+[submodule "runtime-xbox360"]
+	path = consoles/xbox360
+	url = ../runtime-xbox360.git
+[submodule "runtime-wii"]
+	path = consoles/wii
+	url = ../runtime-wii.git
+[submodule "runtime-wiiu"]
+	path = consoles/wiiu
+	url = ../runtime-wiiu.git
+[submodule "runtime-3ds"]
+	path = consoles/3ds
+	url = ../runtime-3ds.git
+[submodule "runtime-mobile"]
+	path = consoles/mobile
+	url = ../runtime-mobile.git
+[submodule "alchemy"]
+	path = engines/alchemy
+	url = ../alchemy.git
+[submodule "builder"]
+	path = tools/arkeyan-builder
+	url = ../builder.git
+[submodule "spyros-adventure"]
+	path = games/spyros-adventure
+	url = ../spyros-adventure.git
+[submodule "giants"]
+	path = games/giants
+	url = ../giants.git
+[submodule "swap-force"]
+	path = games/swap-force
+	url = ../swap-force.git
+[submodule "trap-team"]
+	path = games/trap-team
+	url = ../trap-team.git
+[submodule "superchargers"]
+	path = games/superchargers
+	url = ../superchargers.git
+[submodule "racing"]
+	path = games/racing
+	url = ../racing.git
+[submodule "imaginators"]
+	path = games/imaginators
+	url = ../imaginators.git
+[submodule "battlegrounds"]
+	path = games/battlegrounds
+	url = ../battlegrounds.git
+[submodule "cloud-patrol"]
+	path = games/cloud-patrol
+	url = ../cloud-patrol.git
+[submodule "lost-islands"]
+	path = games/lost-islands
+	url = ../lost-islands.git
 [submodule "thirdparty/XenonRecomp"]
 	path = thirdparty/XenonRecomp
 	url = https://github.com/hedge-dev/XenonRecomp.git

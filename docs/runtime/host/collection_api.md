@@ -9,20 +9,20 @@ Formats, folders and rules: [collection.md](collection.md). The headers are the 
 `Accepted` and `Read` all respect it. Later-game accessory seats and platform exclusions are catalogue data;
 see [the compatibility rule](collection.md#later-game-accessories-issue-101). For the launcher's current
 `src/shared/collection/` copy, synchronize `catalogue.h` and `catalogue.cpp` together with
-`resources/collection/catalogue.json`; `collection_test.cpp` carries the regression coverage in this repository.
+`common/resources/collection/catalogue.json`; `collection_test.cpp` carries the regression coverage in this repository.
 
 ## Files
 
 | Path (ArkeyanRuntime) | What |
 |---|---|
-| `runtime/host/figures/figure_data.*` | `FigureData` (the 1 KB tag), checksum, blank figure |
-| `runtime/host/figures/figure_crypto.*`, `figure_tag.*` | decrypt/encrypt, `FigureStats`, levels, nicknames |
-| `runtime/host/figures/figure_catalog.*` | SSA's own toy table (`figures::Catalog()`), now built from the catalogue |
-| `runtime/host/collection/json.*` | small JSON reader/writer |
-| `runtime/host/collection/catalogue.*` | every toy of the six games, categories, variants, which game takes what |
-| `runtime/host/collection/collection.*` | the folder: list, read, create, write stats, rename, metadata, locks, backups, migration |
-| `runtime/host/collection/icons.*` | a picture for any toy (disc picture or drawn), variant badges |
-| `resources/collection/catalogue.json` | the data, built in with `cmake/embed_file.cmake` (symbol `g_embeddedCatalogue`) |
+| `common/host/figures/figure_data.*` | `FigureData` (the 1 KB tag), checksum, blank figure |
+| `common/host/figures/figure_crypto.*`, `figure_tag.*` | decrypt/encrypt, `FigureStats`, levels, nicknames |
+| `common/host/figures/figure_catalog.*` | SSA's own toy table (`figures::Catalog()`), now built from the catalogue |
+| `common/host/collection/json.*` | small JSON reader/writer |
+| `common/host/collection/catalogue.*` | every toy of the six games, categories, variants, which game takes what |
+| `common/host/collection/collection.*` | the folder: list, read, create, write stats, rename, metadata, locks, backups, migration |
+| `common/host/collection/icons.*` | a picture for any toy (disc picture or drawn), variant badges |
+| `common/resources/collection/catalogue.json` | the data, built in with `common/cmake/embed_file.cmake` (symbol `g_embeddedCatalogue`) |
 
 Dependencies: C++20, SDL 3 (files, PNG); `datadir` needs only the C++ library. No other library. Everything is in namespace
 `collection` (the tag code in `figures`). Includes inside these folders are relative, so the files can be copied
@@ -34,15 +34,15 @@ Arkeyan Launcher's `src/figures/figure_catalog.*` is a copy of ours (only the in
 
 1. Copy the files: `tools/sync_launcher.sh <launcher checkout>` copies `host/figures/` (without the portrait
    decoder and the test, which need the game's disc code) to `src/figures/`, `host/collection/` (without the test) to
-   `src/collection/`, the catalogue to `resources/collection/` and `cmake/embed_file.cmake`; `--check` only lists the
+   `src/collection/`, the catalogue to its `resources/collection/` and `common/cmake/embed_file.cmake`; `--check` only lists the
    differences. Edit the files here, in ArkeyanRuntime, and copy them over: this repo has the tests.
 2. In Arkeyan Launcher's `CMakeLists.txt`, add the `.cpp` files to `ArkeyanLauncherCore`, plus the generated catalogue:
 
    ```cmake
    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/embedded_catalogue.cpp
-       COMMAND ${CMAKE_COMMAND} -DNAME=g_embeddedCatalogue -DINPUT=${CMAKE_SOURCE_DIR}/resources/collection/catalogue.json
-           -DOUTPUT=${CMAKE_BINARY_DIR}/embedded_catalogue.cpp -P ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake
-       DEPENDS ${CMAKE_SOURCE_DIR}/cmake/embed_file.cmake ${CMAKE_SOURCE_DIR}/resources/collection/catalogue.json)
+       COMMAND ${CMAKE_COMMAND} -DNAME=g_embeddedCatalogue -DINPUT=${CMAKE_SOURCE_DIR}/common/resources/collection/catalogue.json
+           -DOUTPUT=${CMAKE_BINARY_DIR}/embedded_catalogue.cpp -P ${CMAKE_SOURCE_DIR}/common/cmake/embed_file.cmake
+       DEPENDS ${CMAKE_SOURCE_DIR}/common/cmake/embed_file.cmake ${CMAKE_SOURCE_DIR}/common/resources/collection/catalogue.json)
    ```
 3. Replace `PreferencePath("figures")` (in `App::LoadFigures` and the folder buttons) with `collection::Folder()`, and
    call `collection::Migrate(collection::LegacyFolder())` once at start, as the game does: the launcher then shows

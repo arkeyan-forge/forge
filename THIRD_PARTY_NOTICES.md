@@ -1221,7 +1221,7 @@ That's all there is to it!
 - **Source**: `thirdparty/XenosRecomp/thirdparty/zstd/` (v1.5.7)
 - **Copyright**: Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
 - **Licence**: BSD 3-Clause License (from `thirdparty/XenosRecomp/thirdparty/zstd/LICENSE`)
-- **Notes**: Decompresses the translated shader cache in `ArkeyanRecompGpu`, and the groups of a Wii disc's RVZ image (`runtime/disc/rvz.cpp`).
+- **Notes**: Decompresses the translated shader cache in `ArkeyanRecompGpu`, and the groups of a Wii disc's RVZ image (`common/disc/rvz.cpp`).
 
 ```text
 BSD License
@@ -1779,7 +1779,7 @@ That's all there is to it!
 
 
 ## Runtime: Xenia (adapted code)
-- **Source**: Code adapted from Xenia / Xenia Canary (BSD 3-Clause). The adapted files are `runtime/d3d/xenos.cpp`, `runtime/d3d/xenos.h`, `runtime/apu/xma_context.cpp`, `runtime/apu/xma_context.h`, `runtime/host/portal_usb.cpp`, `runtime/host/art/xenos_texture.cpp` (the 2D tiling) and `runtime/kernel/xmp.cpp` (see the comments in those files for the exact origin).
+- **Source**: Code adapted from Xenia / Xenia Canary (BSD 3-Clause). The adapted files are `runtime/d3d/xenos.cpp`, `runtime/d3d/xenos.h`, `consoles/xbox360/apu/xma_context.cpp`, `consoles/xbox360/apu/xma_context.h`, `runtime/host/portal_usb.cpp`, `common/host/art/xenos_texture.cpp` (the 2D tiling) and `consoles/xbox360/kernel/xmp.cpp` (see the comments in those files for the exact origin).
 - **Copyright**: Copyright (c) 2015, Ben Vanik. Additional copyright notices in the adapted files: Copyright 2021 Ben Vanik; Copyright 2024 Xenia Canary.
 - **Licence**: BSD 3-Clause License
 - **Notes**: Adapted with attribution; no Xenia code is used for GPL purposes.
@@ -2369,7 +2369,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### PowerPC decoder (no third-party code)
 - XenonRecomp, XenonAnalyse and `xexdump` decode PowerPC instructions with this project's own decoder,
-  `tools/xenonrecomp/ppc_decoder.cpp` (MIT, written from IBM's and Freescale's public instruction-set documents),
+  `tools/recompilers/xenonrecomp/ppc_decoder.cpp` (MIT, written from IBM's and Freescale's public instruction-set documents),
   built into `XenonUtils` by `patches/xenonrecomp.patch`. The GNU binutils disassembler XenonRecomp came with
   (`thirdparty/XenonRecomp/thirdparty/disasm/`: `ppc-dis.c`, `disasm.c`, GPL-2.0-or-later) is no longer built: no GPL
   code is in any binary this project builds or ships. Only `ppc-inst.h` from that folder is still read: XenonRecomp's
@@ -2531,7 +2531,7 @@ image at run time; none are shipped.
 - **Also (Swap Force's portal prompt)**: `tsapZ/SwapForceRecomp` (`src/game/magic_moment_watch.cpp`, MIT, Copyright (c)
   2026 SwapForceRecomp contributors): the CMagicMoment instance pointer, its state, reason and player offsets and the
   state values. Facts only: no code was copied; the addresses were checked in our translated code and a run
-  (`games/swapforce/swapforce_portal_prompt.h`).
+  (`engines/alchemy/shared/swapforce_portal_prompt.h`).
 
 ## Compared, not distributed: image upscaling models (HD textures)
 Measured against our own HD texture pass (`docs/tools/hd_textures.md`) on 2026-11-05, on the developer's machine only.

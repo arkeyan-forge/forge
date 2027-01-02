@@ -39,25 +39,37 @@ endif()
 
 # The game this build recompiles (docs/architecture/layout.md): ssa (Spyro's Adventure, the default), giants, swapforce,
 # trapteam, superchargers or imaginators.
-# It selects games/<game>/ (addresses.h: the guest addresses the hooks use; adapter.cpp: runtime/game.h) and the
-# engine's hooks, engines/lux/ or engines/alchemy/ (docs/architecture/layout.md).
+# It selects games/*/<game>/ (addresses.h: the guest addresses the hooks use; adapter.cpp: runtime/game.h) and the
+# engine's hooks, games/spyros-adventure/lux/ or engines/alchemy/ (docs/architecture/layout.md).
 set(ARKEYAN_GAME ssa CACHE STRING "Game to build: ssa, giants, swapforce, trapteam, superchargers or imaginators")
 set_property(CACHE ARKEYAN_GAME PROPERTY STRINGS ssa giants swapforce trapteam superchargers imaginators)
 if(NOT ARKEYAN_GAME MATCHES "^(ssa|giants|swapforce|trapteam|superchargers|imaginators)$")
     message(FATAL_ERROR "ARKEYAN_GAME=${ARKEYAN_GAME}: use ssa, giants, swapforce, trapteam, superchargers or imaginators")
 endif()
-set(ARKEYAN_GAME_DIR ${CMAKE_SOURCE_DIR}/games/${ARKEYAN_GAME})
+# The folder of a game id: games/<repository>/<id>, one repository for a game's editions.
+function(arkeyan_game_dir out id)
+    file(GLOB found ${CMAKE_SOURCE_DIR}/games/*/${id}/game.txt)
+    if(NOT found)
+        message(FATAL_ERROR "No games/*/${id}/: run git submodule update --init")
+    endif()
+    get_filename_component(found ${found} DIRECTORY)
+    set(${out} ${found} PARENT_SCOPE)
+endfunction()
+arkeyan_game_dir(ARKEYAN_GAME_DIR ${ARKEYAN_GAME})
 # The engine the game runs on: its hooks are compiled in with the runtime.
 if(ARKEYAN_GAME MATCHES "^(giants|swapforce|trapteam|superchargers|imaginators)$")
     set(ARKEYAN_ENGINE alchemy)
 else()
     set(ARKEYAN_ENGINE lux)
 endif()
-set(ARKEYAN_ENGINE_DIR ${CMAKE_SOURCE_DIR}/engines/${ARKEYAN_ENGINE})
+set(ARKEYAN_ENGINE_DIR ${CMAKE_SOURCE_DIR}/engines/alchemy)
+if(ARKEYAN_ENGINE STREQUAL lux)
+    set(ARKEYAN_ENGINE_DIR ${CMAKE_SOURCE_DIR}/games/spyros-adventure/lux)
+endif()
 # The catalogue id of the game this tree builds (its data folder, saves, launcher row), ARKEYAN_GAME_ID, is defined for
 # the files that read it only (runtime/CMakeLists.txt).
-# The game's own version (games/<id>/game.txt, raised with each fix), shown in its window title: defined for
-# runtime/main.cpp only (runtime/CMakeLists.txt), so a new version does not change the game code's compile command.
+# The game's own version (games/*/<id>/game.txt, raised with each fix), shown in its window title: defined for
+# consoles/xbox360/main.cpp only (runtime/CMakeLists.txt), so a new version does not change the game code's compile command.
 file(STRINGS ${ARKEYAN_GAME_DIR}/game.txt ARKEYAN_GAME_VERSION REGEX "^version=")
 string(REPLACE "version=" "" ARKEYAN_GAME_VERSION "${ARKEYAN_GAME_VERSION}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ARKEYAN_GAME_DIR}/game.txt)
@@ -65,8 +77,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ARKEYAN_GAME_DI
 # Our changes to submodules (patches/), applied to a fresh checkout.
 include(cmake/patches.cmake)
 
-# XenonRecomp decodes with our own PowerPC decoder (tools/xenonrecomp/ppc_decoder.cpp); binutils' is not built.
-set(ARKEYAN_PPC_DECODER_DIR ${CMAKE_SOURCE_DIR}/tools/xenonrecomp)
+# XenonRecomp decodes with our own PowerPC decoder (tools/recompilers/xenonrecomp/ppc_decoder.cpp); binutils' is not built.
+set(ARKEYAN_PPC_DECODER_DIR ${CMAKE_SOURCE_DIR}/tools/recompilers/xenonrecomp)
 add_subdirectory(thirdparty/XenonRecomp)
 if(WIN32 AND NOT ARKEYAN_UWP)
     # Our kit build of the upstream translator: keep its attribution and identify the kit version.
@@ -106,7 +118,7 @@ if(ARKEYAN_UWP)
     target_compile_options(ArkeyanXenonUtils PRIVATE ${ARKEYAN_UWP_DESKTOP_FAMILY})
     # SDL 3 does not support UWP. The UWP host implements the few SDL calls the shared runtime code makes, against
     # SDL's headers, and stands in for SDL3::SDL3-static.
-    add_library(SDL3-static STATIC runtime/host/uwp/sdl_subset.cpp)
+    add_library(SDL3-static STATIC consoles/xbox360/host/uwp/sdl_subset.cpp)
     target_include_directories(SDL3-static PUBLIC thirdparty/SDL/include PRIVATE runtime thirdparty/stb)
     target_compile_options(SDL3-static PRIVATE ${ARKEYAN_UWP_DESKTOP_FAMILY})
     add_library(SDL3::SDL3-static ALIAS SDL3-static)
@@ -125,7 +137,7 @@ else()
     # byte-identical without it.
     set_target_properties(SDL3-static PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 endif()
-# #72 step 2: the runtime reads the code layout from a record LoadXex checks (runtime/guest_layout.h), not from ppc/'s
+# #72 step 2: the runtime reads the code layout from a record LoadXex checks (consoles/xbox360/guest_layout.h), not from ppc/'s
 # constants. Translated code is unchanged. OFF builds the runtime exactly as before.
 option(ARKEYAN_LAYOUT_RECORD "Runtime: the code layout from a checked record instead of compiled-in bounds" OFF)
 # macOS test configuration: the Vulkan backend over MoltenVK instead of Metal, to run the Khronos validation layer
@@ -139,13 +151,16 @@ set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(thirdparty/XenosRecomp/thirdparty/zstd/build/cmake EXCLUDE_FROM_ALL)
+# Every folder includes the others' headers from these roots ("host/env.h", "wii/os.h", "alchemy/shared/..."). The
+# translated game code must not see them (arkeyan_translated_code, cmake/Quality.cmake).
+include_directories(common consoles engines)
 if(NOT ARKEYAN_UWP)
-    add_subdirectory(tools/xexdump)
+    add_subdirectory(tools/recompilers/xexdump)
     add_subdirectory(tools/abi)
-    add_subdirectory(tools/armrecomp)
+    add_subdirectory(tools/recompilers/armrecomp)
     # The translated samples run on the build machine; their code needs clang's builtins.
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CROSSCOMPILING)
-        add_subdirectory(tools/xenonrecomp)
+        add_subdirectory(tools/recompilers/xenonrecomp)
     endif()
     add_subdirectory(tools/arkeyan-builder)
     add_subdirectory(tools/wiiu)
@@ -182,6 +197,9 @@ if(NOT ARKEYAN_TESTS_ONLY)
         message(FATAL_ERROR "ARKEYAN_NETPLAY_TRACE requires compiling translated code, without ARKEYAN_PPC_LIBRARY")
     endif()
 endif()
+set(ARKEYAN_PARTS ${CMAKE_SOURCE_DIR}/consoles/xbox360/tests.cmake ${CMAKE_SOURCE_DIR}/consoles/wii/wii.cmake ${CMAKE_SOURCE_DIR}/engines/alchemy/tests.cmake
+    ${CMAKE_SOURCE_DIR}/games/spyros-adventure/tests.cmake ${CMAKE_SOURCE_DIR}/games/giants/tests.cmake
+    ${CMAKE_SOURCE_DIR}/tests/tests.cmake)
 # The runtime is built into build/ArkeyanRuntime/: the executable, the bundle and the test paths keep their names.
 add_subdirectory(runtime ArkeyanRuntime)
 target_sources(ArkeyanNetplayTransport PRIVATE runtime/netplay/net_sim.cpp)
@@ -190,11 +208,12 @@ target_link_libraries(ArkeyanNetSimTest PRIVATE ArkeyanNetplayTransport)
 set_target_properties(ArkeyanNetSimTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/ArkeyanRuntime)
 arkeyan_add_tests(ArkeyanNetSimTest)
 
-# A kit's target named as games/<id>/game.txt says the player's program is (macOS: its bundle).
+# A kit's target named as games/*/<id>/game.txt says the player's program is (macOS: its bundle).
 function(arkeyan_installed_name target id)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt)
-    file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt name REGEX "^runtime=")
-    file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt version REGEX "^version=")
+    arkeyan_game_dir(folder ${id})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${folder}/game.txt)
+    file(STRINGS ${folder}/game.txt name REGEX "^runtime=")
+    file(STRINGS ${folder}/game.txt version REGEX "^version=")
     string(REPLACE "runtime=" "" name "${name}")
     string(REPLACE "version=" "" version "${version}")
     set_target_properties(${target} PROPERTIES OUTPUT_NAME "${name}")
@@ -220,23 +239,24 @@ endfunction()
 arkeyan_build_id(${CMAKE_SOURCE_DIR}/runtime/host/log.cpp) # the Wii, Android and 3DS programs, made in this folder
 
 # The Wii host (docs/runtime/wii/), built when a Wii game's translation is given: SuperChargers Racing's for now
-# (games/racing/README.md), not one of ARKEYAN_GAME's yet.
+# (games/racing/racing/README.md), not one of ARKEYAN_GAME's yet.
 set(ARKEYAN_WII_PPC_DIR "" CACHE PATH "XenonRecomp output of the Wii game (private/racing/ppc): builds ArkeyanWiiRuntime")
 if(ARKEYAN_WII_PPC_DIR)
     file(GLOB ARKEYAN_WII_PPC_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_WII_PPC_DIR}/ppc_recomp.*.cpp)
     add_library(ArkeyanWiiRecompLib STATIC ${ARKEYAN_WII_PPC_SOURCES} ${ARKEYAN_WII_PPC_DIR}/ppc_func_mapping.cpp)
+    arkeyan_translated_code(ArkeyanWiiRecompLib)
     target_include_directories(ArkeyanWiiRecompLib SYSTEM PUBLIC ${ARKEYAN_WII_PPC_DIR}
         ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/thirdparty/simde)
     target_compile_options(ArkeyanWiiRecompLib PRIVATE -fno-strict-aliasing -Wno-unused-label -Wno-unused-variable)
-    # The stores to the write-gather pipe go to the host's GX FIFO (runtime/wii/gather_pipe.h).
-    target_compile_options(ArkeyanWiiRecompLib PRIVATE -include ${CMAKE_SOURCE_DIR}/runtime/wii/gather_pipe.h)
-    add_executable(ArkeyanWiiRuntime runtime/wii/main.cpp runtime/wii/os.cpp runtime/wii/threads.cpp
-        runtime/wii/ios_calls.cpp runtime/wii/ios_devices.cpp runtime/wii/ios_disc.cpp runtime/wii/ios_nand.cpp
-        runtime/wii/timers.cpp runtime/wii/audio.cpp runtime/host/local_portal.cpp
-        runtime/host/figures/figure_data.cpp runtime/host/collection/datadir.cpp runtime/write_watch.cpp
+    # The stores to the write-gather pipe go to the host's GX FIFO (consoles/wii/gather_pipe.h).
+    target_compile_options(ArkeyanWiiRecompLib PRIVATE -include ${CMAKE_SOURCE_DIR}/consoles/wii/gather_pipe.h)
+    add_executable(ArkeyanWiiRuntime consoles/wii/main.cpp consoles/wii/os.cpp consoles/wii/threads.cpp
+        consoles/wii/ios_calls.cpp consoles/wii/ios_devices.cpp consoles/wii/ios_disc.cpp consoles/wii/ios_nand.cpp
+        consoles/wii/timers.cpp consoles/wii/audio.cpp runtime/host/local_portal.cpp
+        common/host/figures/figure_data.cpp common/host/collection/datadir.cpp runtime/write_watch.cpp
         runtime/kernel/guest_format.cpp runtime/host/log.cpp
-        games/racing/hooks.cpp games/racing/glyphs.cpp)
-    target_include_directories(ArkeyanWiiRuntime PRIVATE runtime games/racing)
+        games/racing/racing/hooks.cpp games/racing/racing/glyphs.cpp)
+    target_include_directories(ArkeyanWiiRuntime PRIVATE runtime games/racing/racing)
     # The game's ppc_context.h first: XenonUtils (byteswap.h, for memory.h) has its own.
     target_include_directories(ArkeyanWiiRuntime SYSTEM BEFORE PRIVATE ${ARKEYAN_WII_PPC_DIR})
     target_include_directories(ArkeyanWiiRuntime SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/XenonUtils)
@@ -248,13 +268,13 @@ if(ARKEYAN_WII_PPC_DIR)
     # The Toy Box (ArkeyanToybox, through ArkeyanWiiGpu) then its offline defaults (ArkeyanToyboxHost), in that order.
     target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanLocalPortal ArkeyanWii ArkeyanWiiRecompLib ArkeyanRecompGpu
         ArkeyanToybox ArkeyanToyboxHost ArkeyanHostFiles)
-    # Its window's title, as an Xbox game's: the name and the version of games/racing/game.txt.
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/racing/game.txt)
-    file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/game.txt wii_name REGEX "^name=")
-    file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/game.txt wii_title_version REGEX "^version=")
+    # Its window's title, as an Xbox game's: the name and the version of games/racing/racing/game.txt.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/racing/racing/game.txt)
+    file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/racing/game.txt wii_name REGEX "^name=")
+    file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/racing/game.txt wii_title_version REGEX "^version=")
     string(REPLACE "name=" "" wii_name "${wii_name}")
     string(REPLACE "version=" "" wii_title_version "${wii_title_version}")
-    set_source_files_properties(runtime/wii/main.cpp PROPERTIES
+    set_source_files_properties(consoles/wii/main.cpp PROPERTIES
         COMPILE_DEFINITIONS "ARKEYAN_WINDOW_TITLE=\"${wii_name} Wii-${wii_title_version}\"")
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiRuntime racing)
@@ -263,20 +283,21 @@ if(ARKEYAN_WII_PPC_DIR)
         target_sources(ArkeyanWiiRuntime PRIVATE runtime/platform/win32/SSARecomp.rc)
     endif()
     arkeyan_quality(ArkeyanWiiRuntime)
+    arkeyan_crash_names(ArkeyanWiiRuntime)
 endif()
 
-# The Android host (docs/runtime/android_guest/): an Android game's own ARM library, translated by tools/armrecomp.
-set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
-    runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
-    runtime/android_guest/ndk.cpp runtime/android_guest/input.cpp runtime/host/art/etc1.cpp
-    runtime/android_guest/opensl.cpp runtime/android_guest/text.cpp runtime/android_guest/process.cpp
-    runtime/android_guest/signals.cpp runtime/android_guest/preferences.cpp
-    runtime/android_guest/fmod_java.cpp
-    runtime/android_guest/mono_aot.cpp
-    runtime/android_guest/zlib.cpp runtime/host/pause.cpp)
+# The Android host (docs/runtime/android_guest/): an Android game's own ARM library, translated by tools/recompilers/armrecomp.
+set(ARKEYAN_ANDROID_GUEST_SOURCES consoles/mobile/guest.cpp consoles/mobile/libc.cpp
+    consoles/mobile/threads.cpp consoles/mobile/files.cpp consoles/mobile/jni.cpp
+    consoles/mobile/ndk.cpp consoles/mobile/input.cpp common/host/art/etc1.cpp
+    consoles/mobile/opensl.cpp consoles/mobile/text.cpp consoles/mobile/process.cpp
+    consoles/mobile/signals.cpp consoles/mobile/preferences.cpp
+    consoles/mobile/fmod_java.cpp
+    consoles/mobile/mono_aot.cpp
+    consoles/mobile/zlib.cpp runtime/host/pause.cpp)
 function(arkeyan_android_guest target)
-    target_include_directories(${target} PRIVATE runtime runtime/android_guest)
-    target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
+    target_include_directories(${target} PRIVATE runtime consoles/mobile)
+    target_include_directories(${target} SYSTEM PRIVATE tools/recompilers/armrecomp)
     target_compile_options(${target} PRIVATE -fno-strict-aliasing)
     target_link_libraries(${target} PRIVATE ArkeyanHostFiles ArkeyanMiniz)
     if(WIN32)
@@ -284,23 +305,23 @@ function(arkeyan_android_guest target)
     endif()
     arkeyan_quality(${target})
 endfunction()
-add_executable(ArkeyanAndroidLaunchTest runtime/android_guest/launch_test.cpp runtime/android_guest/launch.cpp)
+add_executable(ArkeyanAndroidLaunchTest consoles/mobile/launch_test.cpp consoles/mobile/launch.cpp)
 arkeyan_android_guest(ArkeyanAndroidLaunchTest)
 add_test(NAME ArkeyanAndroidLaunchTest COMMAND ArkeyanAndroidLaunchTest ${CMAKE_BINARY_DIR}/android_launch_test)
 set_tests_properties(ArkeyanAndroidLaunchTest PROPERTIES TIMEOUT 60)
-add_executable(ArkeyanPadPointerTest runtime/android_guest/pad_pointer_test.cpp)
+add_executable(ArkeyanPadPointerTest consoles/mobile/pad_pointer_test.cpp)
 arkeyan_add_tests(ArkeyanPadPointerTest)
-add_executable(ArkeyanFingersTest runtime/android_guest/fingers_test.cpp)
+add_executable(ArkeyanFingersTest consoles/mobile/fingers_test.cpp)
 arkeyan_add_tests(ArkeyanFingersTest)
-add_executable(ArkeyanPortalControllerTest runtime/android_guest/portal_controller_test.cpp
-    runtime/android_guest/portal_controller.cpp runtime/host/portal_toys.cpp runtime/host/portal_emulated.cpp
-    runtime/host/portal_identity.cpp runtime/host/figures/figure_data.cpp)
-target_include_directories(ArkeyanPortalControllerTest PRIVATE runtime runtime/android_guest)
+add_executable(ArkeyanPortalControllerTest consoles/mobile/portal_controller_test.cpp
+    consoles/mobile/portal_controller.cpp runtime/host/portal_toys.cpp runtime/host/portal_emulated.cpp
+    runtime/host/portal_identity.cpp common/host/figures/figure_data.cpp)
+target_include_directories(ArkeyanPortalControllerTest PRIVATE runtime consoles/mobile)
 target_link_libraries(ArkeyanPortalControllerTest PRIVATE SDL3::SDL3-static)
 arkeyan_add_tests(ArkeyanPortalControllerTest)
 if(TARGET ArkeyanArmRecompSampleCode)
-    set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/armrecomp/library)
-    add_executable(ArkeyanAndroidGuestTest runtime/android_guest/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
+    set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/recompilers/armrecomp/library)
+    add_executable(ArkeyanAndroidGuestTest consoles/mobile/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
     target_link_libraries(ArkeyanAndroidGuestTest PRIVATE ArkeyanArmRecompSampleCode)
     add_dependencies(ArkeyanAndroidGuestTest ArkeyanArmRecompSampleCode)
     arkeyan_android_guest(ArkeyanAndroidGuestTest)
@@ -309,12 +330,12 @@ if(TARGET ArkeyanArmRecompSampleCode)
     set_tests_properties(ArkeyanAndroidGuestTest PROPERTIES TIMEOUT 120)
 endif()
 
-# The Android games (games/<id>/README.md), each built when its translation is given; not among ARKEYAN_GAME's yet.
-add_executable(ArkeyanBattlegroundsOfflineTest games/battlegrounds/offline_test.cpp games/battlegrounds/offline.cpp)
+# The Android games (games/*/<id>/README.md), each built when its translation is given; not among ARKEYAN_GAME's yet.
+add_executable(ArkeyanBattlegroundsOfflineTest consoles/mobile/offline_test.cpp consoles/mobile/offline.cpp)
 target_include_directories(ArkeyanBattlegroundsOfflineTest PRIVATE runtime)
 target_link_libraries(ArkeyanBattlegroundsOfflineTest PRIVATE ArkeyanHostFiles)
 arkeyan_add_tests(ArkeyanBattlegroundsOfflineTest)
-add_executable(ArkeyanLostIslandsFrameRateTest games/lostislands/frame_rate_test.cpp)
+add_executable(ArkeyanLostIslandsFrameRateTest games/lost-islands/lostislands/frame_rate_test.cpp)
 arkeyan_add_tests(ArkeyanLostIslandsFrameRateTest)
 function(arkeyan_android_game target id)
     string(TOUPPER ARKEYAN_${id}_ARM_DIR dir)
@@ -324,14 +345,16 @@ function(arkeyan_android_game target id)
     endif()
     file(GLOB translated CONFIGURE_DEPENDS ${${dir}}/arm_recomp.*.cpp)
     add_library(${target}Code STATIC ${translated} ${${dir}}/arm_func_mapping.cpp)
-    target_include_directories(${target}Code PRIVATE ${${dir}} tools/armrecomp)
+    arkeyan_translated_code(${target}Code)
+    target_include_directories(${target}Code PRIVATE ${${dir}} tools/recompilers/armrecomp)
     target_compile_options(${target}Code PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
-    set(sources runtime/android_guest/main.cpp runtime/android_guest/window.cpp
-        runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
-        runtime/android_guest/overlay.cpp runtime/android_guest/portal.cpp runtime/host/local_portal.cpp
-        runtime/android_guest/portal_controller.cpp runtime/android_guest/portal_controller_library.cpp
+    arkeyan_game_dir(folder ${id})
+    set(sources consoles/mobile/main.cpp consoles/mobile/window.cpp
+        consoles/mobile/gles.cpp consoles/mobile/launch.cpp consoles/mobile/sound.cpp
+        consoles/mobile/overlay.cpp consoles/mobile/portal.cpp runtime/host/local_portal.cpp
+        consoles/mobile/portal_controller.cpp consoles/mobile/portal_controller_library.cpp
         runtime/write_watch.cpp runtime/host/launcher_config.cpp runtime/host/log.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
-        games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
+        ${folder}/hooks.cpp consoles/mobile/bedrock.cpp consoles/mobile/offline.cpp)
     # Android: the game's APK loads it as libgame.so, SDL's activity calls its SDL_main (main.cpp).
     if(ANDROID)
         add_library(${target} SHARED ${sources})
@@ -340,19 +363,20 @@ function(arkeyan_android_game target id)
         add_executable(${target} ${sources})
     endif()
     foreach(part frame_rate toy_link)
-        if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/${part}.cpp)
-            target_sources(${target} PRIVATE games/${id}/${part}.cpp)
+        if(EXISTS ${folder}/${part}.cpp)
+            target_sources(${target} PRIVATE ${folder}/${part}.cpp)
         endif()
     endforeach()
     # The Toy Box, then its offline defaults, in that order. overlay.cpp stands for the Xbox host's renderer.
     target_link_libraries(${target} PRIVATE ${target}Code ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal
         SDL3::SDL3-static)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt)
-    file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt version REGEX "^version=")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${folder}/game.txt)
+    file(STRINGS ${folder}/game.txt version REGEX "^version=")
     string(REPLACE "version=" "" version "${version}")
     target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}" ARKEYAN_GAME_VERSION="${version}"
         ARKEYAN_VERSION="${PROJECT_VERSION}" SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(${target})
+    arkeyan_crash_names(${target})
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(${target} ${id})
         if(APPLE) # the plist reads it in this folder's scope
@@ -368,7 +392,7 @@ add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/deli
     runtime/netplay/state_hash.cpp runtime/netplay/scheduler.cpp runtime/netplay/trace.cpp)
 target_include_directories(ArkeyanNetplay PUBLIC ${CMAKE_SOURCE_DIR}/runtime)
 arkeyan_quality(ArkeyanNetplay)
-target_sources(ArkeyanRuntime PRIVATE runtime/netplay/runtime.cpp)
+target_sources(ArkeyanRuntime PRIVATE consoles/xbox360/netplay/runtime.cpp)
 target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanNetplay)
 if(ARKEYAN_NETPLAY_TRACE)
     target_compile_definitions(ArkeyanRuntime PRIVATE ARKEYAN_NETPLAY_TRACE=1)
@@ -401,7 +425,7 @@ endforeach()
 arkeyan_add_tests(ArkeyanRvzTest ArkeyanPlaceSwapTest ArkeyanCtrTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanWiiPortalSessionTest ArkeyanWiiToyboxTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanTraceTest ArkeyanSchedulerTest ArkeyanNetplayTest ArkeyanFloatRulesTest ArkeyanInflateSplitTest ArkeyanSettingsTest ArkeyanSharedCollectionTest ArkeyanUwpSettingsTest ArkeyanGameOptionsTest ArkeyanAudioDeviceTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanAudioReserveTest ArkeyanPortalAsyncTest ArkeyanPortalToysTest ArkeyanFigureTest ArkeyanArtTest ArkeyanUnityAssetsTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanDatadirTest
     ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanRenderScaleTest ArkeyanPackSamplingTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanNoGpuTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanFreeVirtualTest ArkeyanPageStatesTest ArkeyanGuestHeapTest ArkeyanGuestHeapModelTest ArkeyanMemoryGuardTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanContentAsideTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanPipelineWaitTest ArkeyanClockTest ArkeyanCrashSymbolsTest ArkeyanHeapViewTest ArkeyanVulkanSupportTest ArkeyanShaderGroupTest ArkeyanBlockTexturesTest ArkeyanConstantOffsetsTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanAutoScaleTest ArkeyanFirstFrameTest
     ArkeyanThunkSlotTest ArkeyanGuestLayoutTest ArkeyanVertexPairsTest ArkeyanFrameAnchorTest ArkeyanMrtAliasTest ArkeyanTargetWritesTest ArkeyanFloatScanTest ArkeyanStepPacerTest ArkeyanRingCursorTest ArkeyanSpinWaitTest ArkeyanRingRegistersTest ArkeyanUltrawideTest ArkeyanCommandsTest ArkeyanInputTest ArkeyanMouseTest ArkeyanTouchTest ArkeyanSsaMenuTest ArkeyanSsaPlayerTextTest ArkeyanSsaPlayerRingTest ArkeyanSsaCoopPullTest ArkeyanSsaHudEdgeTest ArkeyanAlchemyMenuTest ArkeyanJuiceMenuTest ArkeyanGuiMenuTest ArkeyanWindowSizeTest ArkeyanSecondScreenTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxRealCopyTest ArkeyanToyboxPutOnTest ArkeyanPauseTest ArkeyanToyboxSplitIconTest ArkeyanToyboxOnlineBannerTest ArkeyanToyboxStripTest ArkeyanToyboxNameRowTest ArkeyanToyboxStatsRowsTest ArkeyanToyboxCreationRowsTest ArkeyanToyboxSheetTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxOwnerTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxPadBindingsTest ArkeyanPlayerDevicesTest ArkeyanActiveDeviceTest
-    ArkeyanToyboxSwapTest ArkeyanToyboxGridTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanToyboxAddListTest ArkeyanToyboxSwapHalvesTest ArkeyanGlyphModelsTest ArkeyanProfilesTest ArkeyanXamNotifyTest ArkeyanPromptTextTest ArkeyanToyboxLinkTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanCheatRulesTest ArkeyanDialogueSkipTest ArkeyanLevelCompleteTest ArkeyanFrameDrawnTest ArkeyanCompleteSaveTest ArkeyanAlchemyCompleteSaveTest ArkeyanAlchemyDialogueSkipTest ArkeyanToyTrackersTest ArkeyanAlchemyLanguageTest_swapforce ArkeyanAlchemyLanguageTest_superchargers
+    ArkeyanToyboxSwapTest ArkeyanToyboxGridTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanToyboxAddListTest ArkeyanToyboxSwapHalvesTest ArkeyanGlyphModelsTest ArkeyanProfilesTest ArkeyanXamNotifyTest ArkeyanPromptTextTest ArkeyanToyboxLinkTest ArkeyanRoomLinkTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanCheatRulesTest ArkeyanDialogueSkipTest ArkeyanLevelCompleteTest ArkeyanFrameDrawnTest ArkeyanCompleteSaveTest ArkeyanAlchemyCompleteSaveTest ArkeyanAlchemyDialogueSkipTest ArkeyanToyTrackersTest ArkeyanAlchemyLanguageTest_swapforce ArkeyanAlchemyLanguageTest_superchargers
     ArkeyanBinkFrameTest ArkeyanBinkDisplayTest ArkeyanPresenceTest ArkeyanChestsTest ArkeyanSdlHintsTest ArkeyanPadKeyTest ArkeyanPadTwinTest ArkeyanAndroidDeviceTest ArkeyanReportTest)
 # The rasteriser test draws every case at one and several threads: minutes under the sanitizers in an emulated job.
 if(TARGET ArkeyanGxRasterTest)
@@ -417,8 +441,8 @@ foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest Arkey
 endforeach()
 # The Wii U host (docs/runtime/wiiu/) and the 3DS host (docs/runtime/3ds/): those editions of the games.
 if(NOT ANDROID)
-    add_subdirectory(runtime/wiiu)
-    add_subdirectory(runtime/3ds)
+    add_subdirectory(consoles/wiiu)
+    add_subdirectory(consoles/3ds)
     arkeyan_3ds_game(ArkeyanSpyro3ds ssa_3ds)
     arkeyan_3ds_game(ArkeyanGiants3ds giants_3ds)
     arkeyan_3ds_game(ArkeyanSwapForce3ds swapforce_3ds)

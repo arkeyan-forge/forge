@@ -42,7 +42,7 @@ Arkeyan Launcher offers the step per game (`HdTexturesOffered`); Giants and SSA 
   Giants (IGA v8, IGZ v6) needed nothing new: `level_008_islandtown`, all 486 of the 486 dumped DXT textures of 32
   texels or more (2026-11-08) [V].
 - **The folders of a Wii U game** [SuperChargers Wii U]: the same archives, the pictures in the console's DXT1 and DXT5
-  tiled formats (`cafe_texture.h`, `ReadCafeRows`), untiled as `runtime/wiiu/surface/texture_cache.cpp` does (no byte swap),
+  tiled formats (`cafe_texture.h`, `ReadCafeRows`), untiled as `consoles/wiiu/surface/texture_cache.cpp` does (no byte swap),
   under the same names. Checked from the title to the start of `intro1`, 2026-12-25: all 369 of the 369 dumped DXT textures
   of 32 texels or more (the other 159 are BC5 normal maps, RGBA and small ones) [V].
 - **The disc** [Lux] (SSA): every `.str` stream (`levels/<name>/mission.str` and its hub stages, the UI streams) and
@@ -251,7 +251,7 @@ SHA-256 and licences in `THIRD_PARTY_NOTICES.md`) stayed in `private/hdtex/ml/`.
 - `tools/arkeyan-builder/hd_upscale.{h,cpp}`: classification, the pass, mips, the BC1/BC3 encoders.
 - `tools/arkeyan-builder/hd_textures.{h,cpp}`: sources (Alchemy pictures, `PicturesOf`; Lux packages, `LuxPicturesOf`;
   dump files), one texture to one pack file.
-- `runtime/host/art/lux_images.{h,cpp}`, `ForEachPackage`: every APKF texture package of a Lux stream, undecoded.
+- `common/host/art/lux_images.{h,cpp}`, `ForEachPackage`: every APKF texture package of a Lux stream, undecoded.
 - `tools/arkeyan-builder/main.cpp`, `HdTextures`: the step (one job per archive or stream, each with its own disc reader).
 - `runtime/host/texture_pack.cpp`: `textures-hd/` indexed before `textures/`.
 - `ArkeyanHdTexturesTest` (no game data): the kinds, the 2x (exact flat halves, monotonic edges sharp and painted, no overshoot, cut-out

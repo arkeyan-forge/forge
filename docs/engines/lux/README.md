@@ -29,9 +29,9 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 - **Portal and figures**: xam ordinals `0x4A1/0x4A2`, protocol version >= `0x011F` ([portal_title_side.md](portal_title_side.md)); tags are AES-128-ECB blocks with an MD5-derived key containing `" Copyright (C) 2010 Activision. All Rights Reserved. "` ([figures.md](../../runtime/host/figures.md)).
 
 ## Where the code is
-- [`engines/lux/`](../../../engines/lux/README.md): the class-**b** engine hooks (NGL guards, the heap free, the movie
+- [`games/spyros-adventure/lux/`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/README.md): the class-**b** engine hooks (NGL guards, the heap free, the movie
   player, light tiles, ultrawide targets), built when `ARKEYAN_GAME=ssa`.
-- [`games/ssa/`](../../../games/ssa/README.md): SSA's addresses (`addresses.h`), adapter, languages, portal prompt.
+- [`games/spyros-adventure/ssa/`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/README.md): SSA's addresses (`addresses.h`), adapter, languages, portal prompt.
 - The hook classes (Xbox, XDK, engine, game): [../../architecture/hooks.md](../../architecture/hooks.md).
 
 ## How to test it

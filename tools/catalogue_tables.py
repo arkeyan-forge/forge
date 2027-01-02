@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The toys and variants that SuperChargers' and Imaginators' own toy tables define and resources/collection/catalogue.json
+"""The toys and variants that SuperChargers' and Imaginators' own toy tables define and common/resources/collection/catalogue.json
 lacked: adds them (and corrects the ids the tables contradict), keeping every existing id and the file's order.
 
 usage: python3 -I tools/catalogue_tables.py [--check]

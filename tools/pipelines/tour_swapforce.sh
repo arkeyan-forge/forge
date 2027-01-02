@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Swap Force zone tour ([Alchemy] [SwapForce]; docs/runtime/gpu/pipeline_cache.md, games/swapforce/docs/status.md
+# The Swap Force zone tour ([Alchemy] [SwapForce]; docs/runtime/gpu/pipeline_cache.md, games/swap-force/swapforce/docs/status.md
 # "Zone tour"): every zone of the disc (tools/pipelines/swapforce_zones.py: the CZoneInfo names of zoneinfos.pak whose
 # map has a .pak) in a headless, silent run that starts a new game in that zone with ARKEYAN_LEVEL (engines/alchemy/zone.cpp),
 # Eruptor on the emulated portal, A every 2 s through the title and the menus, then walking, attacking and jumping.
@@ -7,7 +7,7 @@
 # Two story zones open with a movie played inside their intro cutscene (barrens/brn3, wildwoods/ww1): ARKEYAN_SKIP_MOVIES
 # cuts it to one frame and the cutscene never ends (a black screen), so they run with the movies on, TOUR_MOVIE_SECONDS
 # each (default 240), with A every 2 s to 70 s (the logos play: the title comes ~20 s later, and the walk's Y would open
-# the main menu's Legal screen; games/swapforce/docs/history.md, "Zone tour").
+# the main menu's Legal screen; games/swap-force/swapforce/docs/history.md, "Zone tour").
 #
 #   tools/pipelines/tour_swapforce.sh <Swap Force .iso> <work dir> [<zone>...]
 #
@@ -18,7 +18,7 @@
 # TOUR_KEEP=1; its pipelines.bin and game.log are kept in <work dir>/lists and logs). Writes <work dir>/summary.tsv (zone, opened (its .pak), draw-time
 # builds after it, faults, last frame s, median fps, max draws, verdict, mean brightness 0-255 of the frame 4 s before
 # the end: "black" below 6, that frame kept as <work dir>/logs/<zone>.ppm) and <work dir>/merged.bin; then:
-#   zstd -19 --rm <work dir>/merged.bin -o games/swapforce/pipelines/baseline.zst
+#   zstd -19 --rm <work dir>/merged.bin -o games/swap-force/swapforce/pipelines/baseline.zst
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -62,7 +62,7 @@ run() # <zone>: one run, its summary line on stdout
 }
 
 # A run that never opens its zone is run once more (TOUR_RETRY=0: never): new games sometimes stop at the save slots
-# (games/swapforce/docs/status.md, "Open problems").
+# (games/swap-force/swapforce/docs/status.md, "Open problems").
 mkdir -p "$work/logs"
 for zone in $zones; do
     name=${zone//\//_} dir="$work/runs/${zone//\//_}"
@@ -76,6 +76,6 @@ for zone in $zones; do
 done
 
 lists=()
-[[ -f "$root/games/swapforce/pipelines/baseline.zst" ]] && lists+=("$root/games/swapforce/pipelines/baseline.zst")
+[[ -f "$root/games/swap-force/swapforce/pipelines/baseline.zst" ]] && lists+=("$root/games/swap-force/swapforce/pipelines/baseline.zst")
 for zone in $zones; do [[ -f "$work/lists/${zone//\//_}.bin" ]] && lists+=("$work/lists/${zone//\//_}.bin"); done
 python3 -I "$root/tools/pipelines/merge_lists.py" "$work/merged.bin" "${lists[@]}"

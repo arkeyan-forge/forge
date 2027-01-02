@@ -2,8 +2,8 @@
 
 > **Purpose:** how are host pipelines keyed, listed, precompiled and waited for (`pipelines.bin`, the baseline, the D3D12 library)? · **Status:** current (2026-11-17) · **Tags:** [Xbox] [SSA] [Giants] [SwapForce] [TrapTeam] [Imaginators]
 
-Code: [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp) (`PipelineKey`, `PipelineRecord`, `LoadPipelineList`, `PrecompilePipelines`, `WaitForPipelineList`),
-[`gpu/d3d12_pipeline_cache.cpp`](../../../runtime/gpu/d3d12_pipeline_cache.cpp), [`games/ssa/pipelines/baseline.zst`](../../../games/ssa/pipelines/),
+Code: [`gpu/draw.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/draw.cpp) (`PipelineKey`, `PipelineRecord`, `LoadPipelineList`, `PrecompilePipelines`, `WaitForPipelineList`),
+[`gpu/d3d12_pipeline_cache.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/d3d12_pipeline_cache.cpp), [`games/spyros-adventure/ssa/pipelines/baseline.zst`](https://github.com/arkeyan-forge/spyros-adventure/tree/main/ssa/pipelines),
 [`tools/pipelines/`](../../../tools/pipelines/). Class **[Xbox]** (host) except the baseline content (**[SSA]**).
 
 ## Why
@@ -28,14 +28,14 @@ changes meaning bump `PipelineListVersion` and regenerate the baseline** (an old
 ## `pipelines.bin` (per player) and the baseline (built into the executable)
 
 - `pipelines.bin` (in `ARKEYAN_SAVE_DIR` or the app's pref path): 12-byte header **magic "SSAP", version, record size**, then records, appended the first time the game uses an unlisted pipeline.
-- **Baseline** `games/ssa/pipelines/baseline.zst`: same format, zstd-compressed (1.24 MB -> 26 KB), **1570 pipelines** (1566 from a tour of all 70 levels + 4 added by a later check; 119 vertex + 136 pixel shaders
+- **Baseline** `games/spyros-adventure/ssa/pipelines/baseline.zst`: same format, zstd-compressed (1.24 MB -> 26 KB), **1570 pipelines** (1566 from a tour of all 70 levels + 4 added by a later check; 119 vertex + 136 pixel shaders
   of the 1118), embedded by `gpu/embed.cmake` as `pipeline_baseline.h`, compiled in `gpu/game_inputs.cpp` (an object of the executable, not of `libArkeyanRecompGpu.a`, which is then the same bytes for every game: the kit shares it). **It holds render states and the XXH3 of shader containers only: no game content**; it cannot rebuild anything without the player's disc. It is
   the **one disc-derived artifact the user allowed to ship**. Baseline keys are not written to `pipelines.bin`.
 - `LoadPipelineList`: `pipelines.bin` first (what this player saw), then the baseline's keys it lacks. Log: `[gpu] pipeline list: N pipelines (A from pipelines.bin, B more of the baseline's C)`.
 - **Making the baseline**: `tools/pipelines/tour.sh <iso> <work dir> [figures] [parallel]` runs the fast recipe in **every level** (`ARKEYAN_LEVEL=<level>`, 70 of them: `level_000..046`, `level_hub` first stage,
   `challenge_level_000..031`, `pvp_level_001..010`, `dnftest`), a different figure per run, with presses (menus, B through the cutscene, then from 62 s: A, left stick in 4 directions, X, Y, B; pause menu at
   100-112 s), ~2 min 10 s per run, 2 in parallel (~80 min); each run's `pipelines.bin` is merged: `tools/pipelines/merge_lists.py <out> <lists...>` (first occurrence wins, run order);
-  then `zstd -19 --rm merged.bin -o games/ssa/pipelines/baseline.zst`. Coverage still grew at the end (last levels added 5-44 keys): rare effects, hub stages 2-6, bosses, other figures' upgraded attacks, the Toy Box screens
+  then `zstd -19 --rm merged.bin -o games/spyros-adventure/ssa/pipelines/baseline.zst`. Coverage still grew at the end (last levels added 5-44 keys): rare effects, hub stages 2-6, bosses, other figures' upgraded attacks, the Toy Box screens
   are built at draw time once and appended to the player's list. The Toy Box overlay and Bink movies use only the present pass.
 
 ## Building the list
@@ -69,9 +69,9 @@ The tours below are per game; a game the coverage harness runs can instead keep 
 3. Never ship `pipelines.bin` from a player's machine (it holds hashes of their disc's shaders: same as the baseline in principle, but only the baseline was approved).
 
 ## Giants [Alchemy] [Giants]
-- The loading wait is on `\level\<name>.arc` (Alchemy has no `mission*.str`), see `OpenFile`; the baseline is `games/giants/pipelines/baseline.zst`: **2363** pipelines (2026-10-27; 1575 from the first tour of 91 levels with `new_14.sky`, `tools/pipelines/tour_giants.sh`,
+- The loading wait is on `\level\<name>.arc` (Alchemy has no `mission*.str`), see `OpenFile`; the baseline is `games/giants/giants/pipelines/baseline.zst`: **2363** pipelines (2026-10-27; 1575 from the first tour of 91 levels with `new_14.sky`, `tools/pipelines/tour_giants.sh`,
   then 788 from tours with other figures: `TOUR_FIGURE=new:112:1206` (Tree Rex) and `new:105:1000` (Hot Dog) through the 23 story, hub and arena levels, one `level_200` run
-  for each of the 13 other Giants characters, merged with `merge_lists.py`). Results per level: `games/giants/docs/status.md`.
+  for each of the 13 other Giants characters, merged with `merge_lists.py`). Results per level: `games/giants/giants/docs/status.md`.
 - **Tour with several figures**: each figure draws with its own shaders and states; with only an SSA figure in the tour, a Giants figure built 17-145 pipelines
   at draw time per level (20-67 ms each on a cold Metal cache: the first-visit hitches). With the 2363 a figure no tour used (Bouncer) built 1-6 per level
   (was 23-102). Numbers: [renderer_threads.md](renderer_threads.md), "Giants (2026-10-27)". Figures still worth touring: SSA figures other than
@@ -80,7 +80,7 @@ The tours below are per game; a game the coverage harness runs can instead keep 
 - The tour needs `ARKEYAN_SAVE_DIR` to exist before the run (the list file is opened at the first draw).
 
 ## Swap Force [Alchemy] [SwapForce]
-- The baseline is `games/swapforce/pipelines/baseline.zst`: **738 pipelines** (14 KB; 2026-10-28). 711 from the zone tour
+- The baseline is `games/swap-force/swapforce/pipelines/baseline.zst`: **738 pipelines** (14 KB; 2026-10-28). 711 from the zone tour
   of 2026-10-27 (`tools/pipelines/tour_swapforce.sh`: the 195 zones of `zoneinfos.pak` with a `.pak`, 212 runs, each run's
   `pipelines.bin` merged: 686; then the 20 survival arenas in their mode and `brn3`, `ww1` with their movies: +25), then
   **27** from tours with other figures (2026-10-28, `TOUR_FIGURE`): the swapper Blast Zone (`new:2004,new:1004`) and
@@ -100,7 +100,7 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   once and appended to the player's list.
 
 ## Trap Team [Alchemy] [TrapTeam]
-- The baseline is `games/trapteam/pipelines/baseline.zst`: **658 pipelines** (12 KB; 2026-11-02), from 115 runs
+- The baseline is `games/trap-team/trapteam/pipelines/baseline.zst`: **658 pipelines** (12 KB; 2026-11-02), from 115 runs
   of `tools/pipelines/tour_trapteam.sh` merged with `merge_lists.py`: the 56 levels of the disc with Gusto (`new:450`,
   130 s each): 559; then 100 s runs with other figures: the swapper Blast Zone (`new:2004,new:1004`), the Giant Crusher
   (`new:102`), the mini Bop (`new:502`), the core Fling Kong (`new:452`), Gusto with a Water Trap holding its villain
@@ -120,7 +120,7 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   games' figures but Crusher and Blast Zone: built at draw time once and appended to the player's list.
 
 ## Imaginators [Alchemy] [Imaginators] [V]
-- The baseline is `games/imaginators/pipelines/baseline.zst`: **1631 pipelines** (29 KB; 2026-11-17), from one run of
+- The baseline is `games/imaginators/imaginators/pipelines/baseline.zst`: **1631 pipelines** (29 KB; 2026-11-17), from one run of
   `tools/regress/coverage_all.sh --games imaginators` with `COVERAGE_PIPELINES=<dir>` (each run's `pipelines.bin` kept
   as `<dir>/<game>/<entry>.bin`), merged with `merge_lists.py`, the zones first: the 10 story levels, the final battle,
   the Crash level, the 10 Sensei Realms, the hub, the overland map, five `pu_*` zones and the 12 race tracks (30 s each,
@@ -135,35 +135,35 @@ The tours below are per game; a game the coverage harness runs can instead keep 
 - Draw-time builds, empty list -> baseline (the same coverage entries run again, M1 Pro): the hub 292 -> **0**,
   `level_508` 279 -> 0, `level_509` 315 -> 0, `level_crash` 307 -> 1, the first Sensei Realm `ea_01` 245 -> 0, the race
   track `apa1` 277 -> 1; the 13 villains on the portal: 0.
-- SuperChargers has no baseline yet: the coverage needs a disc of the supported edition (`games/superchargers/game.txt`).
+- SuperChargers has no baseline yet: the coverage needs a disc of the supported edition (`games/superchargers/superchargers/game.txt`).
 
 ## SuperChargers, Wii U edition [Alchemy]
-- The baseline is `games/superchargers_wiiu/pipelines/baseline.zst`: **1121 pipelines** (2026-12-25), from short runs in the menus, the
+- The baseline is `games/superchargers/superchargers_wiiu/pipelines/baseline.zst`: **1121 pipelines** (2026-12-25), from short runs in the menus, the
   tunnel, `intro1`, `academy`, `nat1`, `nat2`, `sky1`, `dark1` and `mag1`, with Fiesta and the Crypt Crusher only: the other zones, the races
   and the other figures are still to tour. The scale is part of a key (the shadows' slope bias): most runs were at scale 2.
 - A Wii U game's program is configured with another `ARKEYAN_GAME`, so `ARKEYAN_PIPELINE_BASELINE=<file>` names the list (`tools/make_kit.sh` gives it).
 - The loading wait is in `engines/alchemy/wiiu/nova/zone.cpp` (`LoadMap`).
 
 ## Spyro's Adventure, Wii U edition [Alchemy]
-- The baseline is `games/ssa_wiiu/pipelines/baseline.zst`: **2168 pipelines** (2026-12-28), from a run in each level of the disc (`ARKEYAN_LEVEL`, 42 to 62 s, scale 2):
+- The baseline is `games/spyros-adventure/ssa_wiiu/pipelines/baseline.zst`: **2168 pipelines** (2026-12-28), from a run in each level of the disc (`ARKEYAN_LEVEL`, 42 to 62 s, scale 2):
   the story, the hub's stages, the heroic challenges, the arenas and the two mini-games, with another figure in each, so all of the first game's figures.
 - Draw-time builds in a level, empty list -> baseline: `Level_001_Castle` 162 -> **1**, `Level_Hub_stage3` 85 -> 0, `Challenge_Level_010` 113 -> 0. The list is ready
   0.1 s after the start (D3D12).
 
 ## Imaginators, Wii U edition [Alchemy]
-- The baseline is `games/imaginators_wiiu/pipelines/baseline.zst`: **2623 pipelines** (44 KB; 2026-12-28), from about 60 s in each zone of
-  [its status](../../../games/imaginators_wiiu/docs/status.md#the-zones) (the 12 race tracks up to the start line) and in the menus, with one figure a zone, at scale 2 and
+- The baseline is `games/imaginators/imaginators_wiiu/pipelines/baseline.zst`: **2623 pipelines** (44 KB; 2026-12-28), from about 60 s in each zone of
+  [its status](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators_wiiu/docs/status.md#the-zones) (the 12 race tracks up to the start line) and in the menus, with one figure a zone, at scale 2 and
   60 FPS; one level with two players. The other figures and the races are still to tour.
 - The loading wait is SuperChargers'.
 
 ## Swap Force, Wii U edition [Alchemy]
-- The baseline is `games/swapforce_wiiu/pipelines/baseline.zst`: **1096 pipelines** (19 KB; 2026-12-31), from about 12 s in each zone of
-  [its status](../../../games/swapforce_wiiu/docs/status.md#the-zones), with another figure or pair in each, the tutorial's fight, the menus and one run with two players, at
+- The baseline is `games/swap-force/swapforce_wiiu/pipelines/baseline.zst`: **1096 pipelines** (19 KB; 2026-12-31), from about 12 s in each zone of
+  [its status](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce_wiiu/docs/status.md#the-zones), with another figure or pair in each, the tutorial's fight, the menus and one run with two players, at
   scale 2 and 60 FPS. The other arenas' fights, the bosses and the far half of the levels are still to tour.
 - The loading wait is SuperChargers'.
 
 ## Trap Team, Wii U edition [Alchemy]
-- The baseline is `games/trapteam_wiiu/pipelines/baseline.zst`: **1288 pipelines** (22 KB; 2026-12-31), from about a minute in each level of
-  [its status](../../../games/trapteam_wiiu/docs/status.md#the-levels), with another figure in each, 15 s in each challenge, and the menus, at scale 2. The
+- The baseline is `games/trap-team/trapteam_wiiu/pipelines/baseline.zst`: **1288 pipelines** (22 KB; 2026-12-31), from about a minute in each level of
+  [its status](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam_wiiu/docs/status.md#the-levels), with another figure in each, 15 s in each challenge, and the menus, at scale 2. The
   arenas and the figures of the other games are still to tour.
 - Draw-time builds in a level, no list -> baseline: `level_312_starlands` 277 -> **0**. The list is ready 1.4 s after the start on an empty D3D12 cache.

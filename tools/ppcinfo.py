@@ -3,7 +3,7 @@
 Function starts come from XenonRecomp's ppc/ppc_func_mapping.cpp; a function spans up to the next start.
 
 usage: python3 -I tools/ppcinfo.py [--game giants] <command> [args]
-  --game <g>                another game's files: private/<g>/{image.bin,xexdump.txt,ppc/}, games/<g>/config/*_symbols.txt
+  --game <g>                another game's files: private/<g>/{image.bin,xexdump.txt,ppc/}, games/*/<g>/config/*_symbols.txt
   callers <addr|import>     functions that `bl` to an address or import thunk (e.g. VdSwap)
   callees <addr>            calls made by the function containing addr
   strings <addr>            C strings referenced (lis/addi pairs) by the function containing addr
@@ -27,7 +27,7 @@ class Program:
     def __init__(self, game=None):
         data = f"{ROOT}/private/{game}" if game else f"{ROOT}/private"
         ppc = f"{ROOT}/private/{game or 'ssa'}/ppc"
-        symbols = next(iter(glob.glob(f"{ROOT}/games/{game or 'ssa'}/config/*_symbols.txt")), "")
+        symbols = next(iter(glob.glob(f"{ROOT}/games/*/{game or 'ssa'}/config/*_symbols.txt")), "")
         self.image = open(f"{data}/image.bin", "rb").read()
         self.imports, self.sections = {}, []
         for line in open(f"{data}/xexdump.txt", encoding="latin-1"):

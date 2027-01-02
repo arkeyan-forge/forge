@@ -1,19 +1,19 @@
 # The in-game menu (F3), the problem report and where a crash happened
 
-> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, Portal, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
+> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, Portal, Online, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2027-01-01, 0.10.4: the Portal and Online pages) · **Tags:** [Xbox] [SSA] [Giants]
 
-Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
+Code: `runtime/host/gamemenu.h`, `consoles/xbox360/host/gamemenu.cpp` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
-`DrawAchievements`, `DrawCommands`, `DrawRail`, `DrawFps`), `toybox.cpp` (F3 and the pad chord), `runtime/thread.cpp` (`PrintGuestLocation`), `runtime/platform/platform_posix.cpp`
+`DrawAchievements`, `DrawCommands`, `DrawRail`, `DrawFps`), `toybox.cpp` (F3 and the pad chord), `consoles/xbox360/thread.cpp` (`PrintGuestLocation`), `runtime/platform/platform_posix.cpp`
 and `platform_win32.cpp` (the fault handlers), `runtime/host/commands.{h,cpp}` (the Commands page on launcher.ini) and each game's
-rows in `games/<id>/adapter.cpp` (`game::Adapter::inputRows`). Arkeyan Launcher's side: its `docs/support.md`, `launcher/game_keys.cpp`.
+rows in `games/*/<id>/adapter.cpp` (`game::Adapter::inputRows`). Arkeyan Launcher's side: its `docs/support.md`, `launcher/game_keys.cpp`.
 Check: `tools/regress/f3menu.sh`, `tools/regress/f3commands.sh`, `ArkeyanCommandsTest`.
 
 ## The menu
 
 Since 0.9.0 (2026-11-06, the owner's redesign "in the launcher's look"; the look: [ingame_ui.md](ingame_ui.md)) F3 opens a
 **side panel** on the right of the screen, the game visible on its left, and the panel opens **full screens beside a rail**:
-Toy Box, Achievements, Settings, Extras, Controls (the Commands page), Portal and Performance (the debug screen over the game). Every
+Toy Box, Achievements, Settings, Extras, Controls (the Commands page), Portal, Online and Performance (the debug screen over the game). Every
 behaviour of the old single menu is kept: the same settings, keys, saved values, log lines and report.
 
 | Open | Close |
@@ -50,7 +50,9 @@ can keep playing, but nothing will be saved.** The guest's game save becomes rea
 locally owned figures still retain their progress. Timeout or a lost connection has the same solo continuation;
 desync still ends the game. See [netplay.md](netplay.md#step-3-session-setup-game-side).
 
-In solo play **Play online** asks **Close the game and open Online in the launcher?** Confirmation writes
+In solo play **Play online** opens the **Online** page, below, when the launcher that started the game keeps rooms for it
+([netplay.md](netplay.md#the-room-in-the-games-menu-xbox)). Without one (a game started by hand, Android, a launcher before
+0.10.4) it asks **Close the game and open Online in the launcher?** Confirmation writes
 `<save dir>/open-online.txt`, containing the game id and one newline, and takes the normal quit-to-launcher path.
 A failed marker write keeps the game open and reports the failure.
 A game without online sessions (`Adapter::playOnline` false) has no such row.
@@ -66,17 +68,25 @@ Up and Down move (round the ends), A or Enter does the row, B or Esc closes; the
 it, a click does it. Toasts show on the left of the panel, over the game.
 
 **The pages beside the rail** (`Model::OpenPage`, `look::Page`): the rail on the left lists Toy Box, Achievements, Settings,
-Extras, Controls, Portal and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), then
+Extras, Controls, Portal, Performance and Online (the page shown is lit in the accent; Performance has a dot while the debug screen is on; Online only with a launcher that keeps rooms), then
 under a line **Report a problem** (the Report dialog over the page shown, so the Toy Box opened alone reaches it; not on a host
 with no F3 menu), the profile at its bottom; a click on a row opens it. **The pad** reaches it too (`Model::railFocus`): **Left** from a page's
 leftmost element (the Toy Box's first seat, grid column, search field or empty state; Achievements' first column; Controls'
 first column; a Settings row with no value to change, the others keep Left for their value) puts the focus ring on the rail's
-row of the page shown; **Up / Down** walk the eight rows, **A** opens one, **Right** or **B** give the focus back to the page,
+row of the page shown; **Up / Down** walk its rows, **A** opens one, **Right** or **B** give the focus back to the page,
 where it was (the Toy Box stays open); the page's own focus ring hides and the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
-after among Achievements, Settings, Extras, Controls and Portal (`look::PageStep`), except where they already mean something: the Toy Box's
+after among Achievements, Settings, Extras, Controls, Portal and Online (`look::PageStep`), except where they already mean something: the Toy Box's
 seats, Achievements' tabs. Performance turns the debug screen on (Compact) and goes back to the game to show it; on again, it
 turns it off.
+
+**Online** (`AddRoomRows`; which row shows when: `toybox/room_rows.h`) is a list like Settings. With no room: **Open a room**,
+**Join a room** (the keyboard page, filled with the clipboard's text when it can be a code), **Open my router** and
+**Cross-platform sessions**. In a room: **Your friend** (here, ready, their figures), **I'm ready** (asks first: the game
+closes at the start, and what it has not saved is lost), **Start** (host), **Your figures** (the Toy Box), **Copy the room
+code**, **Show the code** (off each time the page opens: a stream must not show it), **New code** while nobody is in,
+**Connection** and **Leave the room**. What went wrong, in the launcher's words, comes first in the focused row's help, and
+as a toast.
 
 **Settings** (`Screen::Settings`, `DrawSettings`, `Model::SettingsRows`): one list in sections (Game, Video,
 Audio, Toy Box, Debug; French Jeu, Vidéo, Audio, Toy Box, Débogage) as headings; the focused row shows its value as a stepper (the value between
@@ -158,7 +168,7 @@ in the grid (it scrolls by rows, `look::GridFirstRow`), the pointer moving onto 
 - **Master volume only.** The runtime mixes the game's audio into one stream before the host (`kernel/audio.cpp` →
   `HostAudioSubmit`); music and effects cannot be told apart, so there is no separate slider.
 - English and French by the game's text language (`toybox::L`).
-- The game's version (`games/<id>/game.txt`) is under the game's name at the panel's top with its console in front, "Arkeyan ·
+- The game's version (`games/*/<id>/game.txt`) is under the game's name at the panel's top with its console in front, "Arkeyan ·
   360-0.9.5" (360, Wii, WiiU or Android; `-o` in a session: [netplay.md](netplay.md)). For the eye only: what is compared or
   sent stays the plain version.
 - Every change is a log line (`[gamemenu] volume = 80`), so a report says what the player did. The settings file is read and
@@ -174,7 +184,7 @@ in the grid (it scrolls by rows, `look::GridFirstRow`), the pointer moving onto 
 ## Commands
 
 One row per action of the game, in Arkeyan Launcher's order and words (its Keyboard tab, `launcher/game_keys.cpp`; the French from its
-`lang/fr.txt`): each game lists its rows in `games/<id>/adapter.cpp` (`game::Adapter::inputRows`: the action, the English and French
+`lang/fr.txt`): each game lists its rows in `games/*/<id>/adapter.cpp` (`game::Adapter::inputRows`: the action, the English and French
 label, the pad button whose job it is). Columns (`menu.cpp` `Column`, `Model::CommandHeaders`; `DrawCommands` lays out as many as
 there are): the action, the **keyboard** key (the letter its place has on the keyboard's layout, the named keys in French when the
 game's text is), the **pad** button (Xbox 360 names; the button or buttons that do the row's job now), the **mouse** button
@@ -255,7 +265,7 @@ The **picture** of that moment goes beside the report, under the same name in `.
 menu, never the desktop (`gpu::RequestPicture`: the next presented image is read back once, saved off the GPU thread, at
 most 1920 wide). The Xbox (UWP) host writes no report, and the Android games that draw themselves have no such picture.
 
-The text is `logtext::Report` (`runtime/host/log_text.cpp`), the same as **Copy game log** here and in Arkeyan Launcher
+The text is `logtext::Report` (`common/host/log_text.cpp`), the same as **Copy game log** here and in Arkeyan Launcher
 ([launcher integration](../../release/launcher/README.md)), each thing said once:
 
 ```text
@@ -286,7 +296,7 @@ case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails 
 name or the host name.
 
 ### The verdict
-**Description** is what the log says of the problem (`runtime/host/log_verdict.cpp`, the same file in the launcher): one
+**Description** is what the log says of the problem (`common/host/log_verdict.cpp`, the same file in the launcher): one
 short technical line, with "(likely)" when it is the known cause of such lines rather than what a line says. **Also**: a
 second problem of another kind. **Reported**: the moment above, with the frame rate over the last 30 s. **Run before**: the
 crash of the run before this one; it comes first when the player reported nothing from the game.
@@ -326,15 +336,19 @@ pc 0x102720fa0 _Z11WaitForFlipj + 164 (...)
   those options still prints them. On a host thread (video, audio, the main loop) it says so.
 - **`[crash] guest function:`** (posix): the recompiled functions on the host stack, innermost first, from the symbol names
   (`sub_XXXXXXXX`, `__imp__sub_XXXXXXXX`, or the C++ mangling of one): `sub_822A95C0` is the guest function at 0x822A95C0 (look it
-  up in `games/<id>/` and the dump). "none named on the host stack" means the fault is in host code; "unknown (no symbol
-  names...)" means no frame was named at all, an executable without exported symbols. The Linux executable is linked with
-  `ENABLE_EXPORTS` for this (`ArkeyanCrashSymbolsTest`); before 0.9.10 every Linux report said "none named". The host stack
+  up in `games/*/<id>/` and the dump). The address always has 8 digits here; a Wii U symbol has 7
+  (`sub_2000048` is printed `sub_02000048`), which up to 0.10.3 was never named. "none named on the host stack" means the
+  fault is in host code; "unknown (no symbol names...)" means no frame was named at all, an executable without exported
+  symbols. On Linux every game's executable is linked with its functions exported for this (`arkeyan_crash_names`,
+  `cmake/Quality.cmake`; `ArkeyanCrashSymbolsTest`, and `tools/ci/kits.py` reads the kit's `link.args`): the Xbox 360 games since
+  0.9.10, the Wii, Wii U, 3DS and Android ones only after 0.10.3; without it a report says "none named". The host stack
   is the platform's own (`atos -o <executable> -l <base>`, or `addr2line -f -e <executable>` with the offsets, for raw
   addresses).
 - **Fatal errors**: `SIGABRT` is handled too, so `abort()` (a full system heap) gives the same
   block. Windows: the same `Fault (` block and `[crash] where:` from the unhandled-exception filter and `SIGABRT`; its frames are
   offsets in the executable, not symbol names, so there is no `guest function` line there (not run on Windows) [?].
 - **Test aid** `ARKEYAN_CRASH_TEST=fault|abort`: after the 400th flip the guest's render thread faults on a null pointer (or aborts).
+  Xbox 360 games only: the other hosts do not read it.
   `tools/regress/f3menu.sh` runs it, checks the three lines in the log, then checks that the next start's report carries them.
 
 ## Tests and shots
@@ -400,7 +414,7 @@ scene's size and the counts of their own modules); what those hosts do not count
 **The look** (approved by the owner, 2026-11-06, after Minecraft's F3 screen and Arkeyan Launcher's style): one line per stat on
 its own translucent strip (`15171C`), the key in grey Outfit, the value in white monospace (ImGui's own ProggyClean), grouped
 under headings in Bungee coloured with the running game's glow (Arkeyan Launcher's `StyleOf(game).glow`, `game::Accent()` in each
-`games/<id>/adapter.cpp`, lightened to a 4.5:1 contrast as the launcher does for Trap Team's red); the bottom boxes on
+`games/*/<id>/adapter.cpp`, lightened to a 4.5:1 contrast as the launcher does for Trap Team's red); the bottom boxes on
 `1E1E24`, bar tracks `26262C`, rules `3A3A42`. Left column: FRAME, GUEST, RENDER, AUDIO AND INPUT; right column, right-aligned:
 MACHINE, SESSION. Compact keeps fps, frame time, cap, output, level and game, and OS, CPU, GPU, GPU memory, RAM.
 In a session it adds `online 42 ms  3f  ok` (or `checking` before the first good hash checkpoint).

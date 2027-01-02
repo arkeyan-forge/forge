@@ -2,9 +2,9 @@
 
 > **Purpose:** which Horizon services does the host answer, and how? · **Status:** current (2026-12-29) · **Tags:** none
 
-Code: [`3ds/services.{h,cpp}`](../../../runtime/3ds/services.cpp) (the service manager, the stubs),
-[`3ds/ipc.h`](../../../runtime/3ds/ipc.h) (a request in the thread's IPC buffer) and one file per service. What they share:
-[`3ds/host.h`](../../../runtime/3ds/host.h) (`ctr::Host`). Test: `ArkeyanCtrKernelTest` (the kernel and the IPC).
+Code: [`3ds/services.{h,cpp}`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/services.cpp) (the service manager, the stubs),
+[`3ds/ipc.h`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/ipc.h) (a request in the thread's IPC buffer) and one file per service. What they share:
+[`3ds/host.h`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/host.h) (`ctr::Host`). Test: `ArkeyanCtrKernelTest` (the kernel and the IPC).
 
 ## The services
 `ConnectToPort("srv:")` gives the service manager; its `GetServiceHandle` makes each service once, by name. A request

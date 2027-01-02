@@ -4,12 +4,12 @@
 
 All in [`tools/`](../../../tools/) (run from the repository root). Python tools are run with **`python3 -I`** (isolated:
 no import from the current directory). `ppcinfo.py` reads SSA's files by default (`private/image.bin`,
-`private/xexdump.txt`, `private/ssa/ppc/ppc_func_mapping.cpp`, `games/ssa/config/SSA_symbols.txt`); with `--game <id>`
-another game's (`private/<id>/{image.bin,xexdump.txt,ppc/}`, `games/<id>/config/*_symbols.txt`).
+`private/xexdump.txt`, `private/ssa/ppc/ppc_func_mapping.cpp`, `games/spyros-adventure/ssa/config/SSA_symbols.txt`); with `--game <id>`
+another game's (`private/<id>/{image.bin,xexdump.txt,ppc/}`, `games/*/<id>/config/*_symbols.txt`).
 
 | Tool | What it does | Usage |
 |---|---|---|
-| `tools/xexdump` (C++, built by `prepare_game.sh` into `private/build-host-tools/tools/xexdump/xexdump`) | decrypts/decompresses a XEX through XenonUtils, writes the loaded image `<out>/image.bin`, prints the layout | `xexdump default.xex <out dir> > xexdump.txt`. Output lines: `base 0x82000000 size 0x00D40000 entry 0x822DF400`, `section <name> <base> <size> flags N`, `import 0x<addr> <name>` (e.g. `__imp__VdSwap`). Everything else reads this file |
+| `tools/recompilers/xexdump` (C++, built by `prepare_game.sh` into `private/build-host-tools/tools/recompilers/xexdump/xexdump`) | decrypts/decompresses a XEX through XenonUtils, writes the loaded image `<out>/image.bin`, prints the layout | `xexdump default.xex <out dir> > xexdump.txt`. Output lines: `base 0x82000000 size 0x00D40000 entry 0x822DF400`, `section <name> <base> <size> flags N`, `import 0x<addr> <name>` (e.g. `__imp__VdSwap`). Everything else reads this file |
 | `tools/shaders/xdvdfs.py` | list/extract files from an Xbox 360 ISO (read-only), XDVDFS partition offsets `0x0, 0x2080000, 0xFD90000, 0x18300000` | `xdvdfs.py <iso>` lists; `xdvdfs.py <iso> <outdir> /default.xex /shaders.lsa ...` extracts |
 | `tools/ppcinfo.py [--game <id>]` | static queries over the dumped image without symbols (function starts from `ppc_func_mapping.cpp`; a function spans to the next start; names from `SSA_symbols.txt` and imports) | `callers <addr\|import>` (functions that `bl` to an address or import thunk, e.g. `VdSwap`); `callees <addr>`; `strings <addr>` (C strings referenced by `lis/addi` pairs); `dis <addr> [count]` (capstone; no VMX128); `asm <addr>` (XenonRecomp's own disassembly, handles VMX128); `find-string <text>` (functions referencing strings that contain text) |
 | `tools/xmatch.py` | matches another game's functions against SSA's (reference tree = a checkout with SSA's `private/`): `callgraph` (seeded by imports), `shape` (instruction-shape similarity), `offsets` (D-form displacements that moved, e.g. the D3D device's) | `xmatch.py <reference tree> <game> callgraph\|shape\|offsets ...` (usage in its header) |

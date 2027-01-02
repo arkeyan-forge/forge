@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trap Team's part of resources/collection/catalogue.json, from the game's own tables.
+"""Trap Team's part of common/resources/collection/catalogue.json, from the game's own tables.
 
 usage: python3 -I tools/trapteam_catalogue.py [<toy_tables.json>]     (default private/trapteam/toy_tables.json,
        made by `python3 -I tools/toy_tables.py <Trap Team disc>`); rewrites the catalogue in place.
