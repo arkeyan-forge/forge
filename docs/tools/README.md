@@ -15,7 +15,7 @@ from the disc to a running port: [toolchain/README.md](toolchain/README.md).
 | **XenonRecomp** (hedge-dev, MIT) | PPC -> C++ (`private/<id>/ppc/`, ~160 MB for SSA, from the player's disc) | `thirdparty/XenonRecomp` + [`patches/xenonrecomp.patch`](../../patches/xenonrecomp.patch); [toolchain/xenonrecomp.md](toolchain/xenonrecomp.md) |
 | **XenosRecomp** (squidbus fork 4906992, MIT) | Xenos shaders -> MSL / SPIR-V / signed DXIL | `thirdparty/XenosRecomp` + [`patches/xenosrecomp.patch`](../../patches/xenosrecomp.patch); [toolchain/xenosrecomp.md](toolchain/xenosrecomp.md) |
 | **plume** (MIT, pinned e48a55b) | RHI: Metal, Vulkan, D3D12 | `thirdparty/plume` + `patches/plume.patch`, `patches/plume_queue_order.patch`; [../runtime/gpu/plume_backends.md](../runtime/gpu/plume_backends.md) |
-| `tools/xexdump` | XEX sections, imports, the loaded `image.bin` | built into `private/build-host-tools`; [toolchain/analysis_tools.md](toolchain/analysis_tools.md) |
+| `tools/recompilers/xexdump` | XEX sections, imports, the loaded `image.bin` | built into `private/build-host-tools`; [toolchain/analysis_tools.md](toolchain/analysis_tools.md) |
 | `tools/find_switch_tables.py` | switch tables + extra `functions` (packed leaves) | [toolchain/xenonrecomp.md](toolchain/xenonrecomp.md) |
 | `tools/sigmatch/sigmatch.py` | find SSA's hooks in another build by masked signature | [toolchain/sigmatch.md](toolchain/sigmatch.md); inventory [`docs/giants/ssa_hooks.json`](../giants/ssa_hooks.json) (metadata only) |
 | `tools/ppcinfo.py` (`--game <id>`), `tools/xmatch.py` | disassembly queries; match functions of another game against SSA's | [toolchain/analysis_tools.md](toolchain/analysis_tools.md) |
@@ -26,7 +26,7 @@ from the disc to a running port: [toolchain/README.md](toolchain/README.md).
 | `tools/xbox/` | UWP packaging (paused) | [`tools/xbox/README.md`](../../tools/xbox/README.md) |
 | `tools/regress/kit_isolation.sh` | a kit-built game (Arkeyan-Builder, then the app) writes only in scratch folders | [../getting-started/testing.md](../getting-started/testing.md) |
 | `tools/test_all.sh`, `tools/regress/` | the regression harness, both games | [../getting-started/testing.md](../getting-started/testing.md) |
-| `tools/pipelines/` (`tour.sh`, `tour_giants.sh`, `tour_summary.py`, `merge_lists.py`; [SSA] `tour_ssa_story.sh` + `story_summary.py`, the story tour, and `ssa_ending.sh`, the ending and credits: [games/ssa/docs/status.md](../../games/ssa/docs/history.md#story-tour-2026-10-28-ssa-v)), `tools/perf/` (`level_run.sh`, `frames.py`) | pipeline baseline from a level tour; the SSA story tour; frame times | [../runtime/gpu/pipeline_cache.md](../runtime/gpu/pipeline_cache.md), [../porting/debugging.md](../porting/debugging.md) |
+| `tools/pipelines/` (`tour.sh`, `tour_giants.sh`, `tour_summary.py`, `merge_lists.py`; [SSA] `tour_ssa_story.sh` + `story_summary.py`, the story tour, and `ssa_ending.sh`, the ending and credits: [games/spyros-adventure/ssa/docs/status.md](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/history.md#story-tour-2026-10-28-ssa-v)), `tools/perf/` (`level_run.sh`, `frames.py`) | pipeline baseline from a level tour; the SSA story tour; frame times | [../runtime/gpu/pipeline_cache.md](../runtime/gpu/pipeline_cache.md), [../porting/debugging.md](../porting/debugging.md) |
 | `tools/arkeyan-builder/`, `tools/make_kit.sh`, `tools/kit_scan.sh` | the player-side build driver, the kit, the kit's hygiene scan | [arkeyan-builder.md](arkeyan-builder.md), [../release/launcher/kit_contract.md](../release/launcher/kit_contract.md) |
 | `tools/android/` | the arm64 Android toolchain and kit, the toolchain test app, the runtime's tests and display check on a device | [../release/launcher/android.md](../release/launcher/android.md) |
 | `tools/arkeyan-builder/edition*`, `fingerprint*` (`--edition-report`), `tools/editions/from_report.py` | the edition finder: a disc's report, header-only editions accepted, a disc's addresses by fingerprints | [edition_finder.md](edition_finder.md) |
@@ -40,7 +40,7 @@ from the disc to a running port: [toolchain/README.md](toolchain/README.md).
 ## Where the code is
 `tools/` (scripts and host tools), `thirdparty/{XenonRecomp,XenosRecomp,plume}` (submodules) with our changes in
 `patches/` (applied by the root `CMakeLists.txt` at configure time), each game's XenonRecomp config in
-`games/<id>/config/` ([`SSA.toml`](../../games/ssa/config/SSA.toml), [`Giants.toml`](../../games/giants/config/Giants.toml)).
+`games/*/<id>/config/` ([`SSA.toml`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/config/SSA.toml), [`Giants.toml`](https://github.com/arkeyan-forge/giants/blob/main/giants/config/Giants.toml)).
 
 ## How to test it
 - After a change to a patch: reset the submodules (`git -C thirdparty/{plume,XenosRecomp,XenonRecomp} checkout -- .`),

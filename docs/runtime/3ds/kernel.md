@@ -2,13 +2,13 @@
 
 > **Purpose:** how does a translated 3DS program start on the host, and what does each system call get back? · **Status:** current (2026-12-29) · **Tags:** none
 
-Code: [`3ds/kernel.{h,cpp}`](../../../runtime/3ds/kernel.cpp) (the system calls),
-[`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (a game's program). Test: `ArkeyanCtrKernelTest`. The services the
+Code: [`3ds/kernel.{h,cpp}`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/kernel.cpp) (the system calls),
+[`3ds/main.cpp`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/main.cpp) (a game's program). Test: `ArkeyanCtrKernelTest`. The services the
 program asks for: [services.md](services.md).
 
 ## Running it
 ```sh
-build/tools/armrecomp/ArkeyanArmRecomp --3ds private/3ds/<id>/code.bin private/3ds/<id>/exheader.bin private/3ds/<id>/arm
+build/tools/recompilers/armrecomp/ArkeyanArmRecomp --3ds private/3ds/<id>/code.bin private/3ds/<id>/exheader.bin private/3ds/<id>/arm
 cmake -B build -DARKEYAN_SSA_3DS_ARM_DIR=$PWD/private/3ds/ssa_3ds/arm && ninja -C build ArkeyanSpyro3ds
 build/ArkeyanSpyro3ds <decrypted game.3ds, .cci, .cia or .cxi>
 ```

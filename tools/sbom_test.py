@@ -39,6 +39,11 @@ class SbomTest(unittest.TestCase):
         self.assertEqual(sbom.submodules("-" + "d" * 40 + " gone\n", lambda folder: ""),
                          [("gone", "d" * 40, "NOASSERTION")])
 
+    def test_relative_address(self):
+        forge = "https://github.com/arkeyan-forge/forge.git"
+        self.assertEqual(sbom.absolute("../giants.git", forge), "https://github.com/arkeyan-forge/giants.git")
+        self.assertEqual(sbom.absolute("https://example.org/lib.git", forge), "https://example.org/lib.git")
+
     def test_document(self):
         for path in ("tools/pins.env", "tools/ffmpeg/build.sh", "tools/linux/kit.Dockerfile"):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)

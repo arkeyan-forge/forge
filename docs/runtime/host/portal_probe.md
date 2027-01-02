@@ -7,7 +7,7 @@ tries to open and query each one, prints the result as JSON lines on **stdout**,
 image, opens no window, reads no settings that matter and writes no log file. It takes about 1 s per portal found and write
 method (each query waits up to 1 s for an answer), and well under 1 s with none.
 
-Code: `PortalProbeMain()` in `runtime/host/portal.cpp`, `ProbeHidPortals()` in `host/portal_hid.cpp`,
+Code: `PortalProbeMain()` in `consoles/xbox360/host/portal.cpp`, `ProbeHidPortals()` in `host/portal_hid.cpp`,
 `ProbeUsbPortals()` in `host/portal_usb.cpp`.
 
 ## For a person: the block on stderr

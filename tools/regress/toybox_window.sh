@@ -128,7 +128,7 @@ for game in "${games[@]}"; do
                  trap=$(ls "$root/$traps" | head -1); mv "$root/$traps"/* "$r/collection/"; rm -rf "${root:?}/$traps"
              fi
              extra="2:$trap:Trap" ;;
-        superchargers) # its intro reads the vehicle at ~182 s and the Skylander at ~196 s (games/superchargers/docs/toybox.md):
+        superchargers) # its intro reads the vehicle at ~182 s and the Skylander at ~196 s (games/superchargers/superchargers/docs/toybox.md):
              # both are put on from the window at the start, the rest once it plays.
              press=$(awk 'BEGIN { for (t = 60; t <= 236; t += 4) printf "%sa:%d", (t > 60 ? "," : ""), t }')
              env_extra=""; t0=215; secs=300; k=2; p2=2; first="1:put 1 crypt.sky|3:put 0 fiesta.sky"

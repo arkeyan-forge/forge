@@ -2,7 +2,7 @@
 
 > **Purpose:** how SSA's binary is laid out and how to find a function without symbols · **Status:** current (2026-10-26) · **Tags:** [Lux] [SSA] [Xbox]
 
-Class **[SSA]** for addresses; the *method* is **[Lux]** **[Xbox]**. Detail: [engine_notes.md](engine_notes.md) §1 and §3.1, `games/ssa/config/SSA_symbols.txt`.
+Class **[SSA]** for addresses; the *method* is **[Lux]** **[Xbox]**. Detail: [engine_notes.md](engine_notes.md) §1 and §3.1, `games/spyros-adventure/ssa/config/SSA_symbols.txt`.
 
 ## Sections of SSA's `default.xex` (image base `0x82000000`, size `0xD40000`, entry `0x822DF400`)
 
@@ -24,7 +24,7 @@ Recompiled code: ~160 MB of generated C++ (`private/ssa/ppc/`), 123 objects, 928
 
 ## Naming without symbols
 
-- **The project rule: never use the leaked Aug 2011 prototype PDBs** (user decision). Names in `games/ssa/config/SSA_symbols.txt` (139 lines) come from evidence (strings, call graphs, register writes); `?` marks uncertain ones.
+- **The project rule: never use the leaked Aug 2011 prototype PDBs** (user decision). Names in `games/spyros-adventure/ssa/config/SSA_symbols.txt` (139 lines) come from evidence (strings, call graphs, register writes); `?` marks uncertain ones.
 - **MSVC RTTI is present**: **1087** `.?AV` / `.?AU` names: 762 in namespace `lux`, 186 global, 65 `ltl2` (the engine's template library), 41 `XAI`, 5 `GameStats`, 4 `AK` (Wwise). Global classes include the NGL scene nodes
   (`nglDebugLineNode`, `nglDummyRenderNode`, `nglStringNode`, `nglMorphGeometryShaderNode`, `nglFXShaderNode`, `nglEmptyShader`, `nglFXShader`, `nglGeometryShader`, `nglFXSasRenderer`) and the UI (`apsRectangleNode`, `apsColorUVARectangleNode`,
   `apsUVARectangleRenderer`, `apsAngleTrackElementYAction`, `apsBillboardNode`), `bdSingletonRegistryImpl`. **RTTI -> vtables -> virtual functions is the fastest way to name engine code** (a 10-line regex over `image.bin`).

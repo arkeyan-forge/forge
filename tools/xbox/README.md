@@ -2,7 +2,7 @@
 
 > **Purpose:** how is SSA built, packaged, installed and debugged on an Xbox in Dev Mode? · **Status:** current (2026-10-26); the Xbox port is paused (last run 2026-10-23) · **Tags:** [Xbox] [SSA]
 
-The Xbox build is a UWP app: the same runtime as on PC and Mac, with its own host (`runtime/host/uwp`): a D3D12 swap
+The Xbox build is a UWP app: the same runtime as on PC and Mac, with its own host (`consoles/xbox360/host/uwp`): a D3D12 swap
 chain on the app's window, the gamepad through Windows.Gaming.Input, sound through XAudio2. It is installed on a retail
 Xbox One or Xbox Series X|S switched to **Dev Mode**, as one signed `.msix` package that holds the executable **and
 your disc image** (`game.iso`, about 8.7 GB, stored uncompressed). One x64 package serves both consoles (the code

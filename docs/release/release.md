@@ -13,7 +13,7 @@ the licences in [licensing.md](licensing.md).
   machine"; prebuilt translated code would be a derivative of copyrighted code with real exposure (similar projects are
   tolerated; tolerance is not a licence). The launcher ships the open runtime, XenonRecomp, the per-game config and
   gets a compiler; the first build takes 5-45 min and happens once.
-- The pipeline baseline (`games/<id>/pipelines/baseline.zst`: hashes and render states only) is the one disc-derived
+- The pipeline baseline (`games/*/<id>/pipelines/baseline.zst`: hashes and render states only) is the one disc-derived
   artifact the user allowed to ship.
 - The leaked 2011 prototype PDBs are not used (user decision). No outside code: Xenia, Unleashed Recompiled,
   Dolphin, RPCS3 and every other project are read-only references; the Xenia-derived (BSD-3) parts already in `runtime/`

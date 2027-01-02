@@ -4,7 +4,7 @@
 
 **Every address here is SSA's** (`default.xex` sha256 `e195f513...`). Use them as *clues*, never as values for another game: re-find each one with the method in [binary_layout.md](binary_layout.md) or `tools/sigmatch` ([../toolchain/sigmatch.md](../../tools/toolchain/sigmatch.md)).
 Status: `[V]` verified (static analysis, runtime log/capture, test or measured run), `[?]` lead. D3D functions and the device layout are in [../gpu/d3d9ltcg_device.md](../../runtime/gpu/d3d9ltcg_device.md); the hooks (what we override) in [../toolchain/sigmatch.md](../../tools/toolchain/sigmatch.md).
-Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config/SSA_symbols.txt`; the second table adds rows found in the code and the port notes.
+Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/spyros-adventure/ssa/config/SSA_symbols.txt`; the second table adds rows found in the code and the port notes.
 
 | Address | Name / role | Status |
 |---|---|---|
@@ -25,7 +25,7 @@ Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config
 | 0x82631098 | nglSceneTraverse (patched: skip when 0x82BB4F4C == 0) | [V] |
 | 0x822895E0 | nglRenderListSubmit (patched: skip null list) | [V] |
 | 0x8262D690 | nglPresent | [V] |
-| 0x82677DE0 | Ui_ReadPads: the UI copies the pads' buttons into its manager, once a frame (hooked: the menu pointer, `games/ssa/menus.cpp`) | [V] |
+| 0x82677DE0 | Ui_ReadPads: the UI copies the pads' buttons into its manager, once a frame (hooked: the menu pointer, `games/spyros-adventure/ssa/menus.cpp`) | [V] |
 | 0x82C590B0 | the UI manager (`sub_8220CB68`): its nine menus at +368; a page's focus logic `sub_8267FEC0` | [V] |
 | 0x8262D540 | nglResolveTiles | [V] |
 | 0x82631EA8 | sets present interval 2 | [V] |

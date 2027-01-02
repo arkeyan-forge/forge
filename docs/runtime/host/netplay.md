@@ -1,6 +1,6 @@
 # Online play (0.10.0): netplay in input lockstep
 
-> **Purpose:** how two players, each on his own computer with his own portal and Skylanders, play one game together online, and what the runtime must change to make that possible? · **Status:** design; step 0a and 0b probes implemented and measured on SSA and Giants (the guest scheduler is next) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
+> **Purpose:** how two players, each on his own computer with his own portal and Skylanders, play one game together online, and what the runtime must change to make that possible? · **Status:** current (2027-01-01): sections 1 to 8 are the design of 2026-11-08, the steps after them what was built · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
 
 The owner's decision of 2026-11-04 (free exploration) stays the long-term goal; 0.10.0 is its first step, with
 the game's shared camera.
@@ -117,7 +117,8 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
   real portal, the game and version check, the round trip and the input delay, the host's settings that will apply, a
   Ready button each; the host starts. Both games start; the launcher shows "Online with <pseudo>" while it runs.
 - F3 in game: an **Online** row: the other player's pseudo, ping, delay, state hashes OK, **Leave the session**. Starting a
-  session from F3 restarts the game into the lobby (a session starts from launch).
+  session from F3 restarts the game (a session starts from launch); since 0.10.4 the room is in F3 too,
+  [below](#the-room-in-the-games-menu-xbox).
 - Every text in the launcher's ten languages; pad, keyboard and mouse navigation, as the rest of the launcher.
 
 ## 7. Risks
@@ -158,7 +159,7 @@ probe, not online play or proof of determinism. The cooperative guest scheduler 
 are the next step; the remaining sources in section 3 still need an audit.
 
 [V] Each `WaitForFlip` starts the next numbered frame (first: 1), advances by the blanks the frame is shown for / 60
-seconds (`FlipBlanks`, `runtime/kernel/frame_limiter.h`: the present interval as the fps limit shows it; immediate counts
+seconds (`FlipBlanks`, `consoles/xbox360/kernel/frame_limiter.h`: the present interval as the fps limit shows it; immediate counts
 as 1), updates the time-stamp bundle and latches every XAM user. System time starts at
 2026-01-01 00:00 UTC (FILETIME); `mftb` and the reported performance frequency use 49.875 MHz. Each host thread has
 its own per-read tick, reset on observing a new frame; reads remain monotonic through long busy waits. Rebuild the
@@ -179,7 +180,7 @@ connected pads), with one log line. Reads before the first flip return neutral, 
 states are decoded. The unit test includes 10,000 fixed-seed random malformed buffers.
 
 [V] Hash coverage: every current allocation in the virtual 4K, virtual 64K and physical heaps, and each mapped PE
-section with the writable characteristic. The executable is mapped by `runtime/loader.cpp`; the probe reads its
+section with the writable characteristic. The executable is mapped by `consoles/xbox360/loader.cpp`; the probe reads its
 mapped section table, without reopening the disc. Blocks end at 64 KiB guest address boundaries or allocation/section
 ends. The multiply-xor hash packs eight bytes per word and includes addresses, sizes of included bytes and heap
 identities in the total. Fully skipped blocks disappear. The block list is reused; each heap's allocation list is copied once per frame (a debug probe). Timing includes enumeration, hashing and output. [?] These are unsynchronised observations of running
@@ -209,7 +210,7 @@ python3 -I tools/netplay/hash_diff.py "$probe/a.hash" "$probe/b.hash"
 python3 -I tools/netplay/hash_diff.py --self-test
 ```
 
-[V] `runtime/main.cpp` and the UWP entry point end with `std::_Exit` (static destructors never run), so both call
+[V] `consoles/xbox360/main.cpp` and the UWP entry point end with `std::_Exit` (static destructors never run), so both call
 `netplay::Finish()` first: it closes the probe files and logs the hash timing once. Hash files are flushed every
 frame, so a crash keeps every complete frame, without the timing line.
 
@@ -622,7 +623,8 @@ figures keep the normal handoff.
 Every session end writes `<ARKEYAN_SAVE_DIR>/online-ended.txt` as `reason=<code>`, including solo continuation: **quit**
 for a peer's leave, **timeout** for a timeout or lost connection, **desync** for a failed repair. Startup refusal and
 other end codes remain `protocol`, `game`, `image`, `runtime`, `platform`, `fps`, `seats`, `password`, `transport` and `invalid`. Setup removes a stale end
-marker. In solo F3, **Play online** confirms before writing `<save dir>/open-online.txt` (the game id and newline)
+marker. In solo F3, **Play online** opens the room's page ([below](#the-room-in-the-games-menu-xbox)) or, without a
+launcher that keeps rooms, confirms before writing `<save dir>/open-online.txt` (the game id and newline)
 and posting the normal quit event, so the launcher can open this game's Online page.
 
 [V] Tests were added before implementation, failing first against the missing protocol, statistics, continuation,
@@ -723,7 +725,7 @@ then equal to frame 3000, every kernel header equal to its object; `dschedule` a
 
 The host of a session, once its password checks, chooses the bytes a repair writes into the joiner's guest memory, so
 a repair is a write by a remote player. It can reach only the blocks this computer hashes, at addresses this computer
-computes (`ListBlocks`, `runtime/netplay/runtime.cpp`):
+computes (`ListBlocks`, `consoles/xbox360/netplay/runtime.cpp`):
 
 | Source | Guest range | What is in it |
 |---|---|---|
@@ -869,7 +871,7 @@ back and they differed again. Lux's light tile job (`sub_821404D8`, the "ZtoLOD"
 that the runtime writes back from the host GPU ([level_frame_lightprepass.md](../../engines/lux/level_frame_lightprepass.md)),
 and two GPUs round its last bits differently. Its depth (4 KB a tile), its outputs (a class byte and two floats a
 tile, read by the sun's tile draws) and its threads' stack frames are marked render-only from the job's hook
-(`engines/lux/light_tiles.cpp`), at the same guest point on both computers, and taken into the hash's skips at the
+(`games/spyros-adventure/lux/light_tiles.cpp`), at the same guest point on both computers, and taken into the hash's skips at the
 next frame. Proof on one Mac: with one depth bit in 61 flipped on the guest (`ARKEYAN_NETPLAY_TEST_DEPTH_NOISE=1`, a
 session test), the title menu desynced at frame 60 and ended at 120 before; after, five minutes played in `level_027`
 (thousands of changed texels a frame, four figure changes) kept 275 checkpoints equal without a repair.
@@ -923,7 +925,7 @@ pairs never did. A trace build's store watch names the writer: `sub_828F3C18` an
 two globals every frame (`sub_8215A890`), from a stack object that `sub_829025D0` fills only in part. One word of each
 copy is the stack's leftover, different from one run to the next (an ASCII fragment in one run, a small integer in the
 other), and nothing reads it. `game::Adapter::stateCheckSkips` leaves such words out of the state check, logged as `[netplay] left out of
-the state check (the game's uninitialised copies)`; SSA lists those two (`games/ssa/addresses.h`). With them out, 5 sessions of the x86-64 pair
+the state check (the game's uninitialised copies)`; SSA lists those two (`games/spyros-adventure/ssa/addresses.h`). With them out, 5 sessions of the x86-64 pair
 kept every checkpoint equal (91 to 94 each, no repair). Why the stack
 differs (a callback run at another depth, a host write) is not known: a game that reads such a word would go apart for
 real, which the state check would then show elsewhere.
@@ -1009,7 +1011,7 @@ held both sides 33 ms and the whole test took 117 s instead of 64. Every 30 s of
 never an address: `[netplay] link: round trip 48 ms (40 to 70), input delay 3, sent 2400 packets and 450 KB,
 received 2410 and 452 KB, lost 3, waited 25 ms in 1800 frames (30 s)`.
 
-[V] **An online game in the log.** Its Summary has an Online part (`logtext::Online`, `runtime/host/log_text.cpp`), read
+[V] **An online game in the log.** Its Summary has an Online part (`logtext::Online`, `common/host/log_text.cpp`), read
 from these lines, with frame numbers so two players' logs can be laid side by side:
 - `[netplay] start:` host or guest, version, system, frame rate; `[netplay] room` the launcher's room and path
   (`ARKEYAN_NETPLAY_ROOM`).
@@ -1046,7 +1048,7 @@ Trap Team present at every blank (interval 1), and at a 30 FPS limit the runtime
 frame, while each frame stayed two blanks on screen. The games step by the time they measure, so they ran at half
 speed, and the sound was granted half its periods; both games went the same way, so every checkpoint stayed equal and
 the matrix passed. The clock and the audio now follow the blanks the frame is shown for (`FlipBlanks`,
-`runtime/kernel/frame_limiter.h`, checked in `ArkeyanFrameLimiterTest`); at 60 nothing changes, nor for the games that
+`consoles/xbox360/kernel/frame_limiter.h`, checked in `ArkeyanFrameLimiterTest`); at 60 nothing changes, nor for the games that
 ask for interval 2 at 30. Measured on a Windows PC (two kit-built games, offscreen, `netplay_matrix.sh clean`, the same
 presses in guest time):
 
@@ -1081,12 +1083,12 @@ mid-session.
 them, each fixed:
 - **The button pictures.** These games copy their buttons from two pictures in guest memory into every string they
   compose, and the runtime redrew those pictures for each player's pad from a host thread on the wall clock
-  (`glyphs::MemoryImage`, `WatchImages` in `runtime/host/glyphs.cpp`). With the host's buttons drawn for a PlayStation
+  (`glyphs::MemoryImage`, `WatchImages` in `consoles/xbox360/host/glyphs.cpp`). With the host's buttons drawn for a PlayStation
   pad (`--host-env ARKEYAN_GLYPHS_SCRIPT=ps5:8`), a Swap Force session differed at its first two checkpoints and repaired
   six blocks (`acc40000` to `acc70000`, `acd60000`, `acd70000`: the pictures and the strings made from them). Online the
   thread does not run and the press-Start prompts keep their word (`engines/alchemy/prompt_text.cpp`): both players see
   the game's own Xbox 360 buttons, whatever their pad.
-- **Swap Force's head-turn gain** at 60 FPS (`games/swapforce/look_at.cpp`) timed its calls on the host's clock; online it
+- **Swap Force's head-turn gain** at 60 FPS (`games/swap-force/swapforce/look_at.cpp`) timed its calls on the host's clock; online it
   counts guest time, as a hook that changes the game must ("Trap Team" above). No session differed from it here (one
   without the change kept 177 checkpoints equal at 60 FPS).
 - **A job wait that never handed over** (SuperChargers, Imaginators). A thread waiting for its jobs to end helps the job
@@ -1238,6 +1240,25 @@ and 7.7 ms (scale 1 and 2). Alone at scale 1 the render thread waited 4.6 ms a f
 
 Not measured yet: two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
 refreshes), the other five games.
+
+## The room in the game's menu [Xbox]
+
+F3 > Online opens or joins a room without the launcher's window. The launcher that started the game keeps the room (its
+`Lobby`, its router request, its codes); the game draws it and sends what the player does.
+
+- **The link** (`host/room_link.h`, the same file in the launcher): the launcher listens on the loopback and gives the game
+  `ARKEYAN_ROOM_LINK="<port> <token>"`; `roomclient` (`host/room_client.h`, one thread) connects and says hello with the
+  version, the token and the game's id. Refused or dropped, the page goes and "Play online" quits to the launcher as
+  before. An online session gets no link: its room is over.
+- **The messages**: the game sends actions (`host`, `join`, `leave`, `ready`, `start`, `newcode`, `router`, `cross`); the
+  launcher sends the whole room each time it changes, toasts, and `open` when the page must show by itself (a room set up
+  again after a session).
+- **The start**: the host's launcher closes its game, reads the save, the figures and the settings again and sends them if they
+  changed, then starts the session; the guest's closes its game on the host's start. So the session has what the
+  player last saved. What the game had not saved is lost, which "I'm ready" says.
+- **The room closes** when the game quits with nothing started.
+
+`ArkeyanRoomLinkTest`: the messages both ways, a refused version, a dropped connection, which rows show.
 
 ## Testing a bad network
 

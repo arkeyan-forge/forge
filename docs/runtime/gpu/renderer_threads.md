@@ -2,8 +2,8 @@
 
 > **Purpose:** how is the host renderer threaded and cached, and what did the performance work find? · **Status:** current (2026-12-29) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
 
-Code: [`gpu/worker.cpp`](../../../runtime/gpu/worker.cpp), [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp),
-[`gpu/buffer_cache.cpp`](../../../runtime/gpu/buffer_cache.cpp), [`d3d/render.cpp`](../../../runtime/d3d/render.cpp). Class **[Xbox]** (host renderer) with **[Lux]** cost drivers.
+Code: [`gpu/worker.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/worker.cpp), [`gpu/gpu.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/gpu.cpp), [`gpu/draw.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/draw.cpp),
+[`gpu/buffer_cache.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/buffer_cache.cpp), [`d3d/render.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/render.cpp). Class **[Xbox]** (host renderer) with **[Lux]** cost drivers.
 
 ## Threads
 
@@ -33,7 +33,7 @@ Readbacks (`ARKEYAN_DUMP_FRAME`) wait for the GPU thread.
   Since 2026-11-04 a resident range whose pages nothing wrote since its last hash is not hashed again (the **write watch**, below).
   Threads: the render thread calls it, under the producer lock; `BufferCacheFrameDone` runs in `gpu::Present`, which the main thread also calls until the game presents its first frame (`PresentDisplayFrame` stops once `SetGameRendering(true)`). A main-thread present between a draw's `CacheVertices` and its `gpu::Draw` still leaves that draw with a range staged in the frame just ended: at worst one draw with wrong vertices, before the game's first visible frame (**[?]** never seen). `ArkeyanRecompGpuTest`'s "producers" case presents on one thread while another fills the cache.
   Swap Force's zone tour (2026-10-27) [SwapForce] [V]: before the lock ~5 % of its runs crashed at start-up (`unordered_map::find` in
-  `BufferCacheFrameDone`); none of 9 re-runs with it did ([games/swapforce/docs/status.md](../../../games/swapforce/docs/history.md), "Zone tour").
+  `BufferCacheFrameDone`); none of 9 re-runs with it did ([games/swap-force/swapforce/docs/status.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Zone tour").
 - **Sampler states** hashed (`SamplerSlot`): 5% -> 1% of the render thread; a collision only makes a new slot.
 - **Constants**: both 4 KB float banks, byte-swapped, **deduplicated within the frame** (identical banks uploaded once; consecutive draws with the same `guestConstantsId` skip the hash). Uploading only the registers a shader uses would
   need XenosRecomp metadata (hash+swap ~114 samples; 25% of draws hit the dedupe, only 12.5% repeat the previous draw's banks, first differing byte at ~1160 of 8192).
@@ -42,7 +42,7 @@ Readbacks (`ARKEYAN_DUMP_FRAME`) wait for the GPU thread.
   table; the frame's own draws still look at every slot), so a depth-only draw looks up none. Each texture a frame uses is checked once a frame against guest memory; from 64 KB by a
   **4 KB sample** (64 lines of 64 bytes, one per 1/64th of the storage), the whole storage being hashed when the sample changed, every 8 frames
   (staggered by the texture's key so a level's textures do not all come due together) and the frame after a change (`CheckGuestContent`,
-  `runtime/d3d/render.cpp`). Giants `level_203`: 222 textures a frame, **21.9 -> 4.3-4.6 MB hashed**; the texture hash 12-14 % -> 3-3.5 % of the render
+  `consoles/xbox360/d3d/render.cpp`). Giants `level_203`: 222 textures a frame, **21.9 -> 4.3-4.6 MB hashed**; the texture hash 12-14 % -> 3-3.5 % of the render
   thread ("Giants (2026-10-27)" below). Staleness bound: a write the sample misses shows at most 8 frames late. The guest hash itself is unchanged (glyph
   replacement and texture packs key on it). `ARKEYAN_TEXTURE_STATS=1` hashes every sampled texture whole too and logs each change the sample missed.
   Since 2026-11-04 a texture whose pages nothing wrote since its last whole hash keeps that hash, exactly (the write watch, below); the sample
@@ -83,8 +83,8 @@ frame time per game (2026-10-28)" below.
 
 | Optimization | Where | SSA | Giants | Swap Force |
 |---|---|---|---|---|
-| **Host decompression** of what loads unpack | Lux: `runtime/inflate.cpp` (zlib's `inflate`, [lux/zlib.md](../../engines/lux/zlib.md)); Alchemy: `engines/alchemy/lzma.cpp` (the LZMA SDK's `LzmaDec_DecodeReal`, [alchemy/lzma.md](../../engines/alchemy/lzma.md)) | ✅ zlib (mission.str 3.4 -> 0.3-0.5 s) | ✅ LZMA (**new** 2026-10-28; zlib 1.2.3 is linked but no load calls it) | ✅ LZMA (**new**; same) |
-| **Pipeline baseline** (built into the executable) | `games/<id>/pipelines/baseline.zst`, `tools/pipelines/tour*.sh`, [pipeline_cache.md](pipeline_cache.md) | ✅ 1570 (70 levels, one figure) | ✅ 2363 (91 levels, Tree Rex, Hot Dog, 13 more characters) | ✅ 711 -> **738** (**new**: + Blast Zone and Scorp through the 16 story zones, 7 more figures in two zones) |
+| **Host decompression** of what loads unpack | Lux: `consoles/xbox360/inflate.cpp` (zlib's `inflate`, [lux/zlib.md](../../engines/lux/zlib.md)); Alchemy: `engines/alchemy/lzma.cpp` (the LZMA SDK's `LzmaDec_DecodeReal`, [alchemy/lzma.md](../../engines/alchemy/lzma.md)) | ✅ zlib (mission.str 3.4 -> 0.3-0.5 s) | ✅ LZMA (**new** 2026-10-28; zlib 1.2.3 is linked but no load calls it) | ✅ LZMA (**new**; same) |
+| **Pipeline baseline** (built into the executable) | `games/*/<id>/pipelines/baseline.zst`, `tools/pipelines/tour*.sh`, [pipeline_cache.md](pipeline_cache.md) | ✅ 1570 (70 levels, one figure) | ✅ 2363 (91 levels, Tree Rex, Hot Dog, 13 more characters) | ✅ 711 -> **738** (**new**: + Blast Zone and Scorp through the 16 story zones, 7 more figures in two zones) |
 | Pipelines built during the intro movies (4 threads), `pipelines.bin` per player | runtime, `gpu/draw.cpp` `PrecompilePipelines` | ✅ | ✅ | ✅ |
 | **Loading wait** on the pipeline list (the loading screen covers the builds) | runtime, `kernel/files.cpp` (trigger: `level\*.arc`, else the adapter's `LoadingFile`) | ✅ `levels\*\mission*.str` | ✅ `level\*.arc` | ✅ `archives\common_ents_zone.pak` |
 | D3D12 pipeline library (`pipelines.d3d12`) | runtime, `gpu/d3d12_pipeline_cache.cpp` | ✅ (Windows; off on Xbox UWP) | ✅ same | ✅ same |
@@ -96,7 +96,7 @@ frame time per game (2026-10-28)" below.
 | Kernel: one sleeper per waiting thread, yield back-off | runtime, `kernel/` ([threads_sync.md](../xbox360/threads_sync.md)) | ✅ | ✅ (measured there: 22 -> 30 fps class fix) | ✅ |
 | Real-time vertical-blank thread, a late frame shown at once (`WaitForFlip`) | runtime, `kernel/video.cpp` ([video_vblank.md](../xbox360/video_vblank.md)) | ✅ | ✅ | ✅ |
 | Presents per blank / fps limit | `game.h` flags per game | interval 2 (fps 60 lifts it) | `presentsAtEveryBlank` (limit 30 shows every second frame) | `presentIntervalPacesGame` (the runtime writes interval 1 at 60) |
-| **The render thread's wait for its last swap** made a sleep | `games/swapforce/swap_wait.cpp`, `kernel/video.cpp` `WaitForVBlankHandled`; Trap Team: `games/trapteam/swap_wait.cpp` (a mid-instruction hook, 2026-11-03); SuperChargers and Imaginators: `engines/alchemy/swap_wait.cpp` (2026-11-04, below) | - (no such spin) | - (no such spin seen) | ✅ **new** |
+| **The render thread's wait for its last swap** made a sleep | `games/swap-force/swapforce/swap_wait.cpp`, `kernel/video.cpp` `WaitForVBlankHandled`; Trap Team: `games/trap-team/trapteam/swap_wait.cpp` (a mid-instruction hook, 2026-11-03); SuperChargers and Imaginators: `engines/alchemy/swap_wait.cpp` (2026-11-04, below) | - (no such spin) | - (no such spin seen) | ✅ **new** |
 | Thread priorities | only the interrupt thread (real-time); the guest's priority calls are ignored | same | same | same |
 
 **Gaps left** (2026-10-28): Giants' and Swap Force's loads are bound by the games' own loader threads (guest code,
@@ -112,7 +112,7 @@ render thread and 4 % of the GPU thread. The draws, the textures, the resolves a
 
 `[perf] <fps> fps; frame median M ms, p95 P ms; per frame: N draws taking D ms, GPU wait G ms, present, command lists, rest (guest CPU, renderer outside Draw, waits); resident memory R MB` (the process's resident set, `machine::ReadResident`, `runtime/host/resident_memory.cpp`, to see memory grow before a close the system makes); then `[perf] render thread per frame: renderer R ms (ring, textures;
 gpu::Draw only without the GPU thread), vblank wait, GPU wait and present, the rest = the guest's own code`; then `[perf] GPU thread busy X% (recording the draws D ms per frame, ...); the game's render thread waited Y ms per frame for it; N texture threads busy Z%`.
-Online (the cooperative schedule) two more: `[perf] online flip per frame: inputs and checkpoints (the wait for the other player's inputs, the checkpoint hash), other guest threads and callbacks, pacing` splits the vblank wait (`runtime/kernel/video.cpp`, `WaitForFlip`), and `[perf] guest contexts: one held the baton X % of the time (the three longest by id: their %; N contexts), none Y %` gives the share of the wall time some guest thread ran, the longest ones, and the time every one waited for the host (`runtime/netplay/scheduler.cpp`); [netplay.md](../host/netplay.md), "Frame time at 60".
+Online (the cooperative schedule) two more: `[perf] online flip per frame: inputs and checkpoints (the wait for the other player's inputs, the checkpoint hash), other guest threads and callbacks, pacing` splits the vblank wait (`consoles/xbox360/kernel/video.cpp`, `WaitForFlip`), and `[perf] guest contexts: one held the baton X % of the time (the three longest by id: their %; N contexts), none Y %` gives the share of the wall time some guest thread ran, the longest ones, and the time every one waited for the host (`runtime/netplay/scheduler.cpp`); [netplay.md](../host/netplay.md), "Frame time at 60".
 With the GPU thread, D is that thread's time in `DrawNow`, not part of R (before 2026-11-14 the render-thread line showed it in R's brackets). If Y is large and busy ~100% the
 D3D12 recording is the limit; if GPU wait is large, the GPU. Per frame, with the GPU's own busy time, game-thread CPU, latency and hitch causes: the F3 debug
 screen at Full and its performance log (`gpu/frame_stats.h`, [gamemenu.md](../host/gamemenu.md), "Debug screen"); the
@@ -346,7 +346,7 @@ Swap Force's render thread ends each frame (`sub_82515D68`) by spinning on a sta
 issued minus the swaps shown, device +16968 and +16976) until its last swap is shown, which D3D's vertical blank
 callback (`sub_82F5C128`) records at the swap's blank; then it calls `D3DDevice_Swap`. That spin was **54 % of the render
 thread's busy samples** in a menu and load profile (`sub_82515D68` 3181 + the status call 2784 of 11027) and ~5 ms of
-CPU per frame in `brn2` at 30 fps. Now `games/swapforce/swap_wait.cpp` hooks the status call: while a swap is pending it
+CPU per frame in `brn2` at 30 fps. Now `games/swap-force/swapforce/swap_wait.cpp` hooks the status call: while a swap is pending it
 waits for the next graphics interrupt's callback (`InterruptsHandled` / `WaitForInterruptHandled` in
 `kernel/video.cpp`, read before the check so an interrupt in between ends the wait at once: a first version waited for
 the next blank after the check and lost one blank in two at the 60 limit, 31-35 fps), then reads the status as the spin
@@ -427,7 +427,7 @@ for a blank in their own code (the swap wait below), so theirs reads 16.6 ms wha
    (device +16968 issued, +16976 shown), like Swap Force's (above), but the loop is inlined in the guest
    (`sub_823EE370`, guest `0x823EE484`): 36 % of the render thread's samples in the hub (859 of 2403), a host core busy
    for nothing. No function to hook: the fix is a mid-instruction hook at that loop (XenonRecomp config, so a new
-   `private/trapteam/ppc/`), waiting as `games/swapforce/swap_wait.cpp` does: done the same day
+   `private/trapteam/ppc/`), waiting as `games/swap-force/swapforce/swap_wait.cpp` does: done the same day
    ("A stable 60 (2026-11-03, part 2)" below). It also makes Trap Team's `[perf]` "guest code" (12 ms in the owner's report) mostly waiting.
 5. Smaller, on other threads [V]: SSA's depth write-back (`WriteBackDepth`, the depth the light code reads, untiled per
    texel on the GPU thread) is 30 % of SSA's GPU thread, which reaches 82-94 % busy in `level_008`'s heaviest view:
@@ -461,7 +461,7 @@ tutorial at 66 s after its save and level start (1410 draws at 48-50 fps: GPU-bo
   `Tiled2D` itself, the split checked against it over the whole image once per layout, else the old per-texel path)
   replaces a call per texel. `level_008`, 60 held, GPU thread samples in the write-back **350 -> 153** (30 % -> 15 % of
   the GPU thread).
-- **Trap Team's swap wait** (`games/trapteam/swap_wait.cpp`, a `[[midasm_hook]]` at `0x823EE484` in
+- **Trap Team's swap wait** (`games/trap-team/trapteam/swap_wait.cpp`, a `[[midasm_hook]]` at `0x823EE484` in
   `config/TrapTeam.toml`; XenonRecomp then changes only `ppc_recomp.46.cpp`, so `private/libs/trapteam` got that one
   object recompiled and replaced, the old library kept as `.before-swapwait`): the hub, 60 held, `ARKEYAN_SWAP_WAIT=0`
   against default: render thread **16.2 -> 6.6 ms of CPU a frame** (busy 99.7 % -> 58 %), process 28.1 -> 18.7 ms,
@@ -567,7 +567,7 @@ continue), and `... imaginators <disc> level_508 60 <out>` (a new game reaches i
    as `.before-swapwait`). `ARKEYAN_SWAP_WAIT=0` keeps the spin.
 3. **Imaginators did not pace on its interval**: its day-1 adapter said `presentsAtEveryBlank` [?]; the game asks for
    interval 2 and steps on it, as SuperChargers, so at limit 60 it held 33.3 ms a frame. Now
-   `presentIntervalPacesGame` (`games/imaginators/adapter.cpp`). The game clock stays right: the level's load and
+   `presentIntervalPacesGame` (`games/imaginators/imaginators/adapter.cpp`). The game clock stays right: the level's load and
    opening segments last the same wall time at 30 and at 60 (7.7 / 7.5 s between the same draw-count changes).
 
 | Run (60 held) | fps (window) | gap p95 / p99 ms | renderer ms | guest + waits ms | process CPU ms a frame |

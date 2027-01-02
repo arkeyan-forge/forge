@@ -3,7 +3,7 @@
 > **Purpose:** what do our XAM services answer (XConfig, profile, notifications, XMsg/XMP, achievements, network)? · **Status:** current (2026-10-26) · **Tags:** [Xbox]
 
 Code: `kernel/xconfig.cpp`, `xam_user.cpp`, `xam.cpp`, `xmp.cpp`, `xam_achievements.cpp`, `net.cpp`, `module.cpp`
-(in `runtime/kernel/`). Class **[Xbox]** (the values are ours; the *need* is the title's).
+(in `consoles/xbox360/kernel/`). Class **[Xbox]** (the values are ours; the *need* is the title's).
 
 **The rule of this file: a weak stub that returns 0 without writing its outputs is worse than a missing function.** Every
 section below records an output whose absence cost hours.
@@ -150,7 +150,7 @@ connection is tried again every 2 s; the lines not sent yet are kept in order. A
 | `hello`, `native_list` | first on every connection: `x360`, and the title's list (id, name, description, gamerscore) |
 | `native` with `earlier` | once, each unlock the player had before the start |
 | `native` | an unlock, the first time only; one refused on a completed save is not sent |
-| `save_loaded` | a save game opened with `OPEN_EXISTING` (`xam_content.cpp`): the five Alchemy games read a save with it and write one with `CREATE_ALWAYS`. Spyro's Adventure opens its slot that way around every autosave too, for the slot's header: there a load is a `SaveSlot_Read` that asks for the save's data (`engines/lux/complete_save.cpp`) |
+| `save_loaded` | a save game opened with `OPEN_EXISTING` (`xam_content.cpp`): the five Alchemy games read a save with it and write one with `CREATE_ALWAYS`. Spyro's Adventure opens its slot that way around every autosave too, for the slot's header: there a load is a `SaveSlot_Read` that asks for the save's data (`games/spyros-adventure/lux/complete_save.cpp`) |
 | `casual` | once, the first reason: a cheat on (`cheats`), "Complete this save" done (`complete_save`), a figure's level, experience, gold, hero points, challenges or upgrades changed by the player since the game started, in the game's Toy Box, the launcher's Toy Box window or its Collection page (`figure_edit`; a name or a hat does not count; the worker looks at the collection's `last_edit` file, [collection.md](../host/collection.md)), the guest of an online game (`online_guest`: the host's save) |
 
 RecompLauncher counts no unlock as Ranked after `casual`, nor for a few seconds after `save_loaded`: an autosave must

@@ -76,8 +76,8 @@ menu and one installer format. They are the same idea as our SSA port, implement
   warning.
 - **Used here (facts, no code):** its IGZ v6 notes (the section-0 record types 0/2/5/0xA, the pointer's pool bits, the
   `igImage2` fields, the DXT format hashes, pictures stored upside down, the portraits' folder) were checked on our disc
-  and written up in [games/giants/docs/art.md](../../games/giants/docs/art.md); our reader is our own
-  (`runtime/host/art/alchemy_archive.cpp`).
+  and written up in [games/giants/giants/docs/art.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/art.md); our reader is our own
+  (`common/host/art/alchemy_archive.cpp`).
 
 ### `tsapZ/SwapForceRecomp`
 

@@ -2,16 +2,18 @@
 
 The names kept on purpose, and why, are in docs/naming.md; the allow list says where they may appear. Each of its lines
 is `<path glob> <regex>`: a tracked file matching the glob may hold a line the regex finds (`.` for any line). A file's
-own path is checked as its line 0. The same script is in Arkeyan Launcher's tools/ci/.
+own path is checked as its line 0. Our other repositories are checked with this one.
 
     python3 -I tools/ci/check_names.py [--root DIR]
 """
 import argparse
 import fnmatch
 import re
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import repos  # noqa: E402
 
 OLD = re.compile(r"skylauncher|ssarecomp|skybuild|ssabuild", re.IGNORECASE)
 ALLOW = "tools/ci/naming_allow.txt"
@@ -31,8 +33,7 @@ def allow_list(root):
 
 
 def hits(root):
-    files = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
-    for path in filter(None, files.decode().split("\0")):
+    for path in repos.files(root):
         if path == ALLOW:
             continue
         if OLD.search(path):

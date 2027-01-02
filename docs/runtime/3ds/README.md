@@ -20,13 +20,13 @@ with its services.
 | Player kit, five game recipes and installation from decrypted dumps | done: [3DS games](../../tools/arkeyan-builder.md#3ds-games) |
 
 ## Where the code is
-[`runtime/disc/ctr.{h,cpp}`](../../../runtime/disc/ctr.cpp): the readers (`disc::CtrTitle`, `disc::CtrDecompressCode`).
-[`runtime/3ds/`](../../../runtime/3ds/main.cpp): the kernel (`ctr::Kernel`), the services, the window and the program's
-start. A game is `games/<id>_3ds/` and a translation: `arkeyan_3ds_game` in
-[`runtime/3ds/CMakeLists.txt`](../../../runtime/3ds/CMakeLists.txt) makes its program when `ARKEYAN_<ID>_3DS_ARM_DIR` names one.
-[`runtime/3ds/pica/`](../../../runtime/3ds/pica/gpu.cpp): the GPU's commands; [`runtime/gpu/pica.h`](../../../runtime/gpu/pica.h):
+[`common/disc/ctr.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/disc/ctr.cpp): the readers (`disc::CtrTitle`, `disc::CtrDecompressCode`).
+[`consoles/3ds/`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/main.cpp): the kernel (`ctr::Kernel`), the services, the window and the program's
+start. A game is `games/*/<id>_3ds/` and a translation: `arkeyan_3ds_game` in
+[`consoles/3ds/CMakeLists.txt`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/CMakeLists.txt) makes its program when `ARKEYAN_<ID>_3DS_ARM_DIR` names one.
+[`consoles/3ds/pica/`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/pica/gpu.cpp): the GPU's commands; [`runtime/gpu/pica.h`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/pica.h):
 its draws on the host's. The settings, the pads, the portal, the Toy Box and the F3 menu are the other consoles' hosts'
-([`host/console_input.h`](../../../runtime/host/console_input.h)).
+([`host/console_input.h`](https://github.com/arkeyan-forge/runtime/blob/main/host/console_input.h)).
 
 ## How to test it
 `ArkeyanCtrTest` (in `ctest` and `tools/test_all.sh`) builds synthetic files. `ArkeyanCtrTest --disc <file> [--code

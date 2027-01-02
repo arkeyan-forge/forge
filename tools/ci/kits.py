@@ -104,6 +104,12 @@ def inventory(path):
         for name, digest in listed.items():
             with archive.open(files[name]) as stream:
                 require(sha256(stream) == digest, "kit file checksum mismatch")
+        if root == "skylanders-kit-linux-x64":
+            # Without it a crash report names no game function (cmake/Quality.cmake, arkeyan_crash_names).
+            for name in files:
+                require(not re.fullmatch(r"commands/[^/]+/link\.args", name)
+                        or b"-Wl,--export-dynamic" in archive.read(files[name]).splitlines(),
+                        "a game's link command exports no function names")
         metadata = {}
         for line in archive.read(files["kit.txt"]).decode("utf-8").splitlines():
             key, separator, value = line.partition("=")

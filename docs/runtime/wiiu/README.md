@@ -3,7 +3,7 @@
 > **Purpose:** what does the forge have for a Wii U game (SuperChargers, Imaginators, SSA, Trap Team), and where is each piece? · **Status:** current (2026-12-28) · **Tags:** none
 
 A Wii U game's executable (RPX) imports the console's libraries by name. The link step writes the glue between those names and the host's functions
-(`WIIU_EXPORT` in `runtime/wiiu/guest.h`), one folder of `runtime/wiiu/` for each area.
+(`WIIU_EXPORT` in `consoles/wiiu/guest.h`), one folder of `consoles/wiiu/` for each area.
 
 | Page | What |
 |---|---|

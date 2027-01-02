@@ -17,12 +17,12 @@ specifics, tests, known problems); the settings, the data folder and the test re
 
 ## Where the code is
 
-- `runtime/platform/` (`platform_posix.cpp`, `platform_win32.cpp`: memory, faults, timers), `runtime/host/uwp/` (the
+- `runtime/platform/` (`platform_posix.cpp`, `platform_win32.cpp`: memory, faults, timers), `consoles/xbox360/host/uwp/` (the
   Xbox host), `runtime/gpu/` (plume backends: Metal, Vulkan, D3D12).
 - Build scripts: `tools/prepare_game.sh` (the game data step), `tools/build_windows.sh`, `tools/build_linux.sh` and
   `tools/linux/Dockerfile`, `tools/xbox/` (setup, packaging, `check_uwp_imports.sh`), `tools/make_kit.sh` (player kits).
 - Game data step (all platforms): `tools/prepare_game.sh <disc .iso>` writes `private/default.xex`,
-  `private/image.bin` (`tools/xexdump`), `private/ssa/ppc/` (XenonRecomp with `games/ssa/config/SSA.toml`, ~4 s) and
+  `private/image.bin` (`tools/recompilers/xexdump`), `private/ssa/ppc/` (XenonRecomp with `games/spyros-adventure/ssa/config/SSA.toml`, ~4 s) and
   `private/ssa/ppc/shader_cache.cpp` (`tools/shaders/build_cache.sh`, ~1.5 min). It rewrites only the `ppc/` files
   whose content changed, so a rerun recompiles nothing. The shader cache is built when missing, or again with
   `--shaders`; `--shader-dump <dir>` adds the shaders the game builds at run time (Bink movies), saved by a run with

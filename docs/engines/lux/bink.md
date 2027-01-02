@@ -4,7 +4,7 @@
 
 Bink is an XDK-level library: the same model (the game decodes and draws with run-time shaders) holds in both engines. The SSA part is **[Lux]**; "Bink 2 in Giants" below is **[Alchemy]** **[Giants]** and is linked from [the Alchemy README](../alchemy/README.md).
 
-Code: [`d3d/bink_display.cpp`](../../../runtime/d3d/bink_display.cpp), [`host/display.cpp`](../../../runtime/host/display.cpp). Class **[Lux]** use of **[Xbox]** Bink 1; addresses **[SSA]**.
+Code: [`d3d/bink_display.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/bink_display.cpp), [`host/display.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/display.cpp). Class **[Lux]** use of **[Xbox]** Bink 1; addresses **[SSA]**.
 
 - Bink lives in its own sections (`BINK` `0x829E7000`, `RADCODE` `0x829FB000`, `BINKCONS`, `RADCONSTD`, `BINKBSS`, `BINKDATA`, `RADDATA`, `.XBMOVIE`): `BinkDoFrame` `0x829EDCF8`, `BinkWait` `0x829EA3F0`, `BinkShouldSkip` `0x829EA388`, `BinkNextFrame` `0x829EDD00`,
   `RADTimerRead` `0x829EEF90` (millisecond timer on `GetTickCount` = `KeTimeStampBundle->TickCount`: **it must tick**).
@@ -22,10 +22,10 @@ Code: [`d3d/bink_display.cpp`](../../../runtime/d3d/bink_display.cpp), [`host/di
 
 Giants plays **Bink 2** (`KB2e`, `.mov` files in `\movies\`, 1280x704, 30 fps; the Activision logo 67800/2257 =
 30.04 fps) with the same Xbox model: the game's own Bink 2 decodes and **draws the frames on the GPU** with its 50
-run-time shaders, which the kit recovers by a short run at install ([shaders.md](../../../games/giants/docs/shaders.md)).
+run-time shaders, which the kit recovers by a short run at install ([shaders.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/shaders.md)).
 Nothing else was needed: with those 50 in the shader cache (4443 shaders) the logos (`atvinewlogo_640`,
 `tfb_logo_640x456`) and the story movies (`fmv01`..`fmv12`, 13 audio tracks in `fmv01`) are drawn, colours right.
-- **Hook:** `BinkOpen` `sub_821550A0` (`games/giants/addresses.h`), in [`d3d/bink_display.cpp`](../../../runtime/d3d/bink_display.cpp):
+- **Hook:** `BinkOpen` `sub_821550A0` (`games/giants/giants/addresses.h`), in [`d3d/bink_display.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/bink_display.cpp):
   logs `[bink] open <name> WxH, N frames`; a movie made one frame long (HBINK `+8` Frames = 1) ends at once. That
   serves `ARKEYAN_SKIP_MOVIES=1` (every movie) and **`[video] skip_intro_movies=1`** (the game's start-up logos,
   `Adapter::introMovies`, logged `[movie] skipped <name>`; the story movies play). SSA keeps its `Movie_Update` hook; both
@@ -90,7 +90,7 @@ textures in the tutorial at scale 4 on the Mac) with HD textures is the heaviest
 not known [?]: their logs were not sent. Two runs on the Mac at scale 4 with HD textures logged no failed read.
 
 **The fix.** `NtReadFile` keeps its buffer writable for the whole read (`writewatch::HostWrite`), and the disc reader
-(`DiscFileSystem::Read`) reads through `readfully::Read` (`runtime/read_fully.h`): a short read goes on, a failed one is
+(`DiscFileSystem::Read`) reads through `readfully::Read` (`common/read_fully.h`): a short read goes on, a failed one is
 tried again up to 8 times, each piece half as big down to 64 KB, after 1 to 8 ms; any failure is logged
 (`[file] read <name> ...: K failed attempt(s), system error E`). Checks: `ArkeyanReadFullyTest` (retries, halving, a
 lasting failure), `ArkeyanWriteWatchTest` (the race fails a real read without `HostWrite`, not with it). Scripted runs

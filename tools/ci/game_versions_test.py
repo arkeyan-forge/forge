@@ -10,6 +10,8 @@ GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators
          "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu", "swapforce_wiiu",
          "trapteam_wiiu", "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds")
 
+FOLDER = {"ssa": "spyros-adventure", "ssa_3ds": "spyros-adventure", "swapforce": "swap-force"}
+
 
 class GameVersions(unittest.TestCase):
     def setUp(self):
@@ -18,12 +20,12 @@ class GameVersions(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.git("init", "-q")
         for game in GAMES:
-            self.write(f"games/{game}/game.txt", f"id={game}\nversion=0.1.0\n")
+            self.write(f"games/{FOLDER.get(game, game)}/{game}/game.txt", f"id={game}\nversion=0.1.0\n")
         self.write("runtime/render.cpp", "a\n")
         self.commit("v1.0.0")
 
-    def git(self, *arguments):
-        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@invalid", *arguments], cwd=self.root,
+    def git(self, *arguments, at=None):
+        subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@invalid", *arguments], cwd=at or self.root,
                        check=True, capture_output=True)
 
     def write(self, path, text):
@@ -38,7 +40,7 @@ class GameVersions(unittest.TestCase):
 
     def bump(self, *games):
         for game in games:
-            self.write(f"games/{game}/game.txt", f"id={game}\nversion=0.1.1\n")
+            self.write(f"games/{FOLDER.get(game, game)}/{game}/game.txt", f"id={game}\nversion=0.1.1\n")
 
     def run_check(self):
         result = subprocess.run([sys.executable, "-I", str(SCRIPT)], cwd=self.root, capture_output=True, text=True)
@@ -61,8 +63,8 @@ class GameVersions(unittest.TestCase):
         self.assertEqual(self.run_check(), (0, ""))
 
     def test_one_game_and_its_engine_only(self):
-        self.write("games/swapforce/fix.cpp", "b\n")
-        self.write("engines/lux/hook.cpp", "b\n")
+        self.write("games/swap-force/swapforce/fix.cpp", "b\n")
+        self.write("games/spyros-adventure/lux/hook.cpp", "b\n")
         self.commit()
         code, errors = self.run_check()
         self.assertEqual(code, 1)
@@ -83,7 +85,7 @@ class GameVersions(unittest.TestCase):
         self.assertNotIn("giants:", errors)
 
     def test_the_arm_translator_reaches_the_android_and_3ds_games_alone(self):
-        self.write("tools/armrecomp/arm_translate.cpp", "b\n")
+        self.write("tools/recompilers/armrecomp/arm_translate.cpp", "b\n")
         self.bump("battlegrounds", "lostislands", "cloudpatrol", "ssa_3ds", "giants_3ds", "swapforce_3ds",
                   "trapteam_3ds")
         self.commit()
@@ -93,8 +95,8 @@ class GameVersions(unittest.TestCase):
         self.assertIn("racing_3ds:", errors)
 
     def test_a_3ds_edition_follows_its_folder_and_the_runtime(self):
-        self.write("games/ssa_3ds/adapter.cpp", "b\n")
-        self.write("engines/alchemy/hook.cpp", "b\n")
+        self.write("games/spyros-adventure/ssa_3ds/adapter.cpp", "b\n")
+        self.write("consoles/wii/gx.cpp", "b\n")
         self.commit()
         errors = self.run_check()[1]
         self.assertIn("ssa_3ds:", errors)
@@ -112,22 +114,52 @@ class GameVersions(unittest.TestCase):
         self.assertIn("racing:", errors)
 
     def test_a_game_new_since_the_release_needs_no_bump(self):
-        self.git("rm", "-q", "-r", "games/racing")
+        self.git("rm", "-q", "-r", "games/racing/racing")
         self.commit("v1.0.1")
-        self.write("games/racing/game.txt", "id=racing\nversion=0.1.0\n")
+        self.write("games/racing/racing/game.txt", "id=racing\nversion=0.1.0\n")
         self.write("runtime/render.cpp", "b\n")
         self.bump(*(set(GAMES) - {"racing"}))
         self.commit()
         self.assertEqual(self.run_check(), (0, ""))
 
     def test_lost_islands_follows_the_library_it_shares(self):
-        self.write("games/battlegrounds/bedrock.cpp", "b\n")
+        self.write("consoles/mobile/bedrock.cpp", "b\n")
         self.bump("battlegrounds")
         self.commit()
         code, errors = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("lostislands:", errors)
         self.assertNotIn("racing", errors)
+
+    def test_a_console_reaches_its_own_games(self):
+        self.write("consoles/3ds/pica.cpp", "b\n")
+        self.bump("ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds")
+        self.commit()
+        self.assertEqual(self.run_check(), (0, ""))
+
+    def test_the_xbox_360_reaches_its_own_games(self):
+        self.write("consoles/xbox360/kernel/xam.cpp", "b\n")
+        self.bump("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators")
+        self.commit()
+        self.assertEqual(self.run_check(), (0, ""))
+
+    def test_a_game_in_its_own_repository(self):
+        folder = self.root / "games/giants"
+        self.git("rm", "-q", "-r", "games/giants")
+        self.write("games/giants/giants/game.txt", "id=giants\nversion=0.1.0\n")
+        self.git("init", "-q", at=folder)
+        self.git("add", "-A", at=folder)
+        self.git("commit", "-q", "-m", "first", at=folder)
+        self.write(".gitmodules", '[submodule "giants"]\n\tpath = games/giants\n\turl = ../giants.git\n')
+        self.commit("v1.0.1")
+        self.assertEqual(self.run_check(), (0, ""))  # the same files, from another repository: nothing to bump
+        self.write("games/giants/giants/fix.cpp", "b\n")
+        self.git("add", "-A", at=folder)
+        self.git("commit", "-q", "-m", "fix", at=folder)
+        self.commit()
+        code, errors = self.run_check()
+        self.assertEqual((code, errors.count("error:")), (1, 1))
+        self.assertIn("giants: 1 file(s) changed since v1.0.1 (first: games/giants/giants/fix.cpp)", errors)
 
     def test_docs_tests_and_dev_tools_need_no_bump(self):
         for path in ("docs/a.md", "README.md", "runtime/render_test.cpp", "tools/ci/run.sh", "tools/regress/a.sh"):
@@ -141,7 +173,7 @@ class GameVersions(unittest.TestCase):
         self.assertEqual(self.run_check()[0], 1)
 
     def test_lower_version_fails(self):
-        self.write("games/giants/game.txt", "id=giants\nversion=0.0.9\n")
+        self.write("games/giants/giants/game.txt", "id=giants\nversion=0.0.9\n")
         self.commit()
         code, errors = self.run_check()
         self.assertEqual(code, 1)

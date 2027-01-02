@@ -1,6 +1,6 @@
 #!/bin/bash
 # Swap Force: a swapper is ONE card in the Toy Box and both its tags go on the portal ([SwapForce];
-# docs/runtime/host/toybox_ux.md "Swappers", games/swapforce/docs/status.md). The collection holds one linked swapper
+# docs/runtime/host/toybox_ux.md "Swappers", games/swap-force/swapforce/docs/status.md). The collection holds one linked swapper
 # (Blast Zone: a top, toy 2004, and a bottom, toy 1004). The run starts the game on an empty portal, takes the Toy Box
 # at the portal prompt, puts the card on player 1 (both tags: slots 0 and 1), then takes it off and puts it on again, then
 # takes it off and swaps its bottom (Swap halves refuses a card on a seat) and puts the new pair on.

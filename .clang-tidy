@@ -20,7 +20,7 @@ Checks: >
   modernize-use-override,
   modernize-use-nullptr
 WarningsAsErrors: ''
-HeaderFilterRegex: '^(.*/)?(runtime|games|engines)/'
+HeaderFilterRegex: '^(.*/)?(common|runtime|consoles|games|engines)/'
 CheckOptions:
   - key: bugprone-unused-return-value.CheckedFunctions
     value: '::std::lock_guard;::std::unique_lock;::fopen;::fread;::fwrite'

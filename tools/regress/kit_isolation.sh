@@ -15,9 +15,9 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; seconds=${3:-40}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce> <disc image> [seconds]" >&2; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce> <disc image> [seconds]" >&2; exit 2; }
 [ "$(uname)" = Darwin ] || { echo "SKIP: macOS only" >&2; exit 0; }
-runtime=$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")
+runtime=$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")
 kit=${KIT:-$root/dist/skylanders-kit-macos-arm64}
 [ -x "$kit/Arkeyan-Builder" ] || KIT_GAMES=$game "$root/tools/make_kit.sh" macos || exit 1
 scratch=$root/private/regress/kit-isolation-$game

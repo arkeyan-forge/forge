@@ -11,7 +11,7 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
   third-party notices.
 - **Third-party notices**: `THIRD_PARTY_NOTICES.md`, copied into every distributable (the macOS `.app`
   `Contents/Resources/`, the Windows build output, the Xbox `.msix` packages, the kit's `res/` and `licenses/`).
-- The pipeline baseline (`games/<id>/pipelines/baseline.zst`: hashes and render states only), the one disc-derived
+- The pipeline baseline (`games/*/<id>/pipelines/baseline.zst`: hashes and render states only), the one disc-derived
   artifact the user allowed to ship.
 
 ## What must never be distributed
@@ -23,7 +23,7 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
   game data.
 
 ## FFmpeg (LGPL-2.1-or-later)
-- Used for XMA / WMA Pro audio decoding in `runtime/apu/xma_decoder_ffmpeg.cpp`.
+- Used for XMA / WMA Pro audio decoding in `consoles/xbox360/apu/xma_decoder_ffmpeg.cpp`.
 - **Default build**: a minimal static LGPL FFmpeg 8.1.2 built by `tools/ffmpeg/build.sh` (only the `wmapro`, `mp2float` and `mp3float` decoders,
   no `--enable-gpl` / `--enable-nonfree`; source URL and SHA-256 pinned in the script). CMake builds it into the build
   tree when `ARKEYAN_FFMPEG_ROOT` is not set; `-DARKEYAN_FFMPEG_ROOT=<prefix>` uses a prefix built by the same script.
@@ -38,7 +38,7 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
 
 ## Other third-party components
 - **XenonRecomp, XenosRecomp** (MIT): code and shader recompilation. XenonRecomp decodes with our own PowerPC decoder
-  (`tools/xenonrecomp/ppc_decoder.cpp`, MIT); the GNU binutils disassembler it came with (GPL) is no longer built, so no
+  (`tools/recompilers/xenonrecomp/ppc_decoder.cpp`, MIT); the GNU binutils disassembler it came with (GPL) is no longer built, so no
   GPL code is in any binary. Inside XenonRecomp: **libmspack** (`lzxd.c`, LGPL-2.1).
 - **plume** (MIT) with contrib (metal-cpp Apache-2.0, D3D12MemoryAllocator / VulkanMemoryAllocator / volk MIT,
   Vulkan-Headers Apache-2.0 / MIT).

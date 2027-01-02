@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks tools/regress/blank_figure.py against the layout CreateBlankFigure (runtime/host/figures/figure_data.cpp) writes:
+"""Checks tools/regress/blank_figure.py against the layout CreateBlankFigure (common/host/figures/figure_data.cpp) writes:
 the checksum, the serial and its check byte, the toy type, the variant, the access bits and the zeroed data blocks."""
 import os
 import subprocess

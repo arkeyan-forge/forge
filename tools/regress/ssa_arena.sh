@@ -11,7 +11,7 @@
 #
 # The menus belong to the first pad that pressed A at the title: here Player 2 ("2 <button>" lines), so the Battle Mode
 # presses are Player 2's; Player 1 only picks its Skylander ("a") and fights. ARKEYAN_LEVEL does not do this: it starts a new
-# game in a level with no Skylander in it (games/ssa/docs/100.md, "Modes").
+# game in a level with no Skylander in it (games/spyros-adventure/ssa/docs/100.md, "Modes").
 set -u
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 name=$1 modeKeys=${2:-} arena=${3:-0}

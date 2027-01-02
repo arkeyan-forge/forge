@@ -1,8 +1,8 @@
 """Find a reference game's functions in another game's executable (same XDK libraries, other build).
 
-The reference is a checkout of this repo with SSA's files (private/image.bin, private/xexdump.txt, private/ssa/ppc/, games/ssa/config/SSA_symbols.txt);
+The reference is a checkout of this repo with SSA's files (private/image.bin, private/xexdump.txt, private/ssa/ppc/, games/spyros-adventure/ssa/config/SSA_symbols.txt);
 the target is this tree's private/<game>/ (tools/ppcinfo.py --game). `<tree>:giants` takes another game of that tree as the
-reference (its private/giants/ files and games/giants/config symbols, if any), e.g. `.:giants`. Three methods, from strongest to weakest:
+reference (its private/giants/ files and games/giants/giants/config symbols, if any), e.g. `.:giants`. Three methods, from strongest to weakest:
 
 usage: python3 -I tools/xmatch.py <reference tree>[:<ref game>] <game> callgraph [<ref addr>=<addr> ...] [--find <ref addr> ...]
            seeds = the imports (matched by name) plus the pairs given; matched functions whose callee lists have the

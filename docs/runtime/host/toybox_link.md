@@ -44,7 +44,7 @@ is refused with the game's number, and the window says which side to update ("Th
 game is older: update it"); a game from before the link writes no link file, and the window says the same after 15 s.
 
 ## Code
-- `runtime/host/toybox_link.{h,cpp}` (the messages, the link file) and `toybox_socket.{h,cpp}` (the transport) are shared
+- `common/host/toybox_link.{h,cpp}` (the messages, the link file) and `toybox_socket.{h,cpp}` (the transport) are shared
   word for word with Arkeyan Launcher (`src/shared/`, its `tools/sync_collection.sh`).
 - `runtime/host/toybox_remote.{h,cpp}`: the game's end (a thread: listen, greet, queue the commands, send the lines).
 - `runtime/host/toybox.cpp` (`ServeWindow`, in `ToyboxUpdate`): runs the commands on the main thread and sends the seats.

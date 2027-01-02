@@ -37,7 +37,7 @@ The progress keeps one record per level: the best results (time, enemies, no liv
 the loading screen read the record (`sub_827650D0`); the pause menu's Objectives counts the areas the level really holds. The Completion star
 (flag 0x100, `sub_82763990`) needs all four goals.
 
-- **Dragon's Peak** (`Level_046`): the table says 8 areas, the level holds 6, so Chapter Select never showed the star. `games/ssa/area_total.cpp`
+- **Dragon's Peak** (`Level_046`): the table says 8 areas, the level holds 6, so Chapter Select never showed the star. `games/spyros-adventure/ssa/area_total.cpp`
   makes the total 6 before the stats are read (`ArkeyanSsaAreaTotalTest`). An existing save shows the star without a replay; the save is not
   changed, and a build without the correction reads it as before.
 - **Darklight Crypt** (`Level_036`): the table says 7, the level holds 8: the star can show one area early. Left as on the disc: a correction could

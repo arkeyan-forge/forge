@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install once per clone: git config core.hooksPath tools/git-hooks
+# Install once per clone: python3 -I tools/repos.py setup
 # Checks only the staged files: format, identity, no game data, no home paths.
 fail() { echo "pre-commit: $1" >&2; exit 1; }
 

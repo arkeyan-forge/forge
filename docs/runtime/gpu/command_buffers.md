@@ -2,7 +2,7 @@
 
 > **Purpose:** how does the title record and run D3D command buffers, and how does our replay reproduce the GPU state they leave? · **Status:** current (2026-10-26) · **Tags:** [XDK] [Lux] [SSA]
 
-Code: [`d3d/command_buffers.cpp`](../../../runtime/d3d/command_buffers.cpp), [`d3d/ring.cpp`](../../../runtime/d3d/ring.cpp).
+Code: [`d3d/command_buffers.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/command_buffers.cpp), [`d3d/ring.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/ring.cpp).
 Class: the D3D mechanism **[XDK]**; the engine's use of it **[Lux]**; addresses **[SSA]**. [V] = static analysis and
 runtime logging, [?] = unverified. The dirty mask bits: [d3d9ltcg_device.md](d3d9ltcg_device.md#dirty-masks).
 

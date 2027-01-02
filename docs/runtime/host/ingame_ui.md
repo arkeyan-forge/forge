@@ -44,7 +44,7 @@ screen), `model.cpp` / `menu.cpp` (the state), `toybox.cpp` (`ToyboxAchievement`
   `2C2C34`, raised2 `3A3A42` (buttons, a focused row, the selected rail row), hairline `3A3A44`, border `4A4A55`, control
   `55555E`, key outline `7A7A88`, well `15171C`, field `1C1C21`; text `F4F4F6` / `D0D0D8` / `B8B8C4`; success `48D17A`,
   warning `FFB43A`, danger text `FF817A`; the out-of-health cross keeps `F85149` (`tools/regress/out_of_health.sh` counts it).
-- **The accent**: the game's glow (`GameInfo::glow` in `games/<id>/info.cpp`, the same numbers as Arkeyan Launcher's `StyleOf`:
+- **The accent**: the game's glow (`GameInfo::glow` in `games/*/<id>/info.cpp`, the same numbers as Arkeyan Launcher's `StyleOf`:
   Spyro's Adventure `6BBAFF`, Giants `FFB43A`, Swap Force `BFE04A`, Trap Team `DE0018`, SuperChargers `F07008`, Imaginators
   `58A8D8`) lightened toward white in tenths until it reads at 4.5:1 on the surface grey (`look::ReadableAccent`, as Arkeyan Launcher's
   `ReadableAccent`: Trap Team's red becomes a light red). It lights the focus, the selected rail row's bar, switches that are

@@ -2,9 +2,9 @@
 
 > **Purpose:** how SSA ends a level, and the test-only switch that ends one the game's way so the coverage runs can play the story to its end · **Status:** current (2026-12-07) · **Tags:** [Lux] [SSA]
 
-Code: [`engines/lux/level_complete.cpp`](../../../engines/lux/level_complete.cpp) (the hooks),
-[`engines/lux/level_complete.h`](../../../engines/lux/level_complete.h) (which trigger fires and when, checked by
-`ArkeyanLevelCompleteTest`), addresses in [`games/ssa/addresses.h`](../../../games/ssa/addresses.h). The coverage side:
+Code: [`games/spyros-adventure/lux/level_complete.cpp`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/level_complete.cpp) (the hooks),
+[`games/spyros-adventure/lux/level_complete.h`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/level_complete.h) (which trigger fires and when, checked by
+`ArkeyanLevelCompleteTest`), addresses in [`games/spyros-adventure/ssa/addresses.h`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/addresses.h). The coverage side:
 `tools/regress/coverage_all.sh --finish` ([testing.md](../../getting-started/testing.md)). Class **[Lux]** structure,
 **[SSA]** addresses.
 
