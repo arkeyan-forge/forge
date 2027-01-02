@@ -7,12 +7,13 @@
 # In a submodule, the checks are those of the forge checkout it stands in.
 root=$(git rev-parse --show-superproject-working-tree)
 [ -n "$root" ] || root=$(git rev-parse --show-toplevel)
+# Git's GIT_DIR and friends, set in a worktree, would point the checks of the other repositories and the tests' scratch
+# ones at this one.
+unset $(git rev-parse --local-env-vars)
 python3 -I "$root/tools/leak_scan.py" --root "$root" || exit 1
 python3 -I "$root/tools/ci/check_layers.py" || exit 1
 bad=$(git log --format='%an <%ae>|%cn <%ce>' origin/main..HEAD 2>/dev/null |
     grep -v -E '^(mflr0 <mflr0@(proton\.me|onionmail\.org)>|Suolumi <[^>]+>)\|(mflr0 <mflr0@(proton\.me|onionmail\.org)>|Suolumi <[^>]+>)$')
 [ -z "$bad" ] || { echo "pre-push: commits by another identity: $bad" >&2; exit 1; }
-# Git's GIT_DIR and friends would point the tests' scratch repositories at this one.
-unset $(git rev-parse --local-env-vars)
 cd "$root" || exit 1
 exec tools/ci/run.sh --quick
