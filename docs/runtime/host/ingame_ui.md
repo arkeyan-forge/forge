@@ -29,7 +29,7 @@ screen), `model.cpp` / `menu.cpp` (the state), `toybox.cpp` (`ToyboxAchievement`
   (`CanvasHeightFor`, set before each drawing with `SetCanvasHeight`): it fills a 16:9 window, a 4:3 one (SuperChargers
   Racing's, 1280x960) and a 16:10 one (800). Past those shapes it is letterboxed over the game (`gpu::SetOverlay`); an
   ultrawide window shows it centred, the game around it. Pages keep their top; their footers, the wheel's hints and the
-  edit pages' buttons follow the bottom, and the wheel and dialogs the middle. Sizes below are canvas pixels at 720 high. It is drawn at its letterboxed size in the window's pixels
+  edit pages' buttons follow the bottom, the wheel the middle of what its hints leave, and dialogs the middle. Sizes below are canvas pixels at 720 high. It is drawn at its letterboxed size in the window's pixels
   (`OverlayScale`, 1 to 3: 1.5 at 1080p, 2 at 1440p, 3 at 4K), so the present pass copies it pixel for pixel and text
   and pictures stay sharp on large and high-density screens: fonts are rasterized at that scale
   (`DisplayFramebufferScale`, no horizontal oversampling), the pictures baked at it, lines antialiased over one pixel.
