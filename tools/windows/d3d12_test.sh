@@ -51,7 +51,7 @@ out=$(cd "$out" && pwd)
 game=${GAME:-ssa}
 build=$root/build-win64
 [ "$game" = ssa ] || build=$build-$game
-exe=${EXE:-"$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt").exe"} # EXE: another build (a player kit's: docs/tools/arkeyan-builder.md)
+exe=${EXE:-"$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt").exe"} # EXE: another build (a player kit's: docs/tools/arkeyan-builder.md)
 cp "$exe" "$vkd3d/x64/d3d12.dll" "$vkd3d/x64/d3d12core.dll" "$out/exe/"
 cp -R "$(dirname "$exe")/fonts" "$out/exe/fonts"
 

@@ -1,6 +1,0 @@
-add_executable(IMGTagSignatureTest tag_signature_test.cpp)
-target_include_directories(IMGTagSignatureTest PRIVATE ..)
-arkeyan_add_tests(IMGTagSignatureTest)
-add_executable(IMGChestKindsTest chest_kinds_test.cpp)
-target_include_directories(IMGChestKindsTest PRIVATE ..)
-arkeyan_add_tests(IMGChestKindsTest)

@@ -161,15 +161,15 @@ SOFTWARE.
 ```
 
 
-## Runtime: AMD FidelityFX SDK (FSR 3.1)
+## Runtime: AMD FidelityFX SDK (FSR 3.1, FSR 1)
 - **Source**: `thirdparty/FidelityFX-SDK/` (tag `v1.1.4`, revision `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55`), used unmodified
 - **Copyright**: Copyright (C) 2024 Advanced Micro Devices, Inc.
 - **Licence**: MIT License (from `thirdparty/FidelityFX-SDK/LICENSE.txt`)
-- **Notes**: FSR 3.1's upscaler and its frame generation: their host code (`sdk/src/components/fsr3upscaler`,
-  `frameinterpolation`, `opticalflow`, `sdk/src/shared`) is linked into the runtime, and their shaders
-  (`sdk/include/FidelityFX/gpu`, `sdk/src/backends/dx12/shaders/fsr3upscaler`, `frameinterpolation`, `opticalflow`) are
-  compiled into it (DXIL, SPIR-V and, through SPIR-V, Metal). The backend over plume is this project's own
-  (`runtime/gpu/fsr/`).
+- **Notes**: FSR 3.1's upscaler and its frame generation, and FSR 1: their host code
+  (`sdk/src/components/fsr3upscaler`, `frameinterpolation`, `opticalflow`, `fsr1`, `sdk/src/shared`) is linked into the
+  runtime, and their shaders (`sdk/include/FidelityFX/gpu`, `sdk/src/backends/dx12/shaders/fsr3upscaler`,
+  `frameinterpolation`, `opticalflow`, `fsr1`) are compiled into it (DXIL, SPIR-V and, through SPIR-V, Metal). The
+  backend over plume is this project's own (`runtime/gpu/fsr/`).
 
 ```text
 This file is part of the FidelityFX SDK.
@@ -1221,7 +1221,7 @@ That's all there is to it!
 - **Source**: `thirdparty/XenosRecomp/thirdparty/zstd/` (v1.5.7)
 - **Copyright**: Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
 - **Licence**: BSD 3-Clause License (from `thirdparty/XenosRecomp/thirdparty/zstd/LICENSE`)
-- **Notes**: Decompresses the translated shader cache in `ArkeyanRecompGpu`, and the groups of a Wii disc's RVZ image (`runtime/disc/rvz.cpp`).
+- **Notes**: Decompresses the translated shader cache in `ArkeyanRecompGpu`, and the groups of a Wii disc's RVZ image (`common/disc/rvz.cpp`).
 
 ```text
 BSD License
@@ -1261,7 +1261,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - **Source**: FFmpeg 8.1.2, built by `tools/ffmpeg/build.sh` (source: https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz, SHA-256 `464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c`)
 - **Copyright**: Copyright (c) the FFmpeg developers (see the source's `CREDITS` file)
 - **Licence**: GNU Lesser General Public License version 2.1 or later (LGPL-2.1-or-later); full LGPL text below
-- **Notes**: Only the WMA Pro decoder is enabled: `--disable-everything --enable-decoder=wmapro --disable-programs --disable-doc --disable-network --disable-autodetect`. No `--enable-gpl` and no `--enable-nonfree`. Linked statically into ArkeyanRuntime for XMA audio and into the kit’s Arkeyan-Builder for disc menu music (`apu/xma_decoder_ffmpeg.cpp`). The build rejects GPL/non-free FFmpeg builds at configure time.
+- **Notes**: Only the WMA Pro, MPEG Layer II and MPEG Layer III decoders are enabled: `--disable-everything --enable-decoder=wmapro,mp2float,mp3float --disable-programs --disable-doc --disable-network --disable-autodetect`. No `--enable-gpl` and no `--enable-nonfree`. Linked statically into ArkeyanRuntime for XMA audio and into the kit’s Arkeyan-Builder for disc menu music (`apu/xma_decoder_ffmpeg.cpp`). The build rejects GPL/non-free FFmpeg builds at configure time.
 - **Player kits**: Arkeyan-Builder also conveys the static FFmpeg. Kits include the corresponding FFmpeg source, build script and LGPL text in `licenses/`, and Arkeyan-Builder’s objects, dependency libraries and relink recipe in `relink/` (see its `README.txt`). The kit identifies the project source revision in `kit.txt`; that source must accompany releases or remain available with them.
 - **How the LGPL is met for source builds**: this project is distributed as source only. Each player downloads the unmodified FFmpeg
   source (URL and SHA-256 above, checked by `tools/ffmpeg/build.sh`), builds it and links it into their own executable
@@ -1779,7 +1779,7 @@ That's all there is to it!
 
 
 ## Runtime: Xenia (adapted code)
-- **Source**: Code adapted from Xenia / Xenia Canary (BSD 3-Clause). The adapted files are `runtime/d3d/xenos.cpp`, `runtime/d3d/xenos.h`, `runtime/apu/xma_context.cpp`, `runtime/apu/xma_context.h`, `runtime/host/portal_usb.cpp`, `runtime/host/art/xenos_texture.cpp` (the 2D tiling) and `runtime/kernel/xmp.cpp` (see the comments in those files for the exact origin).
+- **Source**: Code adapted from Xenia / Xenia Canary (BSD 3-Clause). The adapted files are `runtime/d3d/xenos.cpp`, `runtime/d3d/xenos.h`, `consoles/xbox360/apu/xma_context.cpp`, `consoles/xbox360/apu/xma_context.h`, `runtime/host/portal_usb.cpp`, `common/host/art/xenos_texture.cpp` (the 2D tiling) and `consoles/xbox360/kernel/xmp.cpp` (see the comments in those files for the exact origin).
 - **Copyright**: Copyright (c) 2015, Ben Vanik. Additional copyright notices in the adapted files: Copyright 2021 Ben Vanik; Copyright 2024 Xenia Canary.
 - **Licence**: BSD 3-Clause License
 - **Notes**: Adapted with attribution; no Xenia code is used for GPL purposes.
@@ -2369,7 +2369,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### PowerPC decoder (no third-party code)
 - XenonRecomp, XenonAnalyse and `xexdump` decode PowerPC instructions with this project's own decoder,
-  `tools/xenonrecomp/ppc_decoder.cpp` (MIT, written from IBM's and Freescale's public instruction-set documents),
+  `tools/recompilers/xenonrecomp/ppc_decoder.cpp` (MIT, written from IBM's and Freescale's public instruction-set documents),
   built into `XenonUtils` by `patches/xenonrecomp.patch`. The GNU binutils disassembler XenonRecomp came with
   (`thirdparty/XenonRecomp/thirdparty/disasm/`: `ppc-dis.c`, `disasm.c`, GPL-2.0-or-later) is no longer built: no GPL
   code is in any binary this project builds or ships. Only `ppc-inst.h` from that folder is still read: XenonRecomp's
@@ -2531,7 +2531,7 @@ image at run time; none are shipped.
 - **Also (Swap Force's portal prompt)**: `tsapZ/SwapForceRecomp` (`src/game/magic_moment_watch.cpp`, MIT, Copyright (c)
   2026 SwapForceRecomp contributors): the CMagicMoment instance pointer, its state, reason and player offsets and the
   state values. Facts only: no code was copied; the addresses were checked in our translated code and a run
-  (`games/swapforce/swapforce_portal_prompt.h`).
+  (`engines/alchemy/shared/swapforce_portal_prompt.h`).
 
 ## Compared, not distributed: image upscaling models (HD textures)
 Measured against our own HD texture pass (`docs/tools/hd_textures.md`) on 2026-11-05, on the developer's machine only.

@@ -2,12 +2,15 @@
 
 > **Purpose:** how do the Metal, Vulkan and D3D12 backends work, which plume patches do we carry, and what are the limits? · **Status:** current (2026-11-11) · **Tags:** [Xbox]
 
-Code: [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), `gpu/draw.cpp`, `thirdparty/plume` (renderbag, MIT, RT64's RHI, pinned at `e48a55b`, no upstream tags),
+Code: [`gpu/gpu.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/gpu.cpp), `gpu/draw.cpp`, `thirdparty/plume` (renderbag, MIT, RT64's RHI, pinned at `e48a55b`, no upstream tags),
 [`thirdparty/plume.cmake`](../../../thirdparty/plume.cmake), [`patches/plume.patch`](../../../patches/plume.patch) (459 lines),
 [`patches/plume_queue_order.patch`](../../../patches/plume_queue_order.patch) (59),
 [`patches/plume_vulkan_strict.patch`](../../../patches/plume_vulkan_strict.patch) (strict Vulkan drivers, below),
 [`patches/plume_swapchain_result.patch`](../../../patches/plume_swapchain_result.patch) (the swap chain's last result, below),
-[`patches/plume_d3d12_blend.patch`](../../../patches/plume_d3d12_blend.patch) (D3D12's per-target blend, below).
+[`patches/plume_d3d12_blend.patch`](../../../patches/plume_d3d12_blend.patch) (D3D12's per-target blend, below),
+[`patches/plume_metal_errors.patch`](../../../patches/plume_metal_errors.patch) (Metal's command buffer errors, below),
+[`patches/plume_metal_library.patch`](../../../patches/plume_metal_library.patch) (a shader from a Metal library already
+made, [shaders.md](shaders.md#metal-compiled-on-the-players-mac)).
 Class **[Xbox]** (host side; nothing here is game-specific).
 
 ## Backends
@@ -48,6 +51,8 @@ Linux startup diagnostics and native SDL driver retries for Steam Deck Game Mode
 Found by the validation-layer run below; applied after the two files above.
 - `RenderFormat::R8G8B8A8_USCALED`, a **vertex input** format: Vulkan `VK_FORMAT_R8G8B8A8_USCALED`; D3D12 and Metal map it to what `R8G8B8A8_UINT` maps to (they convert integer vertex data to float by value anyway).
 - A Vulkan graphics pipeline the driver rejects is returned as **null** (like Metal's and D3D12's), so the draw is skipped; before, the null `VkPipeline` was bound and crashed.
+- A Vulkan image the driver refuses is returned as **null** too; before, the texture came back with a null `VkImage`, and
+  the first barrier on it crashed in the driver. What the runtime does then: "A GPU without BC textures" below.
 - The pipeline's viewport state declares **one** viewport and scissor (it declared one per render target; the runtime sets one, and a device without `multiViewport` allows one).
 
 ### `plume_queue_order.patch` (Metal)
@@ -90,6 +95,17 @@ are the device's, not the swap chain's: one line (`... the device is gone, not r
 no rebuild. Unit rules in `ArkeyanSwapChainRecoveryTest`; no real DXGI failure was made here. F3 >
 Fullscreen goes through `SDL_SetWindowFullscreen`; the size change then rebuilds the swap chain (`needsResize`), and a
 refusal there takes the same way back.
+**Android** (`WindowLife`) [V] (a Retroid Pocket 6, Adreno 740, several trips to the background): going to the background frees the activity's `ANativeWindow`, but SDL's
+`SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER` keeps the freed pointer until the return, and SDL hands the pause to the main
+loop later than the present thread sees `SURFACE_LOST`. A surface made there crashed in `ANativeWindow_acquire`. So a
+`SURFACE_LOST` or `NATIVE_WINDOW_IN_USE` on a surface made since the last return, and any failure in the background,
+waits (`[gpu] swap chain: acquire failed (...): the window is gone, waiting for the app to come back`); after
+`SDL_EVENT_DID_ENTER_FOREGROUND` (SDL resumes only once it holds the new window) the window is read again and a new
+surface made on it. While it waits, the present thread drops its frames before any resize: `needsResize` reads the
+size of the freed window. Back, the surface is made again before the next acquire (`[gpu] swap chain: the app's
+return failed (VK_ERROR_SURFACE_LOST_KHR, ...): rebuilding it`, then `frames again after 1 rebuild`), and a resize that
+fails on a window with a size is rebuilt as a lost surface. `[gpu] app to the background (Android window 0x...)`,
+`[gpu] app back (...)` and `[gpu] swap chain on Android window 0x...` give the order in a device log. The old surface keeps its window alive until it is destroyed.
 **Verify** [V] on this Mac, MoltenVK build (`-DARKEYAN_MACOS_VULKAN=ON`, below): `ARKEYAN_GPU_HEADLESS_SWAPCHAIN=1` keeps a
 swap chain under SDL's offscreen driver (MoltenVK's `VK_EXT_headless_surface`), and `ARKEYAN_GPU_TEST_ACQUIRE_FAIL=<n>[:lost]`
 makes the next n acquires after the first frame fail as `OUT_OF_DATE` (or `SURFACE_LOST`) without asking the driver:
@@ -100,6 +116,27 @@ n=8: the first rebuild, five fast ones, two frames waiting, then `frames again a
 5 s to the end. `3:lost`: `frames again after 3 rebuilds` (three surfaces made), then 150-162 presents per 5 s. Unit
 rules: `ArkeyanSwapChainRecoveryTest`. On the player's machine [?]: the next log names the result and says whether frames
 came back.
+
+### A GPU without BC textures (#769) [?] (never run on such a phone)
+The games' textures are DXT (BC1 to BC5). Every desktop GPU samples them; on a phone it is the chip maker's choice, and
+some Mali GPUs do without (a Mali-G615 refused each one: `vmaCreateImage failed with error code 0xFFFFFFFD`, then a
+crash). `gpu::Init` asks the device format by format (`vkGetPhysicalDeviceFormatProperties`, sampled with optimal tiling;
+Metal and D3D12: always yes) and the `[gpu] Vulkan ...` line says `BC textures yes` or `no`. On no, `gpu/block_textures.h`
+decodes the blocks as they are uploaded, on the texture threads when the upload is theirs: BC1 to BC3 to
+`R8G8B8A8_UNORM`, BC4 to `R8_UNORM`, BC5 to `R8G8_UNORM`, so each channel keeps its place and the swizzles do not change.
+It takes 8 times the video memory for BC1, 4 for BC2 and BC3, 2 for BC4 and BC5. `gpu::Texture::desc` keeps the game's
+format, `held` is the image's. HD textures and packs are not read there ([texture_packs.md](texture_packs.md)).
+
+A BC image refused by a driver that says yes is decoded the same way. Any other refused image leaves a texture without
+one, logged (`[gpu] the driver refused a <w>x<h> texture ...: left out`, the first eight): draws read black in its place,
+and draws, clears, copies and read-backs to or from it are skipped (`detail::Made`). The same for a buffer (`detail::MakeBuffer`, `[gpu] the driver
+refused a buffer of ...`): the draws, uploads and read-backs that need it are left out. `plume_refused.patch` makes every
+backend answer null in both cases; before it D3D12 returned an object without a resource, and its next use crashed.
+
+**Verify** on any PC: `ARKEYAN_GPU_NO_BC=1` makes the device say no, `ARKEYAN_GPU_TEST_TEXTURE_FAIL=<n>` refuses every
+n-th image, `ARKEYAN_GPU_TEST_BUFFER_FAIL=<n>` every n-th buffer. `ArkeyanRecompGpuTest` ("block textures", "refused
+images", "refused buffers") compares the decoded pictures with the GPU's own;
+`ArkeyanBlockTexturesTest` checks the decoder alone.
 
 ### `plume_d3d12_blend.patch` (D3D12): each render target its own blend and write mask [V] (2026-11-10)
 plume never set `IndependentBlendEnable`, so on D3D12 every target of a draw took target 0's blend and write mask
@@ -139,6 +176,38 @@ took 1 or 3 refreshes, a visible stutter at 60 FPS. The same patch adds `setMini
 `gpu::presentmode::MinimumPresentSeconds` asks for one frame time less half a millisecond (16.17 ms at 60), so no frame
 leaves after one refresh. The log line ends with `, each frame held for its refreshes`. Not measured on a real display
 yet (offscreen has no swap chain); the `[perf] display` line on the owner's Mac is the check.
+
+### `plume_metal_errors.patch`, and a display that shows nothing (macOS) [?] (2026-12-22, issue #725)
+A Mac's picture froze, then macOS ended the session, while Swap Force ran on at 30 FPS: the presents succeeded, the
+display showed none of the frames, and the log said neither. The cause is not known; two lines now say it. Neither has
+been compiled or run on a Mac yet (written on Windows); the decision is tested in `ArkeyanPresentModeTest`.
+- `[gpu] no frame shown on the display for 5 s, though the presents succeed: window 3840x2160, display 120 Hz, each frame
+  held 32.8 ms, overlay (Toy Box or menu) 3840x2160` (`WatchFramesShown` in `gpu.cpp`, the rule in
+  `gpu::presentmode::ShownWatch`): once per incident, armed again by the next frame shown. It counts from Metal's
+  presented handlers and only after a first frame was counted. Not counted: a window that is hidden, minimised or
+  covered (SDL's flags), sleeping displays (`NSWorkspace`'s notifications: asking the window server could hang with it),
+  and any 2 s without a present (paused, loading). Metal only: D3D12's statistics were not checked for this.
+- `[gpu] Metal: "Present Command Buffer" failed with error 2: <Metal's text>`, once per error code. The patch reads the
+  status in the completed handlers that were already there: the presents and the command lists with a fence (every one
+  the runtime submits). The small acquire and wait buffers have no handler and are not read.
+Applied after the seven above.
+
+## When no backend starts: a message, then the game closes (issue #800)
+No device at all (an old card, no driver) or no window: the Xbox 360, Wii U, Wii and 3DS hosts call `nogpu::Report`
+(`gpu/no_gpu.h`) and end with exit code **1**, before the guest starts. The box says what the system needs (DirectX 12 or
+Vulkan on Windows, Metal on macOS, Vulkan elsewhere) and, on Windows, names the graphics card.
+- **The log** (Windows): `[gpu] graphics card <name>: vendor 8086, device 0412, driver 20.19.15.5107`, one line per DXGI
+  adapter, `(software or remote)` after the ones the box leaves out.
+- **No box** with `SDL_VIDEO_DRIVER=offscreen` or `dummy`; `ARKEYAN_HEADLESS` asks for no GPU, so nothing stops there.
+- **Try it**: `SDL_VIDEO_DRIVER=offscreen ARKEYAN_GPU_BACKEND=d3d12 ARKEYAN_GPU_TEST_NO_DEVICE=d3d12`. `ArkeyanNoGpuTest`
+  checks the text and when the box shows.
+- **Not on the UWP host**: consoles always have D3D12, and SDL has no message box there.
+
+## When the graphics card stops answering during a game: a message, then the game closes
+A removed (D3D12) or lost (Vulkan) device can draw nothing more. The four hosts ask `gpu::Lost()` in their main loop, show
+`nogpu::ReportLost`'s box over the window, close as the window's cross does (saves being written are waited for) and end
+with exit code **1**; the log keeps the reason (`device-lost` in the report's verdict). While the watch on D3D12's first
+frames runs (next section), its switch to Vulkan comes first. Not on the UWP host. On Metal nothing reports a lost device [?].
 
 ## When D3D12 shows nothing: Vulkan instead [?] (2026-11-11, issue #27)
 A Windows player's Trap Team played its sound on a black screen in D3D12 (the 0.9.5 default) and worked in Vulkan (GPU and
@@ -190,10 +259,11 @@ D3D12 paths that could show black on some GPUs only, and what each leaves in the
 - **No texture-to-buffer copies** on Metal/Vulkan: readbacks use a compute pass (`ReadbackCS` / `ReadbackRawCS`) packing pixels into a buffer.
 - The Metal swapchain's present completion handler captures the swapchain: destroying it right after a present can race (nothing destroys it: the game exits with `_Exit`).
 - Framebuffers cache their sizes (rebuild after a resize) and are keyed by texture pointers: drop them all before destroying a texture (`DestroyTexture` defers until the frame is done).
-- `createShader` takes a **metallib**, not MSL; descriptor set N = `[[buffer(N)]]`, binding = `[[id(binding)]]`.
+- `createShader` takes a **metallib**, not MSL (the games' shaders skip it: `MetalShader(library, entry)`); descriptor set N = `[[buffer(N)]]`, binding = `[[id(binding)]]`.
 - plume's own CMakeLists always builds Vulkan and forces `CMAKE_OSX_DEPLOYMENT_TARGET` 10.15: `plume.cmake` builds only the platform's backends.
-- **Xcode 26+ ships without the Metal compiler**: `xcodebuild -downloadComponent MetalToolchain` (configure fails with that hint).
-- Triangle fans: unsupported on Metal and D3D12 (none seen).
+- **Xcode 26+ ships without the Metal compiler**, which building the runtime needs for its own passes (`present.metal`; a player needs neither): `xcodebuild -downloadComponent MetalToolchain` (configure fails with that hint).
+- Triangle fans: unsupported on Metal and D3D12 (none seen); the renderer lists them as triangles
+  (`d3d/triangle_fan.h`).
 - Pulled vertices and `ParamGen`: every backend since 2026-11-03 (before, SPIR-V read the vertex's own data and had no param_gen: the squares below).
 - **A texture's default view follows the resource, not the shader** (2026-11-10): a cube map (six slices, `RenderTextureFlag::CUBE`) or a stacked array bound with `setTexture(..., nullptr)` is a 2D array on D3D12 and Vulkan, and Metal's texture is a 2D array too. The bindless heaps declare `Texture2D`, `Texture3D` and `TextureCube`: a read through another type is undefined (NVIDIA returned 0 from every cube map, AMD and Apple the faces; Apple read the lower mips differently). `gpu/heap_view.h` gives every cube map, array and swizzle a view of the heap's type, the cube placeholder included. The validation layer does not see it in the bindless heaps, with or without GPU-assisted validation.
 - D3D12 render/depth targets must be **committed** resources (placed ones must be cleared/discarded/copied before any other use; reading garbage compression metadata is a classic GPU fault on AMD).
@@ -273,7 +343,7 @@ SuperChargers and Imaginators on the macOS Vulkan build (`-DARKEYAN_MACOS_VULKAN
 `tools/regress/moltenvk_exe.sh` as the hub tests' `LIVE_EXE` ([how-to](../../getting-started/platforms/README.md#proving-a-game-on-every-backend-how-to)):
 both hub tests pass, no `[mvk-error]`, no failed pipeline, the shots match Metal's (differences are animation timing).
 - **Pipelines built at draw time cost 50-220 ms each** on MoltenVK (SPIR-V to MSL, then Metal's compiler; 1-2 ms on Metal
-  with the cache's AIR): a first run stutters; the second start loads `pipelines.bin` (359 pipelines ready in 167 ms).
+  with its compiled shaders): a first run stutters; the second start loads `pipelines.bin` (359 pipelines ready in 167 ms).
 - **60 held** (`game_perf.sh`, `FALLBACK=0`, scale 2, load 8-14): SuperChargers' Academy 60.0 fps (Metal 59.6);
   Imaginators' `hub_2016` **53.2 fps** (Metal 60.0): GPU-bound, the GPU thread busy 100 %, 14.8-16.8 ms a frame waiting
   for the GPU, the CPU side unchanged. `MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS=0` gives the same 53.4: the GPU's work as

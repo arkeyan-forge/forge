@@ -2,7 +2,7 @@
 
 > **Purpose:** how are the title's shaders found, translated by XenosRecomp, cached and bound? · **Status:** current (2026-11-03) · **Tags:** [Xbox] [Lux] [SSA]
 
-Code: [`d3d/shaders.cpp`](../../../runtime/d3d/shaders.cpp), [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp), [`gpu/shader_cache.h`](../../../runtime/gpu/shader_cache.h),
+Code: [`d3d/shaders.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/shaders.cpp), [`gpu/draw.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/draw.cpp), [`gpu/shader_cache.h`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/shader_cache.h),
 `thirdparty/XenosRecomp` + [`patches/xenosrecomp.patch`](../../../patches/xenosrecomp.patch), [`tools/shaders/`](../../../tools/shaders/).
 Every patch hunk is explained in [toolchain/xenosrecomp.md](../../tools/toolchain/xenosrecomp.md). Class **[Xbox]** unless marked **[Lux]** (archives, run-time shaders) / **[SSA]**.
 
@@ -10,7 +10,7 @@ Every patch hunk is explained in [toolchain/xenosrecomp.md](../../tools/toolchai
 
 ```
 disc: shaders.lsa, effects.lsa (Lux) + 81 containers embedded in default.xex + run-time shaders (Bink), dumped with ARKEYAN_DUMP_SHADERS
-  --tools/shaders/build_cache.sh--> XenosRecomp --> private/<id>/ppc/shader_cache.cpp  (HLSL -> Metal AIR + SPIR-V(smol-v) + signed DXIL, zstd)
+  --tools/shaders/build_cache.sh--> XenosRecomp --> private/<id>/ppc/shader_cache.cpp  (HLSL -> Metal text + SPIR-V(smol-v) + signed DXIL, zstd)
 run time: CreateVertex/PixelShader hook hashes the container (XXH3-64) --> d3d::GuestShader
           draw: FindXenosShader(hash) --> host pipeline (plume), pipelines.bin / baseline
 ```
@@ -107,13 +107,32 @@ each game's shader page.
 
 ## The cache (`private/<id>/ppc/shader_cache.cpp`, generated, never committed)
 
-`ShaderCacheEntry { u64 hash; u32 dxilOffset, dxilSize, spirvOffset, spirvSize, airOffset, airSize, specConstantsMask; const char* filename }`, sorted by hash, plus zstd blobs
-`g_compressedDxilCache` (**Windows only**, `#if defined(_WIN32)`), `g_compressedAirCache` (Apple) or `g_compressedSpirvCache` (others), and `g_shaderCacheEntryCount`.
+`ShaderCacheEntry { u64 hash; u32 dxilOffset, dxilSize, spirvOffset, spirvSize, mslOffset, mslSize, specConstantsMask; const char* filename }`, sorted by hash, plus zstd blobs
+`g_compressedDxilCache` (**Windows only**, `#if defined(_WIN32)`), `g_compressedMslCache` (Apple) or `g_compressedSpirvCache` (others), and `g_shaderCacheEntryCount`.
 `tools/shaders/build_cache.sh <iso> [<dump dir>]` extracts the archives with `xdvdfs.py`, copies `private/image.bin` as `default.xex.image` (so XenosRecomp finds the 81 embedded), adds `runtime/` dumps,
-runs XenosRecomp (asserts on: they reject bad shaders): ~1.5 min on an M1 Pro. **Build it on the Mac**: it then holds AIR + SPIR-V + DXIL and serves every platform (a cache built on Linux has no AIR and breaks macOS).
+runs XenosRecomp (asserts on: they reject bad shaders): ~1.5 min on an M1 Pro. The streams asked for are the same on every system.
 **Rebuild the cache after any XenosRecomp change** (after the `g_ResolutionScale` change an old cache broke the light passes at x2; after the invariance flag, depth-EQUAL passes).
 DXIL entry layout: `flags (bit 0: the vertex shader outputs a point size)`, `variant count`, each variant's size, the signed containers in increasing order of `g_SpecConstants()`.
 SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (lavapipe crashed on the raw blob until `gpu/draw.cpp` decoded it).
+
+## Metal: compiled on the player's Mac
+
+The cache holds Metal **source text**, not compiled libraries (#844): Apple's shader compiler comes only with Xcode, but
+macOS compiles text itself (`MTLDevice newLibrary(source)`), so a player's install needs no Xcode. Code:
+`gpu/metal_shaders.cpp`, `gpu/shader_group.h`.
+
+- **Groups of 40.** One library per shader compiles the shared header each time. Each blob's text is the header (the same
+  for all, `mslOffset` of the first entry) then the shader; `shadergroup::Join` puts the header once, then each shader in
+  its own namespace with its macros undefined after it. SSA: 1122 shaders in 29 libraries, 5 to 8 s on an M1 Pro.
+- **A refused shader** would refuse its group: the group is halved until the shader is alone, logged and left out; its
+  draws are skipped, as with a shader the cache lacks.
+- **macOS keeps the result**, per bundle identifier **and path of the app**: the next starts take 17 ms, but the same app
+  moved or copied elsewhere compiles everything again (measured, 2026-12-30). Only the game's own program can fill that
+  cache, so Arkeyan-Builder's `prepare` step runs it, once the game is in its final folder, as `<game> --prepare-shaders`:
+  no window, `Progress <done> <total>` lines on stdout, exit 0.
+- **A macOS update empties it.** The launcher prepares its games again when it opens; a game started before that shows a
+  waiting message in its window (`host/shader_wait.cpp`, after 700 ms) until its shaders are ready.
+- Off Metal the option exits 0 at once and nothing waits.
 
 ## XenosRecomp semantics we depend on (what the patch adds, in behaviour terms)
 
@@ -134,7 +153,7 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
   (`[render] no translated vertex shader CF51652CDDD369A7`). Only with a real constant table (Alchemy's synthetic one lists 16 samplers in every shader; no Giants vertex shader fetches a texture: checked on all 264).
   The runtime: `GuestShader::samplers` (the table's samplers 0-3, read in `d3d/shaders.cpp`), fetch constants 16-19 (registers `0x4800 + 16 * 6`) in `d3d/render.cpp` only for those, `DrawDesc::vertexTextures`.
 - **Texcoords** `swapFloats(g_SwappedTexcoords, ...)` swaps the halves of 16-bit pairs back.
-- `[[position]] [[invariant]]` on Metal needs the `-fpreserve-invariance` compile flag, **else depth-EQUAL passes lose the terrain** (D16).
+- `[[position]] [[invariant]]` on Metal needs `preserveInvariance` in the compile options (`gpu/metal_shaders.cpp`), **else depth-EQUAL passes lose the terrain** (D16).
   HLSL's `precise float4 oPos : SV_Position`: dxc's SPIR-V decorates **every operation that feeds the position `NoContraction`** (no FMA fusion, so the same
   arithmetic in every pipeline) but does **not** decorate `Position` `Invariant` [V] (`spirv-dis`, 2026-11-03). Not the cause of SSA's Vulkan squares (that was the two inputs
   below); if a depth-EQUAL pass ever flickers on one Vulkan driver only, `Invariant` (`vk::ext_decorate`) is the next thing to add.
@@ -162,7 +181,7 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
   over 64 to 1280 texels at scales 1 to 3: on the edge it misses 279 of 39 888 pixels (NVIDIA's own arithmetic missed
   all of the title's), with the nudge none. A Mac cache with the
   coordinate 1/1024 before the edge reproduces the PC's shifts; with the fix they are 0
-  ([status.md](../../../games/trapteam/docs/status.md#the-title-logos-black-outline-on-a-windows-pc-2026-11-10)). Every
+  ([status.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md#the-title-logos-black-outline-on-a-windows-pc-2026-11-10)). Every
   game's shader cache is translated again on its next build (the cache key covers `shader_common.h`).
 - **Fetch offsets are guest texels** (the "kernel scale", 2026-10-27) [Xbox] [V]: a fetch instruction's `OffsetX/Y`
   (the half-texel steps of blur and shadow-filter kernels, FXAA's corner taps) is in texels of the guest texture. A
@@ -175,7 +194,7 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
   and 4-tap downsamples), **Giants 0**. The games' blur and shadow kernels step by constants in normalized coordinates
   that the game computes from the guest sizes, which were already right at every scale: the "shadows smaller at scale
   2" another public port reports comes from its translation, not ours [V].
-  **One exception** (2026-10-30): FXAA is an edge filter, so at scale N it wants host pixels, not the frame's proportions: `game::HostKernelPixelShader` ([swapforce shaders.md](../../../games/swapforce/docs/shaders.md#the-lavas-posterized-gradients-2026-10-30-swapforce-ssa-xbox-v)).
+  **One exception** (2026-10-30): FXAA is an edge filter, so at scale N it wants host pixels, not the frame's proportions: `game::HostKernelPixelShader` ([swapforce shaders.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md#the-lavas-posterized-gradients-2026-10-30-swapforce-ssa-xbox-v)).
 - **A co-issued scalar op reads its source before the vector write** (2026-11-13) [Xbox] [V] (Mac; the PC: [?]): one ALU
   instruction holds a vector and a scalar operation that both read their sources before either writes. The translator
   wrote the vector result first, so a scalar op reading a component the vector op writes saw the new value. It now
@@ -184,9 +203,18 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
   from a position: gone on Windows (AMD and NVIDIA cards), speckled and bright on the Mac, for each boomerang's flight (~1.1 s). It changes
   303 of Giants' 4442 dumped shaders (pixel shaders only). `ShaderTranslationTest` checks the order, the no-hazard
   case and a different component. Every game's cache is translated again on its next build.
+- **A full-target quad reaches the target's edges at every scale** (2026-12-18, #591) [SuperChargers] [V] (Mac): every
+  translated vertex shader ends with `output.oPos = snapToEdge(output.oPos, g_EdgeSnap)`, which moves a position less
+  than half a guest pixel inside the viewport's edge onto it. SuperChargers draws its last full-screen pass (the scene
+  under the HUD) with slightly slanted edges, its bottom 0.19 guest pixels and its lower right 0.31 short: at 720 that
+  still covers the last pixel centres, but at scale N the gap is N times wider, so at scale 3 the frame's last host row
+  (and the lower part of its last column) was never drawn and stayed black; at scale 2, the lower right column. The
+  runtime sets the tolerance (`d3d::EdgeSnap`, `ArkeyanRenderScaleTest`) only for a draw of 6 vertices or fewer whose
+  viewport covers the whole target at a scale above 1; every other draw gets 0 and is unchanged. Every game's cache
+  is translated again on its next build.
 - A shader the translator or the Metal compiler cannot handle is **reported and skipped** (`Skipped <hash> (<file>): reason`), not fatal; `N of M shaders translated`, `N of them without DXIL`.
 
-### Binding model (`SharedConstants`, 360 bytes; `shader_common.h` offsets)
+### Binding model (`SharedConstants`, 368 bytes; `shader_common.h` offsets)
 
 | Offset | Field |
 |---|---|
@@ -197,17 +225,31 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
 | 272 | `g_AlphaThreshold` |
 | 276 | `g_ParamGen` |
 | 280 | `g_PositionScale` (float2) |
-| 288 / 296 | `g_PulledVertices` (device address) / `g_PulledCount` |
+| 288 / 296 | `g_PulledVertices` (device address; Vulkan: offset in the upload buffer) / `g_PulledCount` |
 | 300 | `g_ResolutionScale` |
 | 304 | point scale (1 / viewport size, D3D12 point-sprite GS) |
 | 312 | `g_ScaledTextures`: bit n = sampler register n holds a resolve (host size = guest size x `g_ResolutionScale`); unnormalized fetches scale by it (2026-10-27) |
 | 320, 336 | a vertex shader's texture heap indices (2D x4) and sampler indices (x4): vertex texture fetch |
 | 352 | `g_TargetClamps`: how each colour export is stored, 2 bits per target (`d3d::TargetClamps`; see below) |
+| 360 | `g_EdgeSnap` (float2): `snapToEdge`'s tolerance in clip space, 0 = off (`d3d::EdgeSnap`; see above) |
 
-**Metal/Vulkan**: push constants = three device addresses `{vertexShaderConstants, pixelShaderConstants, sharedConstants}` (`[[buffer(8)]]`); bindless heaps: descriptor sets 0-2 = 2D/3D/cube textures,
+**Metal**: push constants = three device addresses `{vertexShaderConstants, pixelShaderConstants, sharedConstants}` (`[[buffer(8)]]`). **Vulkan**: two forms of each shader (2026-12-18, #652; `gpu/constant_offsets.h` reads the entry). Where the GPU has `shaderInt64` and buffer device addresses, the three device addresses, as on Metal (`[gpu] Vulkan shaders read their constants through device addresses`). Elsewhere (Adreno; 2026-12-09, #462) the same three fields hold 32-bit offsets (low half of each 64-bit field) into the upload buffer, bound read-only as descriptor set 4 (`ByteAddressBuffer g_Constants`, `g_Constants.Load<T>(offset)`): device addresses need `shaderInt64`, which Adreno lacks, so every pipeline failed there; with this form Giants fell from 60 to 10-33 FPS in some levels on an AMD RX 6600 XT under Windows (D3D12 held 60), hence the two. Each upload buffer has its own set (`NewStaging`, `gpu/gpu.cpp`); a draw whose blocks did not land in one buffer within 2^27 bytes (the smallest `maxStorageBufferRange`) uploads them again in a new one (`gpu/constant_offsets.h`, `ArkeyanConstantOffsetsTest`). `ShaderTranslationTest` compiles both forms and fails an offset-form module that declares `Int64` or `PhysicalStorageBufferAddresses` (it caught `swapFloats`'s `1ull`); all 1038 SSA disc shaders compile without either. Bindless heaps: descriptor sets 0-2 = 2D/3D/cube textures,
 set 3 = samplers (`[[buffer(0..3)]]`; `[[id(binding)]]`; Metal needs tier-2 argument buffers). **D3D12** (no device addresses): sets 0-3 = register spaces 0-3 and **four root descriptors**: CBV b0/b1/b2 in
 space 4 (VS, PS, shared constants, 256-byte aligned) and SRV `t0, space5` (pulled vertices; the shared constants' address when none). Up to **16 samplers** per draw (`MaxSamplers`), plus 4 vertex samplers (`MaxVertexSamplers`).
 Textures per slot: placeholders black for unbound slots; sampler 0 kept. Constants: 256 float4 per stage uploaded once per frame when identical banks repeat.
+
+### 1 / 0 stops at 1e19 (2026-12-29)
+The console gives `FLT_MAX` for `rcp(0)` and `rsq(0)`, and 0 for 0 times anything, so a zero vector made unit length is 0.
+The translation clamped to `FLT_MAX` too, but compilers and drivers may compute `(v * (1 / length)) * k` as
+`v * ((1 / length) * k)`: that overflows for `k` above 1, and 0 times infinity is NaN. Swap Force's shadow mask came out
+white that way on Direct3D 12 and Vulkan. `RECIPROCAL_MAX` (`shader_common.h`) is 1e19:
+
+- `1 / sqrt(x)` of the smallest normal `x` is 9.2e18, so `rsq` keeps every value; `rcp` changes for `x` below 1e-19;
+- one reciprocal leaves room for `k` up to 3.4e19; two in one product give 1e38, which leaves 3.4.
+
+Strict compilation does not replace it: on Direct3D 12 with a Radeon RX 7600 the same product gives NaN with dxc's `-Gis`
+and with `precise` on every step; dxc refuses `-Gis` for SPIR-V. Check: `ArkeyanShaderMathTest`, on the PC's own card (it
+fails on both backends with `FLT_MAX`).
 
 ### Colour exports stored as the target's format (2026-11-15)
 Xenos colour targets in `2_10_10_10_FLOAT` (7e3 colour, 0 to 31.875; a 2-bit alpha) and in `16_16` / `16_16_16_16`
@@ -217,7 +259,7 @@ picture turned plain green and stayed so (forge #9). Each translated pixel shade
 before each return, with `output.oC<i> = exportClamp(output.oC<i>, g_TargetClamps >> 2i)` (`shader_common.h`): mode 1
 clamps to the 7e3 range (alpha 0 to 1), mode 2 to -32..32, and both store a NaN as 0; mode 0 (every other format) keeps
 the value. The draw sets the modes from each target's RB_COLOR_INFO format (`d3d::ExportClamp`,
-`runtime/d3d/target_writes.h`). Host blending still runs in half float: a sum of clamped values can exceed the range,
+`consoles/xbox360/d3d/target_writes.h`). Host blending still runs in half float: a sum of clamped values can exceed the range,
 but stays finite. Checks: `ShaderTranslationTest` (the clamp after the alpha test and before each return, one per
 output, DXIL and SPIR-V) and `ArkeyanTargetWritesTest` (the modes). Every game's cache is translated again on its next
 build.

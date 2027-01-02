@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 XENON = Path("thirdparty/XenonRecomp")
 TEMPLATE = XENON / "XenonUtils/ppc_context.h"
 WORK = Path(".scratch/abi")
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
+WIIU_STUB = Path("consoles/wiiu/stub")
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "superchargers_wiiu",
+         "ssa_wiiu", "imaginators_wiiu", "swapforce_wiiu", "trapteam_wiiu")
 
 
 class Failure(Exception):
@@ -36,7 +38,14 @@ def run(command):
 def ensure_patch():
     # The chain cmake/patches.cmake applies: once the last is in, the first's reverse check fails on its context.
     command = ["git", "-C", XENON, "apply"]
-    chain = ["../../patches/xenonrecomp.patch", "../../patches/xenonrecomp_gather_pipe.patch"]
+    chain = [
+        "../../patches/xenonrecomp.patch",
+        "../../patches/xenonrecomp_gather_pipe.patch",
+        "../../patches/xenonrecomp_nan_sign.patch",
+        "../../patches/xenonrecomp_fctid.patch",
+        "../../patches/xenonrecomp_exp2_log2.patch",
+        "../../patches/xenonrecomp_espresso.patch",
+    ]
 
     def applied(patch):
         return subprocess.run([str(p) for p in command + ["--reverse", "--check", patch]], capture_output=True).returncode == 0
@@ -63,11 +72,11 @@ def build(cxx, fixture=False):
     includes = [XENON / path for path in ("XenonRecomp", "XenonUtils", "XenonAnalyse", "thirdparty/disasm",
                                         "thirdparty/simde", "thirdparty/fmt/include", "thirdparty/tomlplusplus/include",
                                         "thirdparty/xxHash")]
-    includes += [Path("tools/xenonrecomp")]
+    includes += [Path("tools/recompilers/xenonrecomp")]
     if fixture:
         sources += [XENON / path for path in ("XenonRecomp/recompiler.cpp", "XenonAnalyse/function.cpp",
                                             "XenonUtils/disasm.cpp", "XenonUtils/image.cpp")]
-        sources += [Path("tools/xenonrecomp/ppc_decoder.cpp")]
+        sources += [Path("tools/recompilers/xenonrecomp/ppc_decoder.cpp")]
     # Build from relative paths without debug records or machine-specific build files.
     flags = ["-std=c++17", "-DFMT_HEADER_ONLY", "-DXXH_INLINE_ALL", "-Wno-switch", "-Wno-unused-variable",
              "-Wno-null-arithmetic", "-include", XENON / "XenonRecomp/pch.h"]
@@ -79,9 +88,13 @@ def build(cxx, fixture=False):
 
 
 def config_for(game):
-    metadata = dict(line.split("=", 1) for line in (Path("games") / game / "game.txt").read_text().splitlines()
+    folder = next(Path("games").glob(f"*/{game}"))
+    metadata = dict(line.split("=", 1) for line in (folder / "game.txt").read_text().splitlines()
                     if "=" in line and not line.startswith("#"))
-    return Path("games") / game / "config" / metadata["toml"]
+    if metadata.get("platform") == "wiiu":
+        # Its config is written when the executable is linked (consoles/wiiu/loader/link.cpp): the same options.
+        return WIIU_STUB / "policy.toml"
+    return folder / "config" / metadata["toml"]
 
 
 def emit(emitter, config, destination):
@@ -101,7 +114,7 @@ def guest_names(sources):
 def wii_sources():
     # Walk only host sources, pruning translation and private folders before looking at their contents.
     extensions = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".inl"}
-    for root in (Path("runtime/wii"), Path("games/racing")):
+    for root in (Path("consoles/wii"), Path("games/racing/racing")):
         for folder, directories, files in os.walk(root):
             directories[:] = sorted(name for name in directories if name not in {"private", "ppc"})
             for name in sorted(files):
@@ -118,6 +131,12 @@ def shared_header(names):
 
 def emit_game(game, emitter, destination):
     emit(emitter, config_for(game), destination)
+    if config_for(game).parent == WIIU_STUB:
+        # The host's own ppc_config.h: the policy and the fixed bounds of the guest's memory (consoles/wiiu/guest.h).
+        stub = WIIU_STUB / "ppc_config.h"
+        if policies(stub) != policies(destination / "ppc_config.h"):
+            raise Failure()
+        (destination / "ppc_config.h").write_bytes(stub.read_bytes())
     if game == "racing":
         (destination / "ppc_recomp_shared.h").write_text(shared_header(guest_names(wii_sources())))
 

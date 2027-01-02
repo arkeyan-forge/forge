@@ -15,7 +15,7 @@ are all labels in the function, is that loop's switch, its offset register scale
 load, or after an `lwzx` with no bounds check (a call through a member pointer), is a call through a pointer, which
 XenonRecomp already translates. A switch it cannot match is reported on stderr and the tool fails.
 
-usage: python3 -I tools/elf_switch_tables.py private/<game>.elf > games/<id>/config/<Game>_switch_tables.toml
+usage: python3 -I tools/elf_switch_tables.py private/<game>.elf > games/*/<id>/config/<Game>_switch_tables.toml
        python3 -I tools/elf_switch_tables.py --self-test
 """
 import bisect

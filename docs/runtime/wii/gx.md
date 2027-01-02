@@ -18,7 +18,7 @@ In the code, GX's writes are stores through a register `lis` set to the pipe's u
 displacement `-0x8000`), or one copied from it (`mr`, `addi`): XenonRecomp's `write_gather_pipe` option
 ([xenonrecomp.md](../../tools/toolchain/xenonrecomp.md#the-750cl-wii)) translates every store through such a register
 as `PPC_MM_STORE_*` (`PPC_MM_STORE_PAIRED` for `psq_st`), and the host's
-[`runtime/wii/gather_pipe.h`](../../../runtime/wii/gather_pipe.h), included before the translation, sends those whose
+[`consoles/wii/gather_pipe.h`](https://github.com/arkeyan-forge/runtime-wii/blob/main/gather_pipe.h), included before the translation, sends those whose
 address is the pipe's to `wii::gx::GatherWrite` and the others to memory. The registers are found over the whole
 function, not along its paths, so a register that also points elsewhere only adds a check. SuperChargers Racing
 (2026-11-25): 4,644 such stores and 29 quantized ones; of the engine's 3,706 stores at displacement `-0x8000`, all but
@@ -26,11 +26,11 @@ function, not along its paths, so a register that also points elsewhere only add
 draws through the engine's GX.
 A pointer handed to a function cannot be followed: the engine's software skinning redirects the pipe to a vertex
 buffer (`GXRedirectWriteGatherPipe`, which returns `0xCC008000`) and streams each vertex through small helpers that get
-that address as an argument (`psq_st` at `0(r3)`). Racing hooks those four helpers (`games/racing/hooks.cpp`: a
+that address as an argument (`psq_st` at `0(r3)`). Racing hooks those four helpers (`games/racing/racing/hooks.cpp`: a
 position and a normal, stored or copied) and sends their stores to the pipe when the address is the pipe's; without
 them the skinned buffer stays zero and every character and vehicle is drawn at the origin.
 
-## On the host (`runtime/wii/gx_fifo.{h,cpp}`)
+## On the host (`consoles/wii/gx_fifo.{h,cpp}`)
 - **The pipe**: `GatherWrite` fills a 32-byte line, byte by byte in the CPU's order; a full line goes to the CPU's
   FIFO at the write pointer, which moves on (or wraps, the wrap bit set). Linked, a copy of the line goes to the GP
   queue. The GP's read and write pointers (`0xCC000038`, `0xCC000034`) still track acceptance by the host, with
@@ -40,7 +40,7 @@ them the skinned buffer stays zero and every character and vehicle is drawn at t
 - **The pipe's address register** (WPAR, SPR 921, which the translation does not read or write): `PPCMfwpar` reads
   it empty (each line is gone at its 32nd byte), so the SDK's wait for the pipe to drain ends; `PPCMtwpar`
   (redirecting, restoring) empties the line begun, the zero padding the SDK writes to push the last line out. Both
-  are hooks (`games/<id>/addresses.h`), `wii::gx::GatherReset` the second's.
+  are hooks (`games/*/<id>/addresses.h`), `wii::gx::GatherReset` the second's.
 - **The command processor** (`wii::gx::CommandProcessor`, one: `wii::gx::Processor()`): the FIFO's bytes in any pieces
   (a command cut by a line's end waits for the rest), each command run whole: `0x08` CP registers (the vertex
   descriptor `0x50`/`0x60`, the vertex formats `0x70`-`0x97`, the arrays' bases `0xA0`-`0xAF` and strides `0xB0`-`0xBF`),
@@ -55,7 +55,7 @@ them the skinned buffer stays zero and every character and vehicle is drawn at t
   frame buffer (frames 1-3, 60, 600).
 
 ## Vertices
-[`runtime/wii/gx_vertex.h`](../../../runtime/wii/gx_vertex.h) exposes `Vertex` and `DecodeVertices`: a draw's raw
+[`consoles/wii/gx_vertex.h`](https://github.com/arkeyan-forge/runtime-wii/blob/main/gx_vertex.h) exposes `Vertex` and `DecodeVertices`: a draw's raw
 bytes become positions, normal/binormal/tangent vectors, two RGBA byte colours, eight texture coordinates and their
 matrix indices, without allocation or a GPU. The descriptor (CP `0x50`/`0x60`) selects absent, direct, 8-bit indexed
 or 16-bit indexed attributes; the draw's VAT slot selects CP `0x70`/`0x80`/`0x90` plus its format. Sizes agree with
@@ -86,7 +86,7 @@ MEM2, and rejected out-of-memory attributes. Each decode case checks its byte si
 tests check the lists, their winding, offsets and short counts. No game data or renderer is needed.
 
 ## Software renderer
-The first renderer draws on the CPU, for correctness before speed (`runtime/wii/gx_raster.{h,cpp}`, `gx_efb.{h,cpp}`,
+The first renderer draws on the CPU, for correctness before speed (`consoles/wii/gx_raster.{h,cpp}`, `gx_efb.{h,cpp}`,
 `video.{h,cpp}`). The command processor hands it each draw (`onDraw`) and each BP write (`onBp`: the TEV's colour and
 konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
 
@@ -121,7 +121,9 @@ konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
   then clear the source rectangle when bit `0x800` is set, using the same clear registers as display copies.
   Textures are decoded again on the next draw, so copied pixels replace any previous decode at that address.
 - **The window** (`wii::video`): `VISetNextFrameBuffer`'s frame buffer, its size the last display copy's to it,
-  converted back to RGBA and shown through the host's GPU layer (Metal on the Mac); `video::Pump` reads the window's
+  converted back to RGBA and shown through the host's GPU layer (Metal on the Mac). The console's SYSCONF says 16:9
+  (`IPL.AR`), so the game draws anamorphic 640-wide frames: they are shown 16:9 wide (`gpu::Settings::displayAspect`,
+  `presentrect::ShownWidth`) in a 1280 x 720 window (4:3 and 1280 x 960 with the setting off); `video::Pump` reads the window's
   events and remote 1's buttons ([remotes.md](remotes.md)) on the main thread. `ARKEYAN_WII_FRAMES=<folder>` writes frames
   1-3 and every 60th there as PPM pictures, for the tests (they hold the game's pictures: keep them in `private/`).
 
@@ -230,7 +232,7 @@ the full test additionally checks rasterized triangles and their serial/parallel
 
 `ARKEYAN_WII_RENDERER=cpu|gpu` selects the renderer. With no selection, a working host GPU selects `gpu`;
 backend or GX setup failure selects `cpu`. The CPU path remains the reference. Unknown selection values select CPU.
-`runtime/wii/gx_gpu.{h,cpp}` connects the command processor to `runtime/gpu/gx.{h,cpp}` over the existing GPU worker.
+`consoles/wii/gx_gpu.{h,cpp}` connects the command processor to `runtime/gpu/gx.{h,cpp}` over the existing GPU worker.
 Neither path starts a shader compiler at runtime: Metal, SPIR-V and DXIL entry points are built and embedded by CMake.
 
 `Rasterizer::Prepare` shares vertex decoding, position transforms, lighting, texgen, near clipping, winding rejection
@@ -276,9 +278,10 @@ for depth copies), writes the guest destination with the reference encoder and o
 available for subsequent sampling/presentation. This preserves direct guest reads, aliases, overlapping copies and CPU
 rewrites, but retains a copy-time stall. Readback only on a guest read needs a read-watch/accessor mechanism first.
 
-GP queue ownership and back-pressure are unchanged. `DrawDone` waits for a finish marker; tokens and other markers finish
-prior GPU submissions before their callbacks run. Thus observing a token or returning from `DrawDone` includes completed
-GPU work and all copy-memory writes. `ARKEYAN_WII_GP_THREAD=0` uses the same ordering on the caller.
+GP queue ownership and back-pressure are unchanged. Observing a token or returning from `DrawDone` means that the GP has
+read every vertex and texture before it and written every copy to memory: all the guest can see. Neither waits for the
+GPU to finish drawing: a race sets about 30 tokens a frame, and waiting at each took 10 to 14 ms of it.
+`ARKEYAN_WII_GP_THREAD=0` uses the same ordering on the caller.
 
 `ArkeyanGxGpuTest`, registered with `arkeyan_add_tests`, starts an offscreen backend without a window or game data. Synthetic
 GP streams render through CPU and GPU, comparing full colour/depth buffers with a two-unit tolerance. Cases include
@@ -288,7 +291,7 @@ scaling/presentation. The first cases also check that no draw fell back to the r
 otherwise match it). No GPU is a reported CTest skip (exit 77), as in the container checks: run it on a PC with a GPU
 after a renderer change. If guest mapping fails, direct-vertex cases still run
 and memory-dependent cases print a skip message. `ArkeyanGxEfbTest` checks texture-copy bytes, decoded formats, stride,
-box filtering, depth, clear and rejected destinations; `ArkeyanGxThreadTest` checks finish-before-marker ordering.
+box filtering, depth, clear and rejected destinations.
 The GPU, raster and EFB tests accept `--standalone` for anonymous synthetic memory without mirrored windows.
 CTest registers separate raster and EFB synthetic cases; the original tests continue to exercise the real guest mapping.
 The copy-clear regression first refuses an eight-unit RGBA8 stride without touching memory or clearing, then succeeds
@@ -300,7 +303,7 @@ the background's nonzero RGB and low alpha exactly; the GPU test checks the sour
 padded-stride texture copies, deferred readback on guest memory reads and a user-selectable resolution scale.
 
 ## GP thread and synchronization
-`runtime/wii/gx_thread.{h,cpp}` owns a persistent host worker and a ring of 65,536 entries (3.5 MiB on a 64-bit host).
+`consoles/wii/gx_thread.{h,cpp}` owns a persistent host worker and a ring of 65,536 entries (3.5 MiB on a 64-bit host).
 Each entry contains a complete 32-byte gathered line or a callback marker with a context and a value. Admission
 copies the entry under one mutex; a full ring waits on a condition variable. The worker removes an entry, releases
 the mutex, and executes it before taking the next. One additional entry can be executing outside the ring. There

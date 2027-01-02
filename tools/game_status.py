@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The README's game table, written from each game's own pages: the one source of each game's state is the "At a glance"
-section of games/<id>/docs/status.md, and its version is games/<id>/game.txt's (the one the kits carry).
+section of games/*/<id>/docs/status.md, and its version is games/*/<id>/game.txt's (the one the kits carry).
 
 usage: python3 -I tools/game_status.py [--check] [--launcher]
   writes the table between README.md's game-status markers; --check changes nothing and exits 1 if it is not up to date
   (tools/check_docs.py runs it); --launcher prints the platform columns for the launcher's README.
 """
+import glob
 import os
 import re
 import sys
@@ -23,9 +24,13 @@ BEGIN, END = "<!-- game-status:begin -->", "<!-- game-status:end -->"
 SYSTEMS = ("macOS", "Windows", "Linux")
 
 
+def folder(game):
+    return glob.glob(os.path.join(ROOT, "games", "*", game))[0]
+
+
 def glance(game):
     """(played on, known limits) of a game's status page."""
-    text = open(os.path.join(ROOT, "games", game, "docs", "status.md"), encoding="utf-8").read()
+    text = open(os.path.join(folder(game), "docs", "status.md"), encoding="utf-8").read()
     fields = {}
     for name in ("Played on", "Known limits"):
         m = re.search(r"^- \*\*" + name + r":\*\* (.+?)\.?$", text, re.M)
@@ -36,7 +41,7 @@ def glance(game):
 
 
 def version(game):
-    m = re.search(r"^version=(\S+)$", open(os.path.join(ROOT, "games", game, "game.txt"), encoding="utf-8").read(), re.M)
+    m = re.search(r"^version=(\S+)$", open(os.path.join(folder(game), "game.txt"), encoding="utf-8").read(), re.M)
     return m.group(1) if m else "?"
 
 
@@ -50,7 +55,9 @@ def table():
     rows = ["| Game | Engine | Version | Played on | Known limits |", "|---|---|---|---|---|"]
     for game, name, engine in GAMES:
         played, limits = glance(game)
-        rows.append(f"| [{name}](games/{game}/docs/status.md) | {engine} | {version(game)} | "
+        repository = os.path.basename(os.path.dirname(folder(game)))
+        page = f"https://github.com/arkeyan-forge/{repository}/blob/main/{game}/docs/status.md"
+        rows.append(f"| [{name}]({page}) | {engine} | {version(game)} | "
                     f"{', '.join(systems(played))} | {limits} |")
     return "\n".join(rows)
 

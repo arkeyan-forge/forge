@@ -16,9 +16,9 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce|trapteam|superchargers|imaginators> <disc image> [seconds]" >&2; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce|trapteam|superchargers|imaginators> <disc image> [seconds]" >&2; exit 2; }
 dir=build-$game; [ "$game" = ssa ] && dir=build
-exe="${EXE:-$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")}"
+exe="${EXE:-$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")}"
 [ -x "$exe" ] || { echo "no game executable: $exe" >&2; exit 2; }
 # The routes of the harness's own runs (tools/test_all.sh, tools/regress/superchargers_lobby.sh).
 case $game in

@@ -19,3 +19,10 @@ Index of the whole tree: [../README.md](../README.md). The runtime's own `--laun
 | [launcher/collection_toybox.md](launcher/collection_toybox.md) | Arkeyan Launcher's Collection page (links to the runtime's collection and Toy Box pages). |
 | [launcher/support_portal_probe.md](launcher/support_portal_probe.md) | Logs, the crash dialog, "Report a problem", the portal card. |
 | [windows_defender.md](windows_defender.md) | Why Defender may flag our Windows programs, what 0.9.6 changed, the signing options. |
+
+## Components
+Each launcher release carries `sbom.spdx.json` (listed in `SHA256SUMS`), written by `python3 -I tools/sbom.py
+--launcher <launcher checkout> -o sbom.spdx.json`: the forge and launcher commits, every submodule commit and URL, the
+SHA-256 of each `patches/*.patch`, the pinned downloads (`tools/pins.env`, FFmpeg) and the Docker base images (pinned by
+digest in each `Dockerfile`). Test: `python3 -I tools/sbom_test.py`. A toolchain update changes `tools/pins.env` only;
+`tools/arkeyan-builder/main.cpp` keeps its own copy, which the test checks.

@@ -15,8 +15,9 @@ endif()
 file(GLOB ARKEYAN_PPC_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_PPC_DIR}/ppc_recomp.*.cpp)
 
 add_library(ArkeyanRecompLib STATIC ${ARKEYAN_PPC_SOURCES} ${ARKEYAN_PPC_DIR}/ppc_func_mapping.cpp)
+arkeyan_translated_code(ArkeyanRecompLib)
 target_include_directories(ArkeyanRecompLib PUBLIC
     ${ARKEYAN_PPC_DIR}
     ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/thirdparty/simde)
 target_compile_options(ArkeyanRecompLib PRIVATE -fno-strict-aliasing -Wno-unused-label -Wno-unused-variable)
-target_compile_options(ArkeyanRecompLib PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/indirect_call_guard.h)
+target_compile_options(ArkeyanRecompLib PRIVATE -include ${CMAKE_SOURCE_DIR}/runtime/indirect_call_guard.h)

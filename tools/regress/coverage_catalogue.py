@@ -8,7 +8,7 @@ is how tools/regress/coverage_run.py runs it (level, hero, cali, battle, credits
 automatically, `reason` says why (never counted as covered). `cap`: the entry runs (for its faults and frame rate), but
 cannot count as covered even when it plays well, for that reason (a challenge loaded alone, without the game's own
 challenge state). Levels and zones come from the disc's own files (levels\\, level\\*.arc, the zone list of
-zoneinfos.pak); figures from resources/collection/catalogue.json (the game's accept list, by toy type). Prints the count
+zoneinfos.pak); figures from common/resources/collection/catalogue.json (the game's accept list, by toy type). Prints the count
 per area. The output is disc-derived: write it below private/.
 """
 import json
@@ -42,10 +42,8 @@ def ssa(disc, rows):
         elif name == "level_hub":
             rows.append(("hub", "hub", name, "hero", name, "", ""))
         elif name.startswith("challenge_level_"):
-            rows.append(("heroic challenges", "challenge", name, "hero", name,
-                         "loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save "
-                         "(the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)",
-                         ""))
+            # From the story's save, as Bodi's menu loads it in the Ruins: the hero plays its timer out, then its exit.
+            rows.append(("heroic challenges", "challenge", name, "challenge", name, "", ""))
         elif name.startswith("pvp_level_"):
             # Battle Mode's Arena Rumble in PICK ARENA's first arena, its files this arena's (ARKEYAN_LEVEL_FROM): a new
             # save offers four arenas, the story unlocks the others.
@@ -212,9 +210,8 @@ def later(game, disc, rows):
                          "loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted", ""))
         elif zone.startswith("2015/ezones/"):
             rows.append(("elemental zones", "level", zone, "level", zone,
-                         "loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the "
-                         "Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone "
-                         "needs, still loaded; that drive is not scripted", ""))
+                         "loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it "
+                         "needs, and never alone; the drive through its gate is not scripted", ""))
         elif parts[-1] in ("academy", "hub_2016"):
             rows.append(("hub", "hub", parts[-1], "level", parts[-1], "", ""))
         elif parts[-1] == "overland_map":

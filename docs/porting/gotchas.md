@@ -64,8 +64,8 @@ stable. Class: **[Xbox]** carries over to every game, **[XDK]** every title link
 | an inactive portal that answers status resets the protocol | any `S` with active = 0 resets: stay silent until `A 01` | [Lux] | [lux/portal_title_side.md](../engines/lux/portal_title_side.md) |
 | a placed render target read before init removes the D3D12 device | commit render/depth targets | [Xbox] | [platforms/xbox_uwp.md](../getting-started/platforms/xbox_uwp.md) |
 | a typeless depth SRV with no view removes the D3D12 device | give it its depth plane's format | [Xbox] | [gpu/plume_backends.md](../runtime/gpu/plume_backends.md) |
-| a shader cache built on Linux has no Metal AIR (breaks the macOS build) | build it on the Mac | [Xbox] | [platforms/README.md](../getting-started/platforms/README.md) |
-| `ARKEYAN_PRESS` has no `lb`/`rb` | only `start back a b x y up down left right lup ldown lleft lright` | [Xbox] | [xbox360/input.md](../runtime/xbox360/input.md) |
+| a Mac kit library through `strip` loses `__objc_imageinfo` at the player's link: the game crashes at its first Objective-C call | leave the kit's libraries as built | [Xbox] | [arkeyan-builder.md](../tools/arkeyan-builder.md#macos-the-compiler) |
+| `ARKEYAN_PRESS` has no `lb`/`rb` | it has them now, and `lt rt ls rs` | [Xbox] | [xbox360/input.md](../runtime/xbox360/input.md) |
 
 Process traps that used to be listed here (a stale prebuilt `libArkeyanRecompLib.a`, a stale shader cache after a
 XenosRecomp change, editing a running script) are not repeated here.

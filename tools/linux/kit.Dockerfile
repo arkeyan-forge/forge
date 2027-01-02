@@ -8,7 +8,7 @@
 # packages on arm64): libz.a and zlib.h, the X11, Wayland and audio headers SDL's configure looks for (SDL loads those
 # libraries at run time, the game links none of them), the binutils that archive and strip x86-64 objects, and the
 # runtime libraries of the x86-64 programs the build runs (dxc, configure probes), emulated on arm64.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ENV DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH

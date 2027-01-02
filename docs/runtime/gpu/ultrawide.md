@@ -5,9 +5,9 @@
 `[video] aspect=auto` (default), `fill` or `16:9` (`--aspect`, [settings.md](../../getting-started/settings.md)). With `auto`, a window or display more than 1 %
 wider than 16:9 shows more of the world to the sides; a 16:9 window (or `16:9`) runs exactly as before. `fill` is `auto`
 plus a narrower window covered without bars (below, "Narrower than 16:9: fill"). Code:
-`d3d/ultrawide.{h,cpp}` (the sizes), `engines/lux/ultrawide.cpp` and `engines/alchemy/ultrawide.cpp` (the games' sides),
-`games/<id>/adapter.cpp` (the camera), `d3d/render.cpp` (the wide frame). SSA **[Lux]**, Giants and Swap Force **[Alchemy]**
-have it; the per-game constants are in `games/<id>/addresses.h` (`Ultrawide*`). [Xbox] for the frame part.
+`d3d/ultrawide.{h,cpp}` (the sizes), `games/spyros-adventure/lux/ultrawide.cpp` and `engines/alchemy/ultrawide.cpp` (the games' sides),
+`games/*/<id>/adapter.cpp` (the camera), `d3d/render.cpp` (the wide frame). SSA **[Lux]**, Giants and Swap Force **[Alchemy]**
+have it; the per-game constants are in `games/*/<id>/addresses.h` (`Ultrawide*`). [Xbox] for the frame part.
 The scene's size is chosen once, when the window is created, for the widest shape the window can take there: the
 window's (`SDL_GetWindowSizeInPixels`, offscreen runs: `ARKEYAN_WINDOW_SIZE=WxH`) or its display's when that is wider
 (`SDL_GetDisplayForWindow`, `SDL_GetDisplayBounds`; offscreen runs: `ARKEYAN_DISPLAY_SIZE=WxH`); the camera and the frame then follow the window live
@@ -111,9 +111,14 @@ validation; D3D12 and Vulkan allow a viewport past the target's edges by their s
 - **Full-screen 2D**: a quad over the whole frame drawn with `game::UltrawideHudVertexShader` (Trap Team's fades and
   full-screen pages: the start-up legal page fading in, the black behind a level's loading picture) is placed `Whole`
   (`d3d/frame_anchor.h`) and covers the frame at full size; drawn smaller, it left the scene undimmed in 40-pixel bands
-  above and below. The other games have no HUD shader set (`0`): a fade or a menu drawn all in 2D there would be drawn
-  smaller with the HUD, bands above and below [?] (none seen in the SSA and Giants runs). The host overlay (Toy Box,
-  F3 menu) stays letterboxed.
+  above and below. Swap Force (launcher issue 569) sets its UI shader, JuiceStandard (`DF3C5215E245B5A9`, position
+  matrix in c1-c4: `game::UltrawideHudMatrix`; c0.x turns the vertex colour on), and moves only its plain-colour quads
+  over the whole frame (`game::UltrawideHudFadePixelShader` `5706B1968D6427E5`, `d3d::FadesOnly`): the fade into the
+  volcano cutscene after the opening movie was a black 16:9 box with the cutscene lit at the sides. Its menu pictures
+  use the same vertex shader in pieces; moved like Trap Team's corner pieces, they came apart at their seams, so they
+  stay centred [V] (2026-12-11, Mac, 1440x600). The other games have no HUD shader set (`0`): a fade or a menu drawn
+  all in 2D there would be drawn smaller with the HUD, bands above and below [?] (none seen in the SSA and Giants
+  runs). The host overlay (Toy Box, F3 menu) stays letterboxed.
 - **Log**: `[present] fill: 1280x720 in 1280x800 -> 1422x800 at -71,0`, once per change of the frame's or the output's
   size.
 - **Not done**: a taller view (Vert+, the camera showing more above and below instead of the sides cut). It needs a
@@ -233,12 +238,12 @@ bars), found again: Giants' hooks do not exist in this engine version (shape sim
 | Piece | 16:9 | Wide window (aspect A) |
 |---|---|---|
 | Camera | the viewport object's aspect 16:9 (`+8`) | A, for the world camera's set-up only (`sub_82B992A8`) |
-| Scene (default, full resolution) | **1280x720** (the chain's root pass `sub_8258EBE8` asked for the frame's size; halves 640x360, 320x180, reductions 128x720) | 720 high at the window's shape, a multiple of 32 wide: 2560x1080 gives **1696x720** (`SetScene16x9(1280, 720, keepsArea false)`: no EDRAM budget to keep, the game's tiling and EDRAM plan are handled by the hooks, [boot.md](../../../games/swapforce/docs/boot.md#the-scene-at-full-resolution-2026-10-27-alchemy-swapforce-v)) |
+| Scene (default, full resolution) | **1280x720** (the chain's root pass `sub_8258EBE8` asked for the frame's size; halves 640x360, 320x180, reductions 128x720) | 720 high at the window's shape, a multiple of 32 wide: 2560x1080 gives **1696x720** (`SetScene16x9(1280, 720, keepsArea false)`: no EDRAM budget to keep, the game's tiling and EDRAM plan are handled by the hooks, [boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md#the-scene-at-full-resolution-2026-10-27-alchemy-swapforce-v)) |
 | Scene (`original_resolution=1`) | 1040x620 (the console's: the root pass's explicit size), halves 520x310, 260x155, reductions 104x620 | **the same pixel count** at the window's shape, at most 1280 wide, a multiple of 16 by 8: 2560x1080 and 3440x1440 give 1232x512 (children follow their parent's size) |
 | Composite | one **indexed** quad, 6 indices, a 16 x 9 world-unit rectangle seen by a 16:9 camera | fills the wide frame (`GAME_ULTRAWIDE_COMPOSITE_INDEXED` in `addresses.h`; Giants' is 4 vertices, not indexed) |
 | HUD, menus, text, movies | | as Giants |
 
-Details and how it was found: [boot.md](../../../games/swapforce/docs/boot.md) ("Ultrawide, frame rate, glyphs, texture
+Details and how it was found: [boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md) ("Ultrawide, frame rate, glyphs, texture
 packs, icon, saves"). Two traps: the quad and the HUD cameras read the same aspect field as the world camera, so it is set
 for the world camera's call only (set for good, the composite filled 74 % of the frame's height); the scene's pixel count is
 kept for the EDRAM, as in Giants.
@@ -254,6 +259,14 @@ the sides (no stretching: Eruptor and the ship keep their shape), the HUD at its
 the logos and the opening movie `fmv01` at 16:9 with black bars, the menus centred; 1280x720 unchanged (194 draws at
 1040x620 in a frame capture, no `[ultrawide]` line). Limit: the HUD's dark stencil mask, drawn into the scene, is not centred and shows as a black
 shape left of the portrait. Windows and Linux are untested.
+
+**A scene of the frame's size** (2026-12-10, launcher issue 558): the renderer tells the frame from the scene by their host
+sizes (`d3d/render.cpp`, `IsFrameTexture`, `IsSceneTexture`). When 720 x A is a multiple of 32 the two are the same: 20:9
+(a phone's 3200x1440 or 2400x1080, a 1500x675 window on a Mac) gave a 1600x720 scene and a 1600x720 frame, and every scene
+target was moved as the frame. Swap Force's loading pictures then showed shifted to the right, and placing a figure in the
+tutorial showed the picture three times side by side. `Configure` now makes such a scene one 32-pixel tile wider (1632x720,
+as with fill), and `Follows` refuses a resize whose frame would be the scene's width. 32:9 (3840x1080, 2560 and 2560) was the
+same case: SuperChargers' stop at 32:9 below may have been it (not run again).
 
 ## Trap Team [Alchemy] [TrapTeam] [V] (2026-10-31)
 
@@ -294,13 +307,13 @@ shadows, which stopped short of the sides on the way to the tutorial's first jum
 too; the camera's framing is unchanged (tutorial snapshots at 40 s, with and without).
 
 The 16:9 aspect global (`0x82826308`) is left alone: the camera rig reads it, and a wide value pulls the camera back from the character. Details and the limits:
-[games/trapteam/docs/status.md](../../../games/trapteam/docs/status.md) ("The picture", "The constant blur").
+[games/trap-team/trapteam/docs/status.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md) ("The picture", "The constant blur").
 
 ## SuperChargers [Alchemy] [SuperChargers] [V] (2026-11-04)
 
 Swap Force's game side on Trap Team's engine build: the scene is the console's **1040x620** (the chain's root pass, run `scU1`), so the
 adapter's `fullScene` is 1280x720 as both (`original_resolution=1` keeps 1040x620), and wide windows get a scene 720 high at their shape
-(2560x1080: 1696x720) and a frame of 1707x720. Hooks (`games/superchargers/ultrawide.cpp`, addresses in `games/superchargers/addresses.h`):
+(2560x1080: 1696x720) and a frame of 1707x720. Hooks (`engines/alchemy/shared/nova_ultrawide.cpp`, addresses in `games/superchargers/superchargers/addresses.h`):
 
 | Piece | Hook |
 |---|---|
@@ -324,7 +337,7 @@ window, the HUD centred, Hor+ 118.4 degrees. Which size the game cannot take (th
 
 ## Imaginators [Alchemy] [Imaginators] [V] (2026-11-05)
 
-SuperChargers' hooks on Imaginators' addresses: `games/imaginators/ultrawide.cpp` includes `games/superchargers/ultrawide.cpp`, whose
+SuperChargers' hooks on Imaginators' addresses: `games/imaginators/imaginators/ultrawide.cpp` includes `engines/alchemy/shared/nova_ultrawide.cpp`, whose
 one literal, the world camera's return address, is now `game::UltrawideWorldCameraCall` in each `addresses.h`. Found with
 `tools/xmatch.py ../scday1:superchargers imaginators shape`: the scene pass `sub_826F96D0` (0.87; `offsets` shows no structure
 displacement changed), `Scene_Tiles` `sub_82614310` (1.00), the world camera `sub_82BA8430` (1.00), whose call at the same place goes to

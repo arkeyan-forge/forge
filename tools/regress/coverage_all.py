@@ -27,6 +27,8 @@ PER_LEASE = 8
 # for its faults and frame rate.
 PLAY_DEFAULT, PLAY_CAPPED = 30, 15
 PLAY = {"swap zones": 20, "lockpick puzzles": 20}
+# --finish: the areas whose levels are played to their end, per game with a level-end hook (coverage_run.py's finish).
+FINISH = {"ssa": ("story", "adventure packs")}
 lock = threading.Lock()
 children = set()
 stopping = False
@@ -213,8 +215,8 @@ def challenge_levels(iso):
 
 
 class Game:
-    def __init__(self, game, iso, work, fsr, resume, play):
-        self.game, self.iso, self.fsr, self.play = game, iso, fsr, play
+    def __init__(self, game, iso, work, fsr, resume, play, fps=0, finish=False):
+        self.game, self.iso, self.fsr, self.play, self.fps, self.finish = game, iso, fsr, play, fps, finish
         self.dir = os.path.join(work, game)
         os.makedirs(self.dir, exist_ok=True)
         self.tsv = os.path.join(self.dir, "coverage.tsv")
@@ -225,7 +227,8 @@ class Game:
                           for r in read_tsv(self.catalogue_path)]
         if not resume or not os.path.exists(self.tsv):
             with open(self.tsv, "w") as f:
-                f.write(f"# game {game}\n" + HEADER)
+                f.write(f"# game {game}\n" + (f"# fps {fps}\n" if fps else "") + ("# finish\n" if finish else "") +
+                        HEADER)
         self.done = {(r[0], r[1]) for r in read_tsv(self.tsv) if len(r) > 2}
         self.last_pass = False
         self.counter = 0
@@ -244,17 +247,26 @@ class Game:
         args = ["--play", str(self.play or (PLAY_CAPPED if entry["cap"] else PLAY.get(entry["area"], PLAY_DEFAULT)))]
         if self.fsr:
             args.append("--fsr")
+        if self.fps:
+            args += ["--fps", str(self.fps)]
         return args
 
-    def seed(self, name, route_arg, after=None):
-        """A save made once per work dir: Giants' hub with every challenge unlocked, SuperChargers' Academy."""
+    def route(self, entry):
+        if self.finish and entry["route"] == "hero" and entry["area"] in FINISH.get(self.game, ()):
+            return "finish"
+        return entry["route"]
+
+    def seed(self, name, route_arg, after=None, route="seed", play="40"):
+        """A save made once per work dir: Giants' hub with every challenge unlocked, SuperChargers' Academy, SSA's
+        whole story (the story route, about 45 minutes)."""
         path = os.path.join(self.dir, "seed-" + name)
         if os.path.isdir(path):
             return path
         rundir = os.path.join(self.dir, "runs", "seed-" + name)
         got = []
         scheduler = Scheduler(1)
-        scheduler.submit(Job(self, rundir, "seed", route_arg, ["--play", "40", "--save-to", path],
+        args = ["--play", play, "--save-to", path] + (["--fps", str(self.fps)] if self.fps and route != "seed" else [])
+        scheduler.submit(Job(self, rundir, route, route_arg, args,
                              lambda results, seconds: got.extend(results)))
         scheduler.run()
         ok = bool(got) and got[0].get("hint") == "ok" and os.path.isdir(path)
@@ -345,7 +357,7 @@ class Game:
                 m = re.search(r"(challenge_level_\d+) opened", detail)
                 after(m.group(1) if m else "")
 
-        scheduler.submit(Job(self, rundir, entry["route"], entry["arg"], extra, done))
+        scheduler.submit(Job(self, rundir, self.route(entry), entry["arg"], extra, done))
 
     def make_figures(self, entries):
         """The dumps of each figure entry, made once with ArkeyanFigureTest: label -> (files, types), or an error."""
@@ -400,7 +412,8 @@ class Game:
             for entry in entries:
                 files, types, _ = made[entry["name"]]
                 f.write(f"{entry['name']}\t{','.join(files)}\t{','.join(types)}\n")
-        extra = (["--fsr"] if self.fsr else []) + (["--seed", seed] if seed else [])
+        extra = (["--fsr"] if self.fsr else []) + (["--seed", seed] if seed else []) + (
+            ["--fps", str(self.fps)] if self.fps else [])
 
         def done(results, seconds):
             _, fps, _ = scan(rundir, "figure", "ok")
@@ -430,6 +443,13 @@ class Game:
                              [sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "giants_unlock.py")])
         if self.game == "superchargers" and todo:
             seed = self.seed("academy", "academy")
+        challenges = [e for e in todo if e["route"] == "challenge"]
+        if challenges:  # Bodi's challenges need the story's save (his menu's level switch: coverage_run.py)
+            story = self.seed("story", "level_027", route="story")
+            for entry in challenges if not story else []:
+                self.row(entry, "not_reached", 0, "the story save could not be made (the story route failed)", 0)
+            for entry in challenges if story else []:
+                self.single(scheduler, entry, story)
         cali = [e for e in todo if e["route"] == "cali"]
         if cali and not seed:
             for entry in cali:
@@ -441,7 +461,7 @@ class Game:
             else:
                 self.cali_chain(scheduler, cali, seed)
         for entry in todo:
-            if entry["route"] in ("figures", "cali"):
+            if entry["route"] in ("figures", "cali", "challenge"):
                 continue
             self.single(scheduler, entry, seed if self.game == "superchargers" else "")
         figures = [e for e in todo if e["route"] == "figures"]
@@ -470,7 +490,7 @@ def main():
     if not args or args[0].startswith("-"):
         usage()
     work = os.path.abspath(args.pop(0))
-    games, fsr, resume, jobs, play, only = list(ORDER), False, False, 2, 0, ""
+    games, fsr, resume, jobs, play, only, fps, finish = list(ORDER), False, False, 2, 0, "", 0, False
     while args:
         flag = args.pop(0)
         if flag == "--games":
@@ -485,6 +505,10 @@ def main():
             play = float(args.pop(0))
         elif flag == "--only":
             only = args.pop(0)
+        elif flag == "--fps":
+            fps = int(args.pop(0))
+        elif flag == "--finish":
+            finish = True
         else:
             usage()
     private = os.path.realpath(os.path.join(ROOT, "private"))
@@ -519,8 +543,9 @@ def main():
     lines = []
     for g in games:
         t = time.time()
-        log(f"== {g}" + (" (upscaler fsr3)" if fsr else ""))
-        game = Game(g, os.environ[ISO_VARS[g]], work, fsr, resume, play)
+        log(f"== {g}" + (" (upscaler fsr3)" if fsr else "") + (f" at {fps} FPS" if fps else "") +
+            (", levels played to their end" if finish else ""))
+        game = Game(g, os.environ[ISO_VARS[g]], work, fsr, resume, play, fps, finish)
         if only:
             game.catalogue = [e for e in game.catalogue if re.search(only, e["name"]) or re.search(only, e["area"])]
         # A figure batch cut short by a crash leaves its later figures unrun: once more, in new batches.

@@ -35,7 +35,7 @@ def compile_source(original, source, output):
 with tempfile.TemporaryDirectory(prefix='f3mouse-unit-') as temporary:
     scratch = pathlib.Path(temporary)
     cases = [
-        ('runtime/host/gamemenu.cpp', 'runtime/host/gamemenu_input_test.cpp', True),
+        ('consoles/xbox360/host/gamemenu.cpp', 'runtime/host/gamemenu_input_test.cpp', True),
         ('runtime/host/toybox/draw.cpp', 'runtime/host/toybox/mouse_test.cpp', False),
     ]
     for index, (original, fixture, needs_original) in enumerate(cases):
@@ -50,4 +50,4 @@ with tempfile.TemporaryDirectory(prefix='f3mouse-unit-') as temporary:
         strip = '-Wl,-dead_strip' if sys.platform == 'darwin' else '-Wl,--gc-sections'
         run([compiler, *objects, strip, '-o', str(binary)])
         run([str(binary)])
-print('PASS: startup Toy Box keys and 54 menu/Settings/rail/card/Commands/Add/seat hover, click, hover focus, empty seat +, drag and drop, starter pack, wheel scroll and section badge checks')
+print('PASS: startup Toy Box keys and 55 menu/Settings/rail/card/Commands/Add/seat hover, click, hover focus, empty seat +, drag and drop, starter pack, wheel scroll, section badge and B hint checks')

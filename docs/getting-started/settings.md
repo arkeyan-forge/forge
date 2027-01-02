@@ -2,7 +2,7 @@
 
 > **Purpose:** which settings the game runtime reads, from where, which source wins, and where it keeps the player's data, saves and log · **Status:** current (2026-10-28) · **Tags:** none (host); game-specific values are tagged [SSA], [Giants] or [SwapForce]
 
-Code: `runtime/host/settings.cpp` (parser), `runtime/main.cpp` (applies it), `runtime/host/uwp/settings_uwp.cpp`
+Code: `runtime/host/settings.cpp` (parser), `consoles/xbox360/main.cpp` (applies it), `consoles/xbox360/host/uwp/settings_uwp.cpp`
 (console); test: `ArkeyanSettingsTest`. Environment variables that are not settings (test aids, debug output):
 [../porting/debugging.md](../porting/debugging.md).
 
@@ -37,6 +37,7 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | (settings file only) | 0, 1 | 0 | `[video] reduce_motion` (or `[<game id>.video]`): the in-game messages and achievements fade in and out without sliding ([ingame_ui.md](../runtime/host/ingame_ui.md#motion)) |
 | (settings file only) | 0 to 100 | 100 | `[<game id>.audio] volume` (or `[audio] volume`; the game's own section wins): the master volume; the F3 menu changes it |
 | (settings file only) | 0, 1 | 1 | `[<game id>.audio] portal_sound` (or `[audio] portal_sound`): the traps' voices from the Traptanium speaker, on the real portal or mixed into the computer's audio at the game's volume; 0 silences both ([portal.md](../runtime/host/portal.md), "The speaker"). The F3 menu and Trap Team's launcher page change it |
+| (settings file only) | an output's name | empty | `[<game id>.audio] portal_sound_device` (or `[audio] portal_sound_device`): the output that plays the traps' voices when the computer plays them (a controller's speaker, for example), by the name the system lists; empty, or not connected, in the game's sound. A real Traptanium portal's speaker still comes first. Games whose portal has a speaker only; applies at the next start. Trap Team's launcher page changes it |
 | (settings file only) | auto, stereo, 5.1 | auto | `[<game id>.audio] speakers` (or `[audio] speakers`; env `ARKEYAN_SPEAKERS`): the audio output's layout; auto is 5.1 when the output device has 6 channels or more, else stereo. Applies at the next start ([audio_xma_xaudio.md](../runtime/xbox360/audio_xma_xaudio.md#51-the-speakers-setting)). The F3 menu changes it |
 | (settings file only) | 0, 1 | 0 | `[video] skip_intro_movies` (skip the start-up logos, never the story movies) |
 | `--texture-dump N` | 0, 1 | 0 | `[video] texture_dump` (or `ARKEYAN_TEXTURE_DUMP`): writes the game's textures as DDS files ([texture_packs.md](../runtime/gpu/texture_packs.md)) |
@@ -44,21 +45,27 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | (settings file only) | 0, 1 | 1 | `[<game id>] hd_textures` (or `ARKEYAN_HD_TEXTURES`): reads `textures-hd/`, the HD textures the launcher made from the disc; alone decides it ([texture_packs.md](../runtime/gpu/texture_packs.md)) |
 | `--original-resolution N` | 0, 1 | 0 | `[<game id>.video] original_resolution` (Arkeyan Launcher's per-game video section; `[video] original_resolution` too, the game's section wins). [SwapForce] 0: the 3D at the frame's size (1280x720 before the resolution scale); 1: the console's 1040x620 (81 %) stretched to the frame. No effect in SSA and Giants, whose 3D already fills the frame |
 | `--edge-smoothing M` | auto, game, light, off | auto | `[<game id>.video] edge_smoothing` (`[video]` too, the game's section wins) [SwapForce] [TrapTeam]: the game's FXAA pass. `game` leaves it as the game sets it, `light` filters only strong edges (contrast threshold 0.5, minimum 0.2), `off` draws a plain copy. **auto (not chosen): light from resolution scale 2 in a level, game at scale 1 and on the title and the game's menus** (`game::InMenuLevel`); a chosen value stays whatever the scale. The launcher and the F3 menu call the three values Game, Gentle and None. Only a game with a known FXAA pass (`HostKernelPixelShader`; SSA and Giants have none): the setting does nothing there and the F3 menu has no row for it ([edge smoothing](#edge-smoothing)) |
-| (none) | off, fsr3 | off | `[<game id>.video] upscaler` (`[video]` too; or `ARKEYAN_UPSCALER`): AMD FSR 3.1 upscales the 3D scene to the window's scale; the scene's own scale comes from `fsr_quality` ([upscaling.md](../runtime/gpu/upscaling.md)). The F3 menu switches it at once, except in a game whose scene was full size at the start (Swap Force, Trap Team, SuperChargers, Imaginators with FSR off): there at the next start |
-| (none) | native, quality, balanced, performance, ultra_performance | quality | `[<game id>.video] fsr_quality` (or `ARKEYAN_FSR_QUALITY`): `native` (AMD's Native AA) keeps the scene at the window's scale, FSR as anti-aliasing (frame generation at full size); the others: the scene's scale is the window's scale over FSR's ratio (1.5, 1.7, 2, 3), rounded to a whole scale: at 1440p every preset renders at x1, at 4K quality to performance at x2 |
+| (none) | off, fsr1, fsr3 | off | `[<game id>.video] upscaler` (`[video]` too; or `ARKEYAN_UPSCALER`): AMD FSR 3.1 (`fsr3`, temporal) or FSR 1 (`fsr1`, spatial, no `native` preset: `quality` instead) upscales the 3D scene to the window's scale; the scene's own scale comes from `fsr_quality` ([upscaling.md](../runtime/gpu/upscaling.md)). The F3 menu switches it at once, except in a game whose scene was full size at the start (Swap Force, Trap Team, SuperChargers, Imaginators with FSR off): there at the next start |
+| (none) | native, quality, balanced, performance, ultra_performance | quality | `[<game id>.video] fsr_quality` (or `ARKEYAN_FSR_QUALITY`): `native` (AMD's Native AA) renders the scene at the window's size, FSR as anti-aliasing (frame generation at full size); the others: the scene's scale is the window's scale over FSR's ratio (1.5, 1.7, 2, 3), rounded to a whole scale: at 1440p every preset renders at x1, at 4K quality to performance at x2 |
 | (settings file only) | d3d12, vulkan | d3d12 | `[<game id>.video] gpu_backend` (`[video]` too, the game's section wins) [Windows]: the graphics API, tried first; when it makes no device (or the shader cache has no DXIL, for D3D12) the game starts the other and logs why (`[gpu] D3D12 did not start (no device was created): trying Vulkan`). `ARKEYAN_GPU_BACKEND=d3d12\|vulkan` forces one, with no fallback. When D3D12 shows nothing at the start, the game writes `vulkan` here and `gpu_backend_note` (why, for the launcher) and restarts once (0.9.6). Ignored on macOS, Linux and Xbox. The launcher's Video tab (Windows only) and the F3 menu set it ([plume_backends.md](../runtime/gpu/plume_backends.md)) |
-| `--input D` | auto, keyboard, gamepad | auto | `[input] device` |
-| `--gamepad KEY` | pad key (`--list-gamepads`) | the first one | `[input] gamepad` |
-| `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`: `shared` gives the keyboard and the mouse to Player 1 with the first gamepad; `player1` or `player2` makes them a player of their own and the first gamepad the other one, so two people play with one gamepad. Needs `device` auto; online play shares ([input.md](../runtime/xbox360/input.md), "Two players") |
-| `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
+| `--input D` | auto, separated | auto | `[input] device`: `auto` gives the keyboard, the mouse and the first gamepad to Player 1; `separated` makes each device a player of its own, in the order of their first press ([input.md](../runtime/xbox360/input.md), "Two players") |
+| `--gamepad KEY` | pad key (`--list-gamepads`) | | `[input] gamepad`: before 0.10.0 the pad to use; no longer read |
+| `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`, the former two-player setting: with `device` auto, `player1` or `player2` reads as `separated` ([input.md](../runtime/xbox360/input.md), "Two players") |
+| `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY), or `none`: no key for that action (its on-screen button shows the pad's) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |
-| `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[imaginators] nightmare_from_start` (or `ARKEYAN_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](../../games/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](../../games/imaginators/docs/status.md) and [Trap Team's status](../../games/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
+| `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[swapforce_wiiu] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[trapteam_wiiu] nightmare_from_start`, `[imaginators] nightmare_from_start`, `[imaginators_wiiu] nightmare_from_start` (or `ARKEYAN_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/status.md) and [Trap Team's status](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
+| `--share-pickups N` | 0, 1 | 1 | `[ssa] share_pickups` (or `ARKEYAN_SHARE_PICKUPS`) [SSA]: the gold, experience and food one player picks up go to every player, the full amount each, as from Swap Force on; 0: only the player who picks them up, as the original game. Always on in online play |
+| `--four-players N` | 0, 1 | 0 | `[ssa] four_players`, `[trapteam] four_players` (or `ARKEYAN_FOUR_PLAYERS`) [SSA] [TrapTeam]: Players 3 and 4 on this computer, each with their own controller and figure (the launcher's Extras > Mods; Trap Team: [players.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/players.md)). Off in online play |
+| `--hud-edge N` | 0-100 | 0 | `[ssa] hud_edge` (or `ARKEYAN_HUD_EDGE`) [SSA]: the players' panels from their own place (0) toward their corners of the 16:9 frame, flush at 100 (the launcher's Extras > Mods, F3's Extras "HUD position", at once). 0 in online play: the panels' matrices are in the state both computers check |
+| `--cheats LIST` | gold, invincible, levels, gates, comma-separated; none | none | `[<game id>] cheats` (or `ARKEYAN_CHEATS`): what the game reads while each is on, never its save; only the cheats the game offers ([cheats.md](../runtime/host/cheats.md)) |
+| `--cheat-xp N`, `--cheat-gold N` | 0, 1, 2, 5, 10 | 1 | `[<game id>] cheat_xp`, `cheat_gold` (or `ARKEYAN_CHEAT_XP`, `ARKEYAN_CHEAT_GOLD`): every gain of XP, of gold, times this (0: none); off online ([cheats.md](../runtime/host/cheats.md)) |
 | `--glyphs G` | auto, xbox, xbox360, xboxone, playstation, nintendo, keyboard | auto (Xbox: xboxone) | `[input] glyphs` |
-| `--language C` | SSA: en fr de es it nl sv no da fi; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr (others show English); Trap Team: en fr de es es-419 it nl pt sv no da fi pl ru cs ja ko zh tr (the languages of the disc: Arkeyan Launcher lists those only) | the game's | `[<game id>] language` (or `ARKEYAN_LANGUAGE`); Giants: [boot.md](../../games/giants/docs/boot.md#text-language), Trap Team: [boot.md](../../games/trapteam/docs/boot.md#language) |
-| `--voice-language C` | SSA: the same codes; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr; Trap Team: en de fr nl, only when speech in that language is on the mounted disc | SSA: English; Giants, Swap Force, Trap Team: the text's | `[<game id>] voice_language` (or `ARKEYAN_VOICE_LANGUAGE`); Trap Team detects speech in character archives, using `character/Init_Setup.bld` (then `permanent/global.bld`) for the regional text languages; absent speech logs a fallback to following text. [Trap Team checks](../../games/trapteam/docs/boot.md#lb-and-independent-voices), [Giants](../../games/giants/docs/boot.md#voice-language), [Swap Force](../../games/swapforce/docs/boot.md) |
+| `--language C` | SSA: en fr de es it nl sv no da fi; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force, SuperChargers: the disc's two (others show its first); Trap Team: en fr de es es-419 it nl pt sv no da fi pl ru cs ja ko zh tr (the languages of the disc: Arkeyan Launcher lists those only) | the game's | `[<game id>] language` (or `ARKEYAN_LANGUAGE`); Giants: [boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md#text-language), Trap Team: [boot.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md#language) |
+| `--voice-language C` | SSA: the same codes; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force, SuperChargers: the disc's two (others follow the text); Trap Team: en de fr nl, only when speech in that language is on the mounted disc | SSA: English; Giants, Swap Force, Trap Team, SuperChargers: the text's | `[<game id>] voice_language` (or `ARKEYAN_VOICE_LANGUAGE`); Trap Team detects speech in character archives, using `character/Init_Setup.bld` (then `permanent/global.bld`) for the regional text languages; absent speech logs a fallback to following text. [Trap Team checks](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md#lb-and-independent-voices), [Giants](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md#voice-language), [Swap Force](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md) |
 | (none) | 0, 1 | 1 | `[portal] toybox_auto_open` (or `ARKEYAN_TOYBOX_AUTO_OPEN`) |
 | (none) | 0, 1 | 0 | `[portal] keep_real_copies` (or `ARKEYAN_KEEP_REAL_COPIES`) |
+| (none) | 0, 1 | 0 | `[collection] share` (or `ARKEYAN_SHARE_COLLECTION`) |
 | `--list-gamepads` | | | prints `key  name` per connected gamepad and quits |
 | `--portal-probe` | | | prints one JSON line per real portal found and quits ([portal_probe.md](../runtime/host/portal_probe.md)) |
 | `--version` | | | prints the version and build and quits |
@@ -120,11 +127,12 @@ Example:
 - **`original_resolution`** [SwapForce] [TrapTeam]: Swap Force and Trap Team draw their 3D scene at 1040x620 and stretch it to the 1280x720
   frame (the console's 10 MB of EDRAM). By default the runtime asks the game for a 1280x720 scene (with a wide window, the
   scene at the window's shape, 720 high), so nothing is stretched; `1` keeps the console's picture. Read once at start
-  (`game::Adapter::fullScene`, `games/swapforce/ultrawide.cpp`; how: [boot.md](../../games/swapforce/docs/boot.md#the-scene-at-full-resolution-2026-10-27-alchemy-swapforce-v)).
+  (`game::Adapter::fullScene`, `games/swap-force/swapforce/ultrawide.cpp`; how: [boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md#the-scene-at-full-resolution-2026-10-27-alchemy-swapforce-v)).
   It costs about 43 % more scene pixels.
 - **`edge_smoothing`** (<a id="edge-smoothing"></a>[SwapForce] [TrapTeam]): both games run FXAA over the picture, which also softens fine texture detail
   (grass, ground, cliffs) that a higher resolution scale would show. One frame each at scale 2 against Game (`tools/regress/analyze.py sharpness`): Trap Team Light +30 %, Off +34 %; Swap Force Light +24 %, Off +27 %
-  ([games/trapteam/docs/status.md](../../games/trapteam/docs/status.md), "The constant blur"). SSA and Giants have no known FXAA pass: the same frames differ by 0 to 5 % (the scene moves), the setting does nothing. Off keeps the stair-stepping of silhouettes (little at scale 2, more at 1). Applies at once from the F3 menu (Trap Team's title, scale 1: Gentle +24 %, None +36 % of detail against Game, 2026-11-02). **The title and menus keep Game under auto** (2026-11-02): their art (Trap Team's logo) has hard cut-out edges that only the game's pass smooths; under Light at scale 2 the logo's outline was stair-stepped (the owner's "jagged logo"). The log says the mode in force at each change: `[gpu] edge smoothing game (setting auto)`. Swap Force's title does not change with it (+0.1 %, -0.5 %).
+  ([games/trap-team/trapteam/docs/status.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md), "The constant blur"). SSA and Giants have no known FXAA pass: the same frames differ by 0 to 5 % (the scene moves), the setting does nothing. Off keeps the stair-stepping of silhouettes (little at scale 2, more at 1). Applies at once from the F3 menu (Trap Team's title, scale 1: Gentle +24 %, None +36 % of detail against Game, 2026-11-02). **The title and menus keep Game under auto** (2026-11-02): their art (Trap Team's logo) has hard cut-out edges that only the game's pass smooths; under Light at scale 2 the logo's outline was stair-stepped (the owner's "jagged logo"). The log says the mode in force at each change: `[gpu] edge smoothing game (setting auto)`. Swap Force's title does not change with it (+0.1 %, -0.5 %). Every Wii U
+  edition has the game's pass too: Off shows 12 % more fine detail at scale 2 (Imaginators, `level_504`, 2026-12-28).
 - **`anisotropy`**: `maxAnisotropy` of samplers whose min and mag filters are linear, for textures with mipmaps only
   (`SamplerFor`; render targets and colour tables keep 1: [textures_formats.md](../runtime/gpu/textures_formats.md)). The first such sampler is logged once: `[gpu] sampler <n>: anisotropy 16 (the first anisotropic one)`.
 - **`fps_auto_fallback`**: `[<game>.video]`, `1` or `0`; unset (0.9.6): on for integrated and Apple GPUs, off for
@@ -133,10 +141,10 @@ Example:
   [video_vblank.md](../runtime/xbox360/video_vblank.md)). `0` keeps the chosen limit even if frames stutter and suppresses
   the fallback toast. The launcher exposes it directly below Frame rate limit at 60; other limits keep its saved value.
   The runtime reads the game's section over the shared `[video]` fallback, so starting the game directly works too.
-- **`fps_limit`**: 30 (the runtime's default, for a run with no launcher and for a game with no saved value; no game file carries another) or 60 (experimental). **Giants is capped at 60** (2026-10-30, `game::Adapter::maxFpsLimit`, set in `games/giants/adapter.cpp`): a higher `fps_limit`, or 0, is lowered to 60 with `[settings] fps_limit=<n>: this game is capped at 60 FPS, using 60`, in the F3 menu too; its summon cutscene lasts 10 % less at 120 ([video_vblank.md](../runtime/xbox360/video_vblank.md#above-60-measured)). The launcher's list stops at 60 for Giants and for Trap Team (`games/trapteam/adapter.cpp`: it too paces itself by the interval, `presentIntervalPacesGame`; [research.md](../../games/trapteam/docs/research.md), "Frame rate"). **The launcher's default per game** (2026-10-30, the owner's decision; `DefaultFrameRate` in Arkeyan Launcher's `game_settings.cpp`, the one place): 60 for Giants and Swap Force, 30 for SSA until its 60 at scale 2 is merged; the page shows it and PLAY writes it when the game has no saved value, which is never changed. At 60 the frames the title asks to show every 2 vertical blanks
+- **`fps_limit`**: 30 (the runtime's default, for a run with no launcher and for a game with no saved value; no game file carries another) or 60 (experimental). **Giants is capped at 60** (2026-10-30, `game::Adapter::maxFpsLimit`, set in `games/giants/giants/adapter.cpp`): a higher `fps_limit`, or 0, is lowered to 60 with `[settings] fps_limit=<n>: this game is capped at 60 FPS, using 60`, in the F3 menu too; its summon cutscene lasts 10 % less at 120 ([video_vblank.md](../runtime/xbox360/video_vblank.md#above-60-measured)). The launcher's list stops at 60 for Giants and for Trap Team (`games/trap-team/trapteam/adapter.cpp`: it too paces itself by the interval, `presentIntervalPacesGame`; [research.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/research.md), "Frame rate"). **The launcher's default per game** (2026-10-30, the owner's decision; `DefaultFrameRate` in Arkeyan Launcher's `game_settings.cpp`, the one place): 60 for Giants and Swap Force, 30 for SSA until its 60 at scale 2 is merged; the page shows it and PLAY writes it when the game has no saved value, which is never changed. At 60 the frames the title asks to show every 2 vertical blanks
   are shown at every blank. The game keeps its speed: it steps its logic by the frame time it measures (details and
   measurements in [frame_pacing.md](../engines/lux/frame_pacing.md)). Gameplay at a real 60 FPS is unverified (the level renders at 20-30 FPS
-  on the test machine). [Giants] presents at every blank by itself, so 30 shows every second frame and 60 shows all (`game::Adapter::presentsAtEveryBlank`). [SwapForce] asks for interval 2 like SSA and, unlike SSA, paces itself by the interval it reads from its device (a fixed 1/30 s step): at 60 the runtime writes 1 there before each swap (`Adapter::presentIntervalPacesGame`), and the game times its frames and keeps its speed (52-56 fps in the tutorial and `brn2` on a loaded machine; proof in games/swapforce/docs/boot.md, "Frame rate"). The rates are 30, 60, 120, 144, 240 and 0 (no limit); above 60 the host paces the frames ([video_vblank.md](../runtime/xbox360/video_vblank.md), "Above 60"); `display` (the launcher's default) is 60 until 120 is proven; another number goes down to the rate below it, with the log line
+  on the test machine). [Giants] presents at every blank by itself, so 30 shows every second frame and 60 shows all (`game::Adapter::presentsAtEveryBlank`). [SwapForce] asks for interval 2 like SSA and, unlike SSA, paces itself by the interval it reads from its device (a fixed 1/30 s step): at 60 the runtime writes 1 there before each swap (`Adapter::presentIntervalPacesGame`), and the game times its frames and keeps its speed (52-56 fps in the tutorial and `brn2` on a loaded machine; proof in games/swap-force/swapforce/docs/boot.md, "Frame rate"). The rates are 30, 60, 120, 144, 240 and 0 (no limit); above 60 the host paces the frames ([video_vblank.md](../runtime/xbox360/video_vblank.md), "Above 60"); `display` (the launcher's default) is 60 until 120 is proven; another number goes down to the rate below it, with the log line
   `fps_limit=<n>: the frame rate is 30 or 60, using <rate>` (0.9.4: no limit above 60 any more; the paragraph's measurements
   above 60 below are history). **A machine that cannot hold 60** gets a steady 30 FPS
   instead of an uneven 40-50 (the frames are shown every 2 blanks once 20 of the last 120 miss theirs, under ~50 fps for
@@ -161,9 +169,9 @@ Example:
   `Movie_Update` ends each after its first frame, as `ARKEYAN_SKIP_MOVIES` does; Giants: `atvinewlogo_640`,
   `tfb_logo_640x456`, made one frame long at `BinkOpen`; Trap Team: the same two, 2026-11-02, before which its switch did nothing) and logs `[movie] skipped <name>`. The
   story movies always play. The launcher's Settings > Graphics has the same switch.
-- **`input`**: `auto` reads the keyboard and the gamepad, `keyboard` only the keyboard, `gamepad` only the gamepad.
-  With `gamepad=<key>` that gamepad is used, and replaces another one when it is plugged in later; without it, the
-  first gamepad connected. The key (`runtime/host/pad_key.h`, shared with the launcher) is
+- **`input`**: `device` is `auto` (Player 1 the keyboard, the mouse and the first gamepad, the next gamepads Players 2
+  to 4) or `separated` (each device a player of its own, in the order of their first press; [input.md](../runtime/xbox360/input.md),
+  "Two players"). The gamepad key (`common/host/pad_key.h`, shared with the launcher) is
   `<SDL GUID>-<vendor>-<product>`, then `-<n>` on the n-th connected pad with the same key: under Steam Input every
   pad has the GUID of Steam's virtual pad, and only the vendor and product tell them apart. An older value, a GUID
   alone, names the first pad with that GUID. The log's `[input] gamepad` line gives the pad's name, key, GUID (with
@@ -192,22 +200,31 @@ or triggers on the keyboard.)
   `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel Up` or `Wheel Down` (the names share the key list; any case). Once on and
   with no line, attack 1 is on the left button and attack 2 on the right (`game::Adapter::mouseDefaults`); a button stored for an action
   leaves the action that had it by default. A file without these lines reads as before.
-- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names; Tab also opens the Toy
-  Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
+- **The touch buttons** (off by default; [../runtime/xbox360/input.md](../runtime/xbox360/input.md), "Touch"): `[input] touch=1`
+  draws Player 1's buttons over the game; `touch_size` (50 to 150, 100), `touch_opacity` (10 to 100, 50) and `touch_stick`
+  (`floating`, the default, or `fixed`). Arkeyan Launcher shows them on Android only.
+- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), `key_toybox_takeoff` (F9), SDL key names or `none`
+  (no key; `key_toybox=none` leaves no key at all, Tab included); Tab also opens the Toy Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
   `key_toybox` is set, that key takes both the tap and hold actions and Tab is free for the game. The add and clear keys
-  place the next figure and remove all figures from the emulated portal. Saved keys apply on startup and immediately after
+  place the next figure and remove all figures from the emulated portal; the take-off key removes only the keyboard
+  player's Skylander (both halves of a swapper) and leaves every other figure. Saved keys apply on startup and immediately after
   rebinding in F3 > Commands; they are shared by every game, so a game's Reset leaves them. Files without these lines keep
   the defaults.
+- **A console's second screen** (3DS and Wii U games): `[<game>.video] screens`, `inset_corner`, `inset_size` and
+  `screens_window`, with the shortcuts `[input] key_screens` and `pad_screens` (Wii U games; none by default):
+  [../runtime/host/second_screen.md](../runtime/host/second_screen.md).
 - **Toy Box and menu pad shortcuts**: shared `[input] pad_wheel=back`, `pad_toybox=back+y`,
-  `pad_menu=back+start` by default. The wheel takes one physical button; the Toy Box and F3 menu take two,
-  first held and then second pressed. Choose any of `a b x y lb rb lt rt start back ls rs dpad_up dpad_down
-  dpad_left dpad_right`; triggers count past 30 of 255. Hold the wheel button for 0.25 s, release to choose.
+  `pad_menu=back+start` by default. The wheel takes one physical button; the Toy Box and F3 menu take one alone
+  (`y`) or two, first held and then second pressed. Choose any of `a b x y lb rb lt rt start back ls rs dpad_up
+  dpad_down dpad_left dpad_right home`; triggers count past 30 of 255. `home` is the pad's own button (Xbox, PS),
+  which no game gets. Hold the wheel button for 0.25 s, release to choose. A button alone is no longer the game's;
+  when it is also the wheel's or a combination's first, it acts on release.
   An unused tap of the wheel button or a combination's first button is given to the game on release;
   the second is hidden while the first is held. These shortcuts stay on the physical buttons when the
   game's controller mapping changes. Missing or invalid lines use the defaults; per-game overrides are
-  ignored. `pad_toybox_add` and `pad_toybox_clear` (two buttons, like `pad_toybox`) do what F7 and F8 do
-  while the game plays; they are `none` (not bound) by default, and `none` unbinds any two-button shortcut.
-  F3 > Commands offers five controller rows for them and applies changes immediately; a game's
+  ignored. `pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` (like `pad_toybox`) do what F7, F8
+  and F9 do while the game plays; they are `none` (not bound) by default, and `none` unbinds any shortcut but the wheel.
+  F3 > Commands offers six controller rows for them and applies changes immediately; a game's
   Reset leaves them. These are shortcut settings for the launcher configuration's shared `[input]` section,
   separate from the Controller tab's `pad_<button>` remapping lines.
 - **`glyphs`**: the button glyphs the game shows (SSA: its A, B, X, Y, START and right-stick textures; Giants: the
@@ -222,7 +239,7 @@ or triggers on the keyboard.)
   stick or trigger of the gamepad in use shows that gamepad's family (SDL's gamepad type: Xbox One/Series, PS3/PS4/PS5,
   Switch Pro and Joy-Cons, anything else, the Xbox 360 pad included, Xbox 360); before any input it is the gamepad
   opened at startup, else the keyboard. Devices the game does not read (`input`) are ignored. The glyphs are drawn by
-  the runtime (shapes, and the Bungee font built into the executable), `runtime/host/glyphs.cpp`; the change shows
+  the runtime (shapes, and the Bungee font built into the executable), `consoles/xbox360/host/glyphs.cpp`; the change shows
   on the next frame. The Toy Box's key caps follow the same style: View + Y and Menu (Xbox One), Back + Y and Start
   (Xbox 360), F6 and Del (keyboard). On the Xbox console the default is `xboxone`.
 
@@ -232,11 +249,14 @@ or triggers on the keyboard.)
   presses it all the way. The sticks' axes are not remapped. Each game has its own lines (`[ssa.input]`, `[giants.input]`,
   `[swapforce.input]`, `[trapteam.input]`), edited on the game's settings page, Controller tab. The log's `[settings]` line says
   `pad rb->b`.
+  SDL rear paddles can also be remap sources: `right_paddle1`, `left_paddle1`, `right_paddle2` and
+  `left_paddle2`. They start unassigned. For example, `pad_left_paddle1=a` makes the upper left paddle send A.
+  The controller or its active layout must expose the paddle to SDL as a distinct button.
 - **Trap Team LB**: the runtime's Commands page offers LB alongside Y (Attack 3) and RB (Attack 2), for both
   keyboard and controller binding. The default keyboard key is Q; `[trapteam.input] key_lb=R` binds it to R.
   `pad_a=lb` makes the physical A send LB; a swap also needs `pad_lb=a`. Normal LB reaches the game as `0x0100`.
   The standalone launcher's LB row still needs updating in its separate checkout. Contextual trap behavior needs
-  a play check ([Trap Team](../../games/trapteam/docs/boot.md#lb-and-independent-voices)).
+  a play check ([Trap Team](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md#lb-and-independent-voices)).
 - **`rumble_p1`, `rumble_p2`**: what the game asks (`XamInputSetState`) is sent to that player's pad (SDL rumble):
   `off` nothing, `low` 40 %, `normal` as asked (default), `strong` 160 % (capped at the motors' maximum).
 
@@ -246,6 +266,8 @@ or triggers on the keyboard.)
 - **`keep_real_copies`** (`[portal]`, default 0): with a real portal, each real toy put on is read whole and kept as a copy
   in the collection, synced with the toy each time it is put on; the game plays the copy and every save also goes to the
   toy. [portal.md](../runtime/host/portal.md#copies-of-real-toys-portal-keep_real_copies).
+- **`share`** (`[collection]`, default 0): each save a game loads gets the collection's figures played in any game, the
+  launcher's "Share the collection". [collection.md](../runtime/host/collection.md#shared-collection-issue-690).
 
 `ARKEYAN_SETTINGS=<file>` (or `ARKEYAN_LAUNCHER_INI=<file>`) makes the runtime use that file instead of the player's
 `launcher.ini`; a missing or empty file means none, so the defaults apply. Every test run sets it
@@ -254,13 +276,14 @@ or triggers on the keyboard.)
 ## Where everything is: one folder, "Arkeyan"
 
 Everything the game, the launcher and Arkeyan-Builder keep for the player is under **one root per OS** (code:
-`runtime/host/collection/datadir.{h,cpp}`, shared with the launcher through `tools/sync_launcher.sh`):
+`common/host/collection/datadir.{h,cpp}`, shared with the launcher through `tools/sync_launcher.sh`):
 
 | OS | Root |
 |---|---|
 | Windows | `%APPDATA%\Arkeyan` (everything, the built game and the compiler too) |
 | macOS | `~/Library/Application Support/Arkeyan` |
 | Linux | `$XDG_DATA_HOME/Arkeyan`, by default `~/.local/share/Arkeyan` |
+| Android | `Arkeyan` at the shared storage's root (`/sdcard/Arkeyan`, shared by the launcher and every game, reachable over USB) when the app has all files access; else `Android/data/<app>/files/Arkeyan`, else the app's internal `files/Arkeyan` ([android.md](../release/launcher/android.md#the-runtime)) |
 
 `ARKEYAN_DATA=<folder>` replaces the root (tests). **Portable mode**: a file `portable.txt` next to the launcher (on macOS, next to the
 `.app`) makes `<that folder>/data` the root: every setting, save, figure, log and built game goes there, for the launcher and the games it starts
@@ -271,7 +294,7 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | `Collection/` | the figures, shared by every game ([collection.md](../runtime/host/collection.md)) |
 | `launcher.ini` | the settings shared by the games and the launcher |
 | `kit/<release tag>/` | the kits the launcher downloaded (older ones are deleted once a game is built with a newer one) |
-| `toolchains/` | the compilers Arkeyan-Builder downloads (Windows: llvm-mingw; the downloaded archive is deleted once extracted) |
+| `toolchains/` | the compilers Arkeyan-Builder downloads (Windows: llvm-mingw; the downloaded archive is deleted once extracted); one install at a time fetches a compiler, under `<compiler>.lock`, and another install waits for it |
 | `logs/` | the launcher's logs: `skylauncher-game.log` (what the game printed when started from the launcher, with a `.prev`), `migration.log` |
 | `SSA/`, `Giants/`, `SwapForce/` | one folder per game (`GameFolderName`): the built game (the full game title, with `.app` or `.exe` on those platforms), `install.log`, the install logs in `install-logs/`; below, `SSA/` stands for either |
 | `SSA/saves/`, `SSA/saves-backup/`, `SSA/pipelines.bin`, `SSA/portal.txt` | its saves, the previous versions kept before each save is replaced (`[saves]` below), pipeline list and last portal |
@@ -279,8 +302,8 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | `SSA/Arkeyan.log`, `SSA/Arkeyan.prev.log` | its log and the previous session's |
 | `SSA/achievements.txt`, `SSA/playtime.txt` | the achievements the game unlocked (`<id> <unix time>` per line) and its play time (`total=` seconds, `last_end=` unix time, `sessions=`), written by the runtime and read by Arkeyan Launcher ([xam.md](../runtime/xbox360/xam.md#achievements)); `ARKEYAN_SAVE_DIR` holds them in test runs |
 | `SSA/presence.txt` | the running game's Discord presence for Arkeyan Launcher: `level=<id>` (the exact `game::LevelStarted` id, empty before the first level), `menu=1` for the title/front end or `0` otherwise (`game::InMenuLevel`), and `players=1` or `2` while the Toy Box's `p2` character seat is occupied (virtual or physical). Each key has its own line. This is seat occupancy, not a controller connection or the game's join/drop-out state; it follows the existing seat mapping rather than counting portal tags, items or vehicles. Written at startup and on changes, atomically through a temporary sibling and rename; seat changes are flushed by the Toy Box link worker even when the link is disabled. Lives beside achievements and play time in the per-game player profile folder (`datadir::PlayerGame`), or `ARKEYAN_SAVE_DIR` when set. The launcher should read it only for a running game; it can remain after exit. |
-| `Imaginators/chests.txt`, `Imaginators/chests_add.txt` | [Imaginators] the Imaginite chests the launcher adds ([status.md](../../games/imaginators/docs/status.md#imaginite-chests-from-the-launcher-launcher-152-2026-11-18-imaginators-v)): `chests.txt`, written by the game each time a game enters a zone, `slot=` (the save slot played last, from 0), `pile=` (its chests not opened yet), one `pile.<kind>=` per kind (`imaginite`, `copper`, `bronze`, `silver`, `gold`, `platinum`, `toy_bronze`, `toy_silver`, `toy_gold`), `pile.other=`, `limit=99`; `chests_add.txt`, written by the launcher atomically, `slot=` and one `<kind>=` per kind. The game claims it by renaming it the next time that slot enters the Academy, adds the chests (at most 99 in the pile) and removes it; a request for another slot waits; deleting it cancels. Beside `presence.txt` (`ARKEYAN_SAVE_DIR` in test runs). |
-| `SSA/launcher-cache/achievements/` | Arkeyan Launcher's cache of the game's achievements (`list.tsv` and one PNG each), read from the player's disc at its disc check |
+| `Imaginators/chests.txt`, `Imaginators/chests_add.txt` | [Imaginators] the Imaginite chests the launcher adds ([status.md](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/status.md#imaginite-chests-from-the-launcher-launcher-152-2026-11-18-imaginators-v)): `chests.txt`, written by the game each time a game enters a zone, `slot=` (the save slot played last, from 0), `pile=` (its chests not opened yet), one `pile.<kind>=` per kind (`imaginite`, `copper`, `bronze`, `silver`, `gold`, `platinum`, `toy_bronze`, `toy_silver`, `toy_gold`), `pile.other=`, `limit=99`; `chests_add.txt`, written by the launcher or the F3 menu (Extras > Chests) atomically, `slot=` and one `<kind>=` per kind. The game claims it by renaming it the next time that slot enters the Academy, adds the chests (at most 99 in the pile) and removes it; a request for another slot waits; deleting it cancels. Beside `presence.txt` (`ARKEYAN_SAVE_DIR` in test runs). |
+| `SSA/launcher-cache/achievements/` | Arkeyan Launcher's cache of the game's achievements (`list.tsv` and one PNG each), read from the player's disc at its disc check; the Wii U editions: the names alone, from their games' own awards |
 
 Presence also carries P1's character from the Toy Box's `p1` seat, for real, virtual and mixed portals:
 `toy=<type>` and `variant=<id>` are the collection's raw tag identity, both unsigned decimal integers (zero is valid).
@@ -315,29 +338,51 @@ Before 0.3.1 the data was spread over several folders, and until 0.10.0 the root
 
 ## Saves and their backups
 
-A save file is never written in place. `kernel/files.cpp` writes it to `<name>.savetmp` in the same folder, flushes
-that to the disk (`fsync`), and when the handle closes renames it over the save (Windows:
-`MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`). A crash, a power loss or a kill during a save
-therefore leaves the previous save exactly as it was: a half-written file can never be seen, and a save whose bytes
-did not change is not rewritten. On Windows another program (an antivirus, a backup or sync tool) can hold the old save
-open so that it cannot be replaced: the rename is tried again for 5 seconds. If the save still cannot be replaced, the
-old one stays and the new one is kept in `<saves>-backup/unsaved/<time>/`, under the same relative path; the log line
-names it (`[saves] <file>: could not replace ...; the new version is kept in ...`), and copying it over the save by
-hand restores it.
+A save file is never written in place. `kernel/files.cpp` writes it to a temporary of its own in the same folder,
+`<name>.<process id>.<n>.savetmp`, created only if no file has that name (two writers of one save never share one, and a
+link left there is never followed), flushes that to the disk (`fsync`), and when the handle closes renames it over the
+save (Windows: `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`). A crash, a power loss or a kill
+during a save therefore leaves the previous save exactly as it was: a half-written file can never be seen, and a save
+whose bytes did not change is not rewritten. On Windows another program (an antivirus, a backup or sync tool) can hold
+the old save open so that it cannot be replaced: the rename is tried again for 5 seconds. If the save still cannot be
+replaced, the old one stays and the new one is kept in `<saves>-backup/unsaved/<time>/`, under the same relative path;
+the log line names it (`[saves] <file>: could not replace ...; the new version is kept in ...`), and copying it over the
+save by hand restores it. A temporary that a crash left behind is deleted when the game starts again.
 
 Before it replaces or deletes a save (a slot the game deletes too), the runtime keeps the previous version in `<saves>-backup/<time>/` with the same relative
 paths (`00000002/Skylanders - Global Data/GLOBAL.DAT`). `<saves>` is `SSA/saves` (or `ARKEYAN_SAVE_DIR`), so the folder is
 `SSA/saves-backup`; `<time>` is `YYYYMMDD-HHMMSS` in local time, with `-2`, `-3`... when the same file changes twice in
 one second. Every backup logs one line: `[saves] backup 20261025-140322`. Two save files written in the same second
-share one backup folder. Rotation keeps the last 10 backups plus the newest one of each of the last 7 days; the rest is
-deleted when a new backup is made.
+share one backup folder. Rotation keeps the last 10 backups (`-10` is newer than `-9`) plus the newest one of each of
+the last 7 days; the rest is deleted when a new backup is made.
+
+On macOS and Linux the save's folder is synced too after the rename, so that the new name survives a power cut. When only
+that sync fails, the new save is already in place and counts as written (no `unsaved/` copy); the log says
+`[saves] <file>: saved, but its folder could not be synced ...`.
 
 While the game runs it holds `<saves>-backup/game.lock` with its process id. Arkeyan Launcher refuses to restore a backup
 over a running game; a marker a crash left behind is dropped once its process is gone. A restore first keeps the
 current saves in a backup folder of their own; when one of them cannot be copied (a full disk, an unreadable file or
-folder), it is refused and overwrites nothing. The backup, restore and atomic write code is
+folder), it is refused and overwrites nothing. The game also holds a lock of the system on `<saves>-backup/saves.lock`
+from its start to its end (the system lets it go even after a crash), and a restore or an import holds it for the whole
+operation: a second copy of the game, a restore or an import started meanwhile is refused at once. On a storage that
+cannot lock (Android's shared storage) the game logs `[saves] no lock on this storage` and goes on with the marker only.
+
+Arkeyan Launcher also exports a game's saves to a file and imports them back (`ImportSaves`). An import makes the
+saves exactly the file's: a save the file does not hold is removed, and the player's `achievements.txt` and
+`playtime.txt` are replaced too. It is refused while the game runs, and first keeps the current saves as one backup
+with those two files in its `.progress/` folder; restoring that backup from the launcher puts them back beside the
+saves. Links in an imported folder are never followed. The backup, restore and atomic write code is
 `host/collection/save_backup.{h,cpp}`, shared with Arkeyan Launcher (Settings > Game data, its `docs/install.md`)
 through `tools/sync_launcher.sh`.
+
+A restore or an import is all or nothing. Each new file is first written and flushed beside its save
+(`<name>.restore.savetmp`); then `<saves>-backup/restore.journal` lists the safety backup and every file about to change,
+and only then are the saves replaced or removed. When one cannot be replaced (a file held by another program, a full
+disk), every file already changed is put back from the safety backup and the error says so. A crash or a power cut
+during the replacing leaves the journal: the game's next start, or the next restore or import, puts the saves back
+first (`RecoverRestore`). A restore never removes a save its backup does not hold: most backups hold only the files
+that changed.
 
 ## The game log
 
@@ -347,19 +392,31 @@ The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`
 - Windows: `%APPDATA%\Arkeyan\SSA\Arkeyan.log`
 - macOS: `~/Library/Application Support/Arkeyan/SSA/Arkeyan.log`
 - Linux: `~/.local/share/Arkeyan/SSA/Arkeyan.log`
+- Android: `/sdcard/Arkeyan/SSA/Arkeyan.log` (without all files access:
+  `Android/data/<app>/files/Arkeyan/SSA/Arkeyan.log`), with `[device]` lines after `[system]`: the model and Android
+  version, the SoC, the Vulkan driver's name, the memory
 
 The previous session's log is kept next to it as `Arkeyan.prev.log`. Every line is in the file as soon as it is
-printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs; a terminal
-still sees the lines too. `ARKEYAN_LOG=<file>` writes that file instead (test runs: never the player's); an empty
-`ARKEYAN_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
-build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`.
+printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs.
 
-The first lines say what the game runs on (an integrated-GPU PC; the numbers are an example):
+A thread makes the **clear log** from it: the time since the start on each line, lines of one shape folded ("x94 more"),
+one short `[perf]` line a period, `ERROR:` or `WARNING:` on the problems, and a count of the lines left only in the raw
+file. The terminal gets it, and so does the launcher; a game started without either keeps it as `Arkeyan.clear.log`
+(the run before: `Arkeyan.prev.clear.log`).
+
+`ARKEYAN_LOG=<file>` writes that file instead (test runs: never the player's) and the terminal gets the raw lines;
+`ARKEYAN_LOG_CLEAR=1` asks for the clear ones. An empty `ARKEYAN_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
+build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`
+(files, thread, header), `log_text.cpp` (the clear lines, the summary; the launcher has the same file), `log_problem.h`
+(`LogError`, `LogWarning`).
+
+The first lines are the same for every console: what the game runs on, the game, the settings that are not the default
+and the extras (an integrated-GPU PC; the numbers are an example):
 
 ```
 [log] C:\Users\...\AppData\Roaming\Arkeyan\SSA\Arkeyan.log
 [version] ArkeyanRuntime 0.1.0, build 3e66a80
-[system] Windows 10.0 build 26100
+[system] Windows 10.0 build 26100, x64
 [system] CPU AMD Ryzen AI 7 445 w/ Radeon 840M, 12 logical cores, AVX yes, AVX2 yes; 15688 MB RAM
 [settings] scale auto, vsync 1, windowed, anisotropy 1, fps limit 30, input auto, ...
 [portal] mode auto
@@ -370,12 +427,20 @@ The first lines say what the game runs on (an integrated-GPU PC; the numbers are
 [gpu] resolution scale 1: the 3D renders at 1120x704
 ```
 
-A fault or a fatal error adds, after the `Fault (...)` line, `[crash] where: guest thread N, lr 0x..., r1 0x..., r3 0x...` and, at the end of
-the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`; the F3 menu's "Report a problem" collects the log, the
+An `[end]` line says how the run ended: closed by the player, ended by the game itself, `ERROR: stopped on an error` or
+a crash, with the time since the start. A log without it was cut off (the process was killed, the
+machine stopped). A text made for a report starts with a summary: the game, the end and its reason, the versions, the
+system, the speed, the extras and the problems.
+
+A fault or a fatal error adds, after the `Fault (...)` line (the address, and whether it was read, written or executed),
+`[crash] where: guest thread N, lr 0x..., r1 0x..., r3 0x...`, the guest's last arguments, the processor's registers and,
+at the end of the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`. Each pipeline the graphics driver
+refuses is named with its shaders (`[gpu] pipeline failed: ...`). A game that shows no new picture for 15 s is told too,
+with what each of its threads waits for (`[stall]`; the 360 and Wii U games). The F3 menu's "Report a problem" collects the log, the
 previous log and that block into one file ([gamemenu.md](../runtime/host/gamemenu.md)).
 
 (`build` is the commit the runtime was configured from, `-dirty` with local changes; Wine adds `(Wine <version>)` to
-the system line.) Then every 10 s for the whole session, the `[perf]` lines (frame rate, frame time median and p95,
+the system line; on Windows it ends with the build's machine, `x64 on ARM64` when an Arm PC emulates it.) Then every 10 s for the whole session, the `[perf]` lines (frame rate, frame time median and p95,
 where a frame's time goes, the GPU thread's busy share; `gpu/gpu.cpp`, `LogPerf`); `ARKEYAN_PERF_LOG=0` turns them off.
 
 ## Pending

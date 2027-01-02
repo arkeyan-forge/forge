@@ -2,19 +2,22 @@
 
 > **Purpose:** how does pad and keyboard input reach the title (XAM input, key map, scripted presses, glyphs)? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [Lux] [Alchemy]
 
-Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/input.{h,cpp}`](../../../runtime/host/input.cpp)
-(state + scripted presses), [`main.cpp`](../../../runtime/main.cpp) (SDL reading), [`host/glyphs.cpp`](../../../runtime/host/glyphs.cpp),
-[`host/uwp/main.cpp`](../../../runtime/host/uwp/main.cpp) (Windows.Gaming.Input). Class **[Xbox]** (XInput model); glyphs **[Lux]** and **[Alchemy]**.
+Code: [`kernel/input.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/input.cpp) (XAM), [`host/input.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/host/input.cpp)
+(state + scripted presses), [`main.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/main.cpp) (SDL reading), [`host/glyphs.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/host/glyphs.cpp),
+[`host/uwp/main.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/host/uwp/main.cpp) (Windows.Gaming.Input). Class **[Xbox]** (XInput model); glyphs **[Lux]** and **[Alchemy]**.
 
 ## XAM side
 
-- **Users 0 and 1 have a device** (`host/input.cpp` keeps a state, a packet counter and a script per user). User 0 is the
+- **Users 0 to 3 can have a device** (`host/input.cpp` keeps a state, a packet counter and a script per user). User 0 is the
   keyboard and the first pad; **user 1 (Player 2) exists only while it has a device**: a second SDL gamepad (any pad but
-  the first; `main.cpp`: when the first pad goes away the second becomes user 0), or a `ARKEYAN_PRESS2` script. `XamInputGetCapabilities(user, flags,
-  X_INPUT_CAPABILITIES*)` / `XamInputGetState(user, flags, X_INPUT_STATE*)` return `ERROR_DEVICE_NOT_CONNECTED` (0x48F) for
-  any other user, and for user 1 without a device. [V] with `ARKEYAN_PRESS2` on Giants (a Player 2 joins, a second figure is placed and both play); a real second
+  the first; `main.cpp`: when the first pad goes away the second becomes user 0), or a `ARKEYAN_PRESS2` script. **Users 2
+  and 3 (Players 3 and 4)** are the third and fourth SDL gamepads (in the order they connect, never the keyboard; rumble
+  at Player 2's setting; with the keyboard a player, the second and third) or `ARKEYAN_PRESS3`, `ARKEYAN_PRESS4` and a press file's `3 ...` and `4 ...` lines. Online play
+  carries users 0 and 1 only (`netplay::NetUsers`).
+  `XamInputGetCapabilities(user, flags, X_INPUT_CAPABILITIES*)` / `XamInputGetState(user, flags, X_INPUT_STATE*)` return
+  `ERROR_DEVICE_NOT_CONNECTED` (0x48F) for any other user, and for users 1 to 3 without a device. [V] with `ARKEYAN_PRESS2` on Giants (a Player 2 joins, a second figure is placed and both play); a real second
   pad is untried (no second pad here). Not done: Windows.Gaming.Input on Xbox UWP (`host/uwp/main.cpp` feeds user 0 only),
-  the Toy Box filter for pad 2, the keyboard for Player 2.
+  the keyboard for Player 2.
 - Capabilities (0x14 bytes): `+0` type 1 (gamepad), `+1` subtype 1, `+4` a gamepad block with every input present
   (buttons `0xF3FF`, triggers 0xFF, sticks -1), `+0x10`/`+0x12` vibration 0xFFFF.
 - `X_INPUT_STATE`: `+0` packet number, `+4` `XINPUT_GAMEPAD`: u16 buttons, u8 left/right trigger, s16 thumbLX/LY/RX/RY.
@@ -30,14 +33,24 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   left stick (4 keys), right stick (4 keys), d-pad (4 keys). Defaults: **a Space, b X, x C, y V, start Return, back Backspace, lb Q, rb E,
   lt 1, rt 3, left stick W S A D, right stick I K J L, d-pad arrows**; Escape is always Back as well. Gamepad: SDL south/east/west/north =
   A/B/X/Y; sticks and triggers (`axis >> 7`); the keyboard's stick keys win over the pad's when non-zero.
+- **Automatic reads the last device used** (`device = auto` with the keyboard and the first gamepad on one player,
+  `host/active_device.h`, `ArkeyanActiveDeviceTest`): each frame only one of the two is read. A device takes over when
+  it holds an input (a bound key or Escape; a pad button, a stick or trigger past 8000) and the other one has held
+  nothing for 0.5 s; while the device in use holds anything it keeps the player. A pad mapped to keys (Steam's Desktop
+  layout, a key mapper) sends one push as both a key and a stick: before, both were read and menus moved twice. The
+  mouse's held actions are always read; the Toy Box's pad shortcuts read the pad either way. The log says
+  `[input] automatic: the gamepad` (or `the keyboard`) at each change.
 - Settings: `[input] device = auto|keyboard|gamepad`, `gamepad = <key>` (`host/pad_key.h`: GUID, vendor, product and rank, so Steam's
   virtual pads differ; replaces another pad when plugged in later), `key_<action>`; `--list-gamepads` prints `key  name`.
-- **The Toy Box filter**: while the Toy Box or its wheel is open `ToyboxFilterGamepad(state)` removes what they use from the title's
-  pad state and gives a *tap* of View back to the title when released within 0.25 s. After closing, input stays off until buttons
+- **The Toy Box filter**: `ToyboxFilterGamepad(state, physical, settings, user)` runs for each player. While a player drives the
+  Toy Box or its wheel (the one who opened it: [toybox_ux.md](../host/toybox_ux.md), "Two players") it removes what they use from
+  that player's pad state, the other player's going to the title, and gives a *tap* of View back to the title when released within
+  0.25 s. After closing, input stays off until buttons
   are released **and sticks/triggers are within a dead zone** (sticks past 8000 and triggers past 30 count as held): SDL and
   Windows.Gaming.Input apply no dead zone, so waiting for exactly 0 kept the title deaf forever (fixed).
-- **Toy Box keys**: `gamemenu::Init` applies the parsed `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear` through
-  `ToyboxSetKeys`; F3 > Commands applies them again on each change. Defaults are F6/F7/F8, with Tab as a second open key:
+- **Toy Box keys**: `gamemenu::Init` applies the parsed `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`,
+  `key_toybox_takeoff` through `ToyboxSetKeys`; F3 > Commands applies them again on each change. Defaults are
+  F6/F7/F8/F9, with Tab as a second open key:
   tap for the Toy Box, hold 0.25 s for the wheel, release to choose. An explicit `key_toybox` transfers Tab's tap/hold
   behaviour to that key. Open/close, repeat suppression and release all use the same scancode; the portal event watch
   reads the configured add/clear scancodes. `ArkeyanCommandsTest` checks defaults, saved keys, Tab, reset and hit testing.
@@ -58,23 +71,35 @@ Rebind a right-stick key to an occupied key and check the toast names the other 
 Run the host startup/pointer unit checks with `python3 -I tools/regress/f3mouse_unit.py` and timer checks with
 `bash tools/regress/pid_timer_test.sh`; both also run in `tools/test_all.sh --quick`, without starting a game.
 
-## Two players [Xbox] (2026-12-05)
+## Two players [Xbox] (2026-12-15)
 
-User 0 is Player 1, user 1 Player 2 (`host/input.h`). `host/player_devices.h` says what each reads, from `[input]
-keyboard_player` (`ArkeyanPlayerDevicesTest`):
+Users 0 to 3 are Players 1 to 4 (`host/input.h`). `[input] device` says which device each reads
+(`host/player_devices.h`, `ArkeyanPlayerDevicesTest`):
 
-| `keyboard_player` | Player 1 | Player 2 |
+| `device` | Player 1 | Players 2 to 4 |
 |---|---|---|
-| `shared` (default) | the keyboard, the mouse and the first gamepad | a second gamepad, once there is one |
-| `player1` | the keyboard and the mouse | the first gamepad, once there is one |
-| `player2` | the first gamepad | the keyboard and the mouse, always connected |
+| `auto` (default) | the keyboard, the mouse and the first gamepad | the second, third and fourth gamepads, once there |
+| `separated` | the first device pressed | the next devices pressed, in order |
 
-- A split needs `device` auto (both devices on); online play sends one local player, so it shares.
-- Split, a second gamepad is opened but unused; it becomes the first one when that one is unplugged.
-- The Toy Box's pad shortcuts and pad navigation follow the first gamepad's player, its keys work as before; while it
-  is open the other player gets no input.
-- Rumble follows each player's pad (`rumble_p1`, `rumble_p2`). The menu pointer presses for Player 1 (`PressButtons`).
-- The button glyphs stay one style per session: auto follows the last device used, by either player.
+- Separated: the keyboard (with the mouse) and each gamepad are controllers of their own. A device takes the first free
+  player on its first press (a bound key or Escape; a pad button, stick or trigger), as a console's "press start" does,
+  and frees it when unplugged. Player 1 is always connected; the others once a device took them. The mouse alone does
+  not join.
+- Older values: `keyboard` and `gamepad` (before 0.10.0) read as `auto`; `auto` with `keyboard_player` `player1` or
+  `player2` (the 0.10.0 betas' two-player entries) as `separated`. `[input] gamepad` (the pad to use) is no longer read.
+- Online play sends one local player: `auto`.
+- One pad listed twice (macOS): a pad connected while the game runs can come through SDL's MFi driver and its HIDAPI
+  driver both (a PS4 pad was then Players 2 and 3, #599). The HIDAPI device takes the MFi one's place, an MFi twin of an
+  open pad is left out (`host/pad_twin.h`, `ArkeyanPadTwinTest`; `[input] gamepad ... replaces the same pad`).
+- The Toy Box, the touch buttons and the mouse know Players 1 and 2: the Toy Box's pad shortcuts and pad navigation
+  follow the first gamepad's player, its keys the keyboard's (Player 1 when the keyboard is Player 3 or 4, or before
+  it joins, where it would join); while it is open the other player gets no input. With four players in Spyro's
+  Adventure (`[ssa] four_players`), Players 3 and 4 get Toy Box seats like Player 2's, driven by their own pads.
+- Rumble follows each player's pad (`rumble_p1`, `rumble_p2`; Players 3 and 4 Player 2's). The menu pointer presses
+  for Player 1 (`PressButtons`).
+- The button glyphs stay one style per session: auto follows the last device used, by any player (Players 3 and 4's
+  pads included, so a joining player's "Press A" shows their buttons once they touch their pad). Automatic, they
+  follow the device Automatic reads (above).
 
 ## Mouse [Xbox] (2026-11-02, all four games)
 
@@ -111,7 +136,7 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   out and the pads drive the menus: the focus its hook writes would move one game's menu only. The menu hooks are per game:
   Spyro's Adventure's, the script menus (Giants, Trap Team), the Juice menus (Swap Force) and the Gui menus (SuperChargers,
   Imaginators) below.
-- **Spyro's Adventure's menus** (`games/ssa/menus.cpp`, `menu_pointer.{h,cpp}`, hooked after the UI copies the pads,
+- **Spyro's Adventure's menus** (`games/spyros-adventure/ssa/menus.cpp`, `menu_pointer.{h,cpp}`, hooked after the UI copies the pads,
   `GAME_HOOK_Ui_ReadPads`): the UI manager holds nine menus, each a tree of pages; a page that takes input holds a tree of items, the
   focused one, and up/down/left/right links between items by id. A page with the focus is a menu, one without but with its own
   actions a notice (its OK); either makes `MenuOpen` true, until none has been seen for 1 s (a page holds no focus for a frame while
@@ -124,7 +149,7 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   `[menu] focus <item id>` and `[menu] accept`. Test: `ArkeyanSsaMenuTest`, `tools/regress/ssa_menu_mouse.sh <disc>` (title to
   `level_027` with clicks, then hover and a click in the pause menu). Back has no mouse button: B on the keys or a pad.
 - **Script menus** (Giants, Trap Team; `engines/alchemy/script_menu.{h,cpp}`, `menu_pointer.{h,cpp}`, started by
-  `games/{giants,trapteam}/menus.cpp` with the game's vtables): the game's script runs them (`Menus.ai`), so they are read
+  `games/*/{giants,trapteam}/menus.cpp` with the game's vtables): the game's script runs them (`Menus.ai`), so they are read
   from the script's variables, as the portal prompt is, on a thread of their own that a scan of the physical heap points to
   them. Both games keep the same objects (a variable's name at +8, its value at +0x1C; a structure's members at +0x18, its
   type at +0x1C; Trap Team tags the low bit of a name's pointer); only the vtables, the type names and the sprite's size
@@ -147,7 +172,7 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   `ArkeyanAlchemyMenuTest`, `tools/regress/giants_menu_mouse.sh <disc>` (title to the tutorial with clicks and a hover,
   then a click on Settings in the pause menu), `tools/regress/trapteam_menu_mouse.sh <disc>` (title to the tutorial with
   clicks and a hover on the save slots, then the pause ring turned right and left). Back has no mouse button.
-- **Juice menus** (Swap Force; `engines/alchemy/juice_menu.{h,cpp}`, `juice_pointer.cpp`, started by `games/swapforce/menus.cpp`):
+- **Juice menus** (Swap Force; `engines/alchemy/juice_menu.{h,cpp}`, `juice_pointer.cpp`, started by `games/swap-force/swapforce/menus.cpp`):
   every page is a Juice list (`igJuiceList`) of items, each with a box (`_min`, `_max`) in the list's scroll placeable, under a
   tree of placeables. A placeable maps a point of its own space to its parent's: its pivot (a fraction of its `_extent`) sits at
   its `_position`, scaled by `_scale` about it; the top one is the 1280×720 canvas. Nothing is looked up by address: the game
@@ -159,13 +184,15 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   10 s in play: the game reuses its lists, the pause menu takes the main menu's). A page is a list with `_hasFocus`, items and no
   placeable above it `_finalHidden` (bit 8; `_hidden`, bit 5, is not what the engine shows) or at alpha 0: a page under another
   keeps its focus but is hidden; when two are on screen, the newest wins. That is `MenuOpen` (kept 300 ms across a change of
-  page). The focused item is `_focusItem` (player 1's); a list showing fewer items than it holds (`_visibleItems`) counts as a
-  carousel. The focus moves and Accept as in Giants (`alchemymenu::Driver`), with the same log lines and `[menu] <n> Juice
-  lists (<ms>)` at each scan that finds a different number. Test: `ArkeyanJuiceMenuTest`,
-  `tools/regress/swapforce_menu_mouse.sh <disc>` (title to the tutorial with clicks and a hover, then a hover and a click on
-  OPTIONS in the pause menu). Back has no mouse button.
+  page). A list keeps each player's focus apart: `_hasFocus` is a byte per player, `_focusItem` an item per player; the page
+  is the first focused player's (a menu only Player 2 drives holds only Player 2's), and its focused item that player's. A
+  list showing fewer items than it holds (`_visibleItems`) counts as a carousel. The focus moves and Accept as in Giants
+  (`alchemymenu::Driver`), pressed on that player's controller, with the same log lines (`, player <n>` after the item count
+  for another player than the first) and `[menu] <n> Juice lists (<ms>)` at each scan that finds a different number.
+  Test: `ArkeyanJuiceMenuTest`, `tools/regress/swapforce_menu_mouse.sh <disc>` (title to the tutorial with clicks and a
+  hover, then a hover and a click on OPTIONS in the pause menu). Back has no mouse button.
 - **Gui menus** (SuperChargers, Imaginators; `engines/alchemy/gui_menu.{h,cpp}`, `gui_pointer.cpp`, started by
-  `games/{superchargers,imaginators}/menus.cpp`): the Juice classes became the Gui ones (`igGuiList`, `igGuiPlaceable` with
+  `games/*/{superchargers,imaginators}/menus.cpp`): the Juice classes became the Gui ones (`igGuiList`, `igGuiPlaceable` with
   the same fields), but the menus no longer use the lists: the pages read as Juice lists hold no item and never the focus.
   Every screen is a project (`igGuiProject`) of the Gui context (`igGuiContext`; the game makes several in the physical heap
   and runs its screens in the one that holds projects, found by a scan of the heap, ~0.1 s, then kept), its `_projects` by
@@ -195,6 +222,30 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
 - **By hand only** (no real mouse or keyboard in tests): Alt-Tab and Cmd-Tab while playing, a minimized window, quitting with the pointer
   held, a crash, the click that takes it back.
 
+## Touch [Xbox] (2026-12-10, all six games)
+
+Code: `host/touch.{h,cpp}` (the layout and the fingers; no SDL), `main.cpp` (`TouchEvent`: the SDL finger events, and the pointer events
+SDL makes of a touch; the state merged into the keyboard's player after `ReadHostGamepad`), `toybox/draw.cpp` (`DrawTouch`, on the Toy
+Box's canvas over the game), `game::Adapter::inputRows`. Test: `ArkeyanTouchTest`, `ArkeyanSettingsTest` (the lines).
+
+- **Off by default.** `[input] touch=1` ([settings.md](../../getting-started/settings.md)); Arkeyan Launcher's switch is on Android only.
+  The runtime does not check the system: on a desktop, a touch screen (or a Mac's trackpad, which SDL reports as fingers) drives it.
+- **The controls** are the game's actions (`inputRows`): one button per distinct action, a second button on an action already placed
+  left out (Swap Force: A, X, B, Y, LT, Back, Start, not RB, LB, RT), each with its letter only. Then the left stick, the right stick
+  when the game has actions on it (SSA), and a Toy Box button at the top centre. They sit on the 1280-wide canvas, so on a screen
+  wider than it the sides stay empty. `touch_size` scales them, `touch_opacity` sets their alpha; a held control is twice as opaque.
+- **The stick**: floating by default (it appears where the thumb lands on the left half of the screen, off the buttons; in a game
+  menu too, so the left half never points), or fixed (`touch_stick=fixed`). The right stick is always fixed.
+- **Fingers**: one per control, any number at once; a button stays held until its finger lifts, wherever it slides. The Toy Box
+  button opens the Toy Box, which then takes the touches as a pointer (SDL's pointer events); with the touch buttons on, B's
+  hint ("Close", "Back") is a button at the right of a page's footer when the other hints leave room (`PageFooter`), and
+  every B hint takes a tap (`HintsFrom`): the way out with no B, Escape or right click (`toybox/draw.cpp`).
+- **The pointer**: SDL sends a pointer press for the first finger before the finger itself; one on a control is dropped, with its
+  moves and release, so a button never clicks the game's menu under it. A touch off the controls on the right half (or anywhere with the fixed stick)
+  points in a game menu, as the mouse does.
+- **Hiding**: a key or a pad button (or a stick pushed past half) hides the controls and lets them go; the next touch brings them
+  back. Android's back and volume keys do not hide them.
+
 ## Remapping and rumble [Xbox] [V] (2026-10-28, all three games)
 
 Settings (docs/getting-started/settings.md): `[<game>.input] pad_<button>=<button>|none` and `rumble_p1` / `rumble_p2`
@@ -206,7 +257,9 @@ the game's settings page, Controller tab ([settings.md](../../getting-started/se
   each pressed one adds the button it now stands for: `rb=b` gives B for RB and no RB; `a=b b=a` is a swap; two buttons on
   one are one B; `none` removes a button; LT and RT count as pressed past 30 and a button that becomes a trigger pulls it to
   255; the sticks' axes are never remapped. The button names are `a b x y lb rb lt rt start back ls rs dpad_up dpad_down
-  dpad_left dpad_right`. Unit tests: `ArkeyanSettingsTest` (parse, precedence, bad values, every case above).
+  dpad_left dpad_right`. Physical rear paddles exposed by SDL (`right_paddle1`, `left_paddle1`, `right_paddle2`,
+  `left_paddle2`) can send any of these actions through the same remap. A held assigned paddle also counts as
+  controller activity in automatic input mode. Unit tests: `ArkeyanSettingsTest` (parse, precedence, bad values, every case above).
 - **Rumble**: `XamInputSetState` stores the two motors per user; the main loop sends them to the user's SDL gamepad
   (`SDL_RumbleGamepad`, 1 s, sent again every 0.5 s while it runs, 0/0 stops it) after `ScaleRumble`: off 0, low 40 %,
   normal as asked, strong 160 % (capped at 65535). Player 1 is the first pad, Player 2 the second. The log says
@@ -223,12 +276,12 @@ the game's settings page, Controller tab ([settings.md](../../getting-started/se
 ## ARKEYAN_PRESS script (test aid)
 
 `ARKEYAN_PRESS="start:6,a:9,lup:20:2.5"`: `<button>:<seconds since launch>[:<hold seconds>]`, 150 ms presses unless a hold is given.
-Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `lup ldown lleft lright` push the **left stick** all the way. Each menu takes the first press it accepts, so a slow screen only shifts the step.
-`ARKEYAN_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2): an
+Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `ls rs` the stick clicks, `lup ldown lleft lright` push the **left stick** all the way, `rup rdown rleft rright` the right one, `touch500x250` puts a finger at these thousandths of a 3DS's bottom screen. Each menu takes the first press it accepts, so a slow screen only shifts the step.
+`ARKEYAN_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2, `3 start` and `4 start` for pads 3 and 4): an
 unattended run steered from outside by looking at the frames it writes ([`tools/regress/live_run.sh`](../../../tools/regress/live_run.sh)).
 With it, the first controller is connected from the start [V] (2026-10-27): Swap Force's title ignored every press
 when no pad existed before the file's first line (a pad that appears later is not taken by the title).
-`ARKEYAN_PRESS2` is the same script for the second controller (user 1, Player 2): setting it makes that controller exist.
+`ARKEYAN_PRESS2` is the same script for the second controller (user 1, Player 2): setting it makes that controller exist; `ARKEYAN_PRESS3` and `ARKEYAN_PRESS4` do the same for users 2 and 3.
 **The menus belong to the first pad that presses a button at the title** [V] (2026-10-28, SSA): with `ARKEYAN_PRESS2="a:3"` and no press for pad 1, Player 2's
 pad drove CHOOSE PLAY and Battle Mode, and pad 1's `down` and `a` did nothing; steer with `2 <button>` lines ([`tools/regress/ssa_arena.sh`](../../../tools/regress/ssa_arena.sh)).
 Recipes: [testing.md](../../getting-started/testing.md).
@@ -258,7 +311,13 @@ reads G in Giants and SSA's keycaps keep V; `key_a=G` for Giants: "Press G to be
 
 `auto` follows the last device used (a key press -> keyboard; a pad's family from `SDL_GetGamepadType`: PS4/PS5 ->
 PlayStation, PS3 -> PlayStation 3, Switch Pro/Joy-Cons -> Nintendo, Xbox One/Series -> Xbox One, anything else Xbox 360).
-The change shows on the next frame (each texture is checked once a frame).
+The change shows on the next frame (each texture is checked once a frame). With the keyboard and the pad on one player
+(Automatic), an input of the device not in use switches nothing until that device could take over (0.5 s after the
+other let go): a pad mapped to keys no longer flips the pictures while the stick is held. Only a typing key counts
+(letters to the keypad, the modifiers; `activedevice::KeyboardKey`): a handheld's system or extra buttons, which Android
+sends as key presses (Back, Menu, a button SDL does not map), keep the pad's pictures. The log names each such key
+(`[glyphs] key <n> (<name>, keyboard <id>) ignored`) and the key that selects the keycaps (`[glyphs] key <name>
+(keyboard <id>)`).
 
 **Keyboard-only glyphs** (`ArrowsLeftRight`, `ArrowsUpDown`, and `Controller` in the Classic look): pictures that suit
 every pad as they are but not the keyboard; on a pad style the game's picture stays.
@@ -275,7 +334,7 @@ opaque, `glyphs::draw::Ink`, from the guest's base level), not across the whole 
 every screen (SSA's marks, START pill and BACK pill fill different shares of their 128x128 textures); the pad, the
 256x256 stick and the keyboard's arrows keep the whole texture. The Toy Box's hints draw the same pictures for a pad (`HintButton`, toybox/draw.cpp).
 
-Each game lists its glyph textures in its adapter (`game::Adapter::glyphTextures`, `games/<id>/adapter.cpp`), in two kinds:
+Each game lists its glyph textures in its adapter (`game::Adapter::glyphTextures`, `games/*/<id>/adapter.cpp`), in two kinds:
 - **whole textures** (the texture is one button): drawn at the texture's size, with its mips;
 - **atlas cells** (the texture is a font atlas and only some cells are buttons): the guest's base level is decoded (DXT1 or
   DXT5, `GuestBaseRgba` in `d3d/render.cpp`), each cell (its picture's bounding box, plus one pixel) is cleared and
@@ -284,7 +343,7 @@ A texture stored upside down (`flipped`) is drawn upside down too. **Models** (`
 whose button is letters of geometry on a textured card (Trap Team's RT): its cells are drawn over the game's pixels
 (`over`), the letters' indexed draw (index count + XXH3 of its indices) is skipped, and the card's shaders get the
 identity for the texture matrix they spin (a vertex constant), all only while a style other than the 360's is in use
-(`HidesDraw`, `UvMatrix`, called by `d3d/render.cpp`; [glyphs.md](../../../games/trapteam/docs/glyphs.md#the-world-prompts-2026-11-02)); `IssueDraw` calls `HidesDraw` first, before the `Prompt` pairing: it was dropped by mistake in 0.9.0 and the 360's "RT" showed over the keycap, [glyphs.md](../../../games/trapteam/docs/glyphs.md#the-rt-card-showed-the-keycap-and-the-360s-letters-together-090-fixed-2026-11-06)).
+(`HidesDraw`, `UvMatrix`, called by `d3d/render.cpp`; [glyphs.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/glyphs.md#the-world-prompts-2026-11-02)); `IssueDraw` calls `HidesDraw` first, before the `Prompt` pairing: it was dropped by mistake in 0.9.0 and the 360's "RT" showed over the keycap, [glyphs.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/glyphs.md#the-rt-card-showed-the-keycap-and-the-360s-letters-together-090-fixed-2026-11-06)).
 **World prompts** (`glyphs::Prompt`, `game::Adapter::glyphPrompts`, 2026-11-05): the 3D prompts of the later Alchemy engine
 (`models/UI/ButtonPrompt/XENON`, SuperChargers and Imaginators) are two meshes, a flat **face** (a disc, a pill) and the
 button's **letters** of geometry on it, both coloured by a flat 4x4 map and a tint, so no texture holds the button. Each
@@ -301,8 +360,8 @@ flips orient it, `uScale` undoes the stretch the game's shader applies to u), an
 held draw as the game drew it, first. A prompt's draws repeat in the depth pass and the colour pass; both are treated
 alike. A face whose layout is not those formats stays the game's, with one
 log line. The Xbox 360 style changes nothing. Unit test: `ArkeyanGlyphModelsTest`. Per game: SuperChargers
-([art.md](../../../games/superchargers/docs/art.md), "World prompts"), Imaginators
-([art.md](../../../games/imaginators/docs/art.md), "World prompts").
+([art.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/art.md), "World prompts"), Imaginators
+([art.md](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/art.md), "World prompts").
 
 **Named mash models** (issue #94): `engines/alchemy/mash_prompts.h` supplies A/B/X/Y picture mappings for both later
 Alchemy games. A `Prompt` can name an `archive` and `asset` instead of embedding mesh fingerprints.
@@ -332,7 +391,7 @@ back_mark): the CRC-32 of the name is a key of `text/global_alllang.lxb`, whose 
 - **the blue arrows** `arrow_rl` (`7BBEBB5A5444F7C2`, 64x32) and `arrow_ud` (`D6AA804FD58B90A5`, 32x32) are drawn as the
   left stick's keys (A D, W S) [V] (`arrow_ud drawn as keyboard` in a menu);
 - **the two hints that name the stick** (no string says START or BACK by word; scan of every `text/<lang>/*.lxb`):
-  level_008's boat (`A0DDCEC4`) and level_025's War Machine (`7A811D43`), in ten languages. `games/ssa/stick_text.cpp`
+  level_008's boat (`A0DDCEC4`) and level_025's War Machine (`7A811D43`), in ten languages. `games/spyros-adventure/ssa/stick_text.cpp`
   hooks the text lookup (`Text_Lookup` `sub_82861060`, r5 the key) and its compile (`Text_Compile` `sub_82860FC8`, r3 the raw
   text): on the keyboard style the language's noun for the stick (a short word list, no game text) becomes
   `&ICON(0,ICON_RL)` (boat) or `&ICON(0,ICON_RL)&ICON(0,ICON_UD)` (aim), drawn as the keys. [?] the two scenes were not
@@ -342,7 +401,7 @@ back_mark): the CRC-32 of the name is a key of `text/global_alllang.lxb`, whose 
 **Giants [Alchemy] [V]** (2026-10-26, coin 2026-10-27): the buttons are **characters of the UI fonts**: each font atlas (DXT5, one level)
 has, after the letters, A, X, Y, B, the four d-pad arrows (kept: they suit every device), LS, RS, and the START (play
 arrow) and BACK (back arrow) pills. Atlases: `AD2E31ADEC576354` (512x512, the prompts' font: "New Game", "Back",
-"Accept"), `462EB82E5F1D8851` (1024x1024, the large font); their cells are in `games/giants/adapter.cpp`. Whole
+"Accept"), `462EB82E5F1D8851` (1024x1024, the large font); their cells are in `games/giants/giants/adapter.cpp`. Whole
 textures: `F4C85169D542FC77`, a 64x64 DXT5 green A ("Press A to begin" on the title), stored upside down;
 `E88F26B298A077B7`, a 64x64 DXT1 **gold Y coin** floating above a rock to smash (a world prompt in the tutorial: it only
 shows when a Giant is on the portal; stored upside down too), drawn as the style's Y (the coin's gold is replaced by the
@@ -350,7 +409,7 @@ style's button); and (2026-10-28) the **large coins of the world prompts' model*
 `UI_Controller_Prompt.ai` in 79 levels), 128x128 DXT1, upside down: `6DE08CB96DD4DD23` the Y of the **"Mash!"** prompt
 when a Giant lifts the rock (the Y the user still saw on the keyboard in 0.6.0) and `7FAE9AE5883D1AB9` its A [V]; and the
 giant robot's RT keycap `179828095390F2C2` (86x85, [?] not seen). A third atlas, `1F11BD3F9CB5136B` (1024x1024), has **Wii** buttons (A, B, Z, C, the nunchuk, +, -):
-loaded, never shown on the 360, left alone. Every inventory (what was searched, what stays): [art.md](../../../games/giants/docs/art.md), "Button pictures".
+loaded, never shown on the 360, left alone. Every inventory (what was searched, what stays): [art.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/art.md), "Button pictures".
 
 **Swap Force [Alchemy] [SwapForce] [V]** (2026-10-27): the game draws every string into small textures it fills on the CPU
 (the HUD's "Press (X) to Attack", the menus' "Select" / "Back"), so the GPU never samples a font atlas or a button. The
@@ -379,7 +438,7 @@ then the alternate one; nothing cached) for U+0001 in the info font with metrics
 empty part of the button image (x 199-245, y 0-55), where the adapter's added Start cell is drawn in every style (the
 Xbox 360 style too, since the game has none). The log: `START shown as the Start button's picture`, `the info font's Start
 character made at <address>`.
-Inventory: [art.md](../../../games/swapforce/docs/art.md), "Button pictures".
+Inventory: [art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md), "Button pictures".
 
 **Audit, Giants against Swap Force and Trap Team** (2026-10-31; "follows" = the style's picture or the bound keycap; [V] seen in a capture, [?] not seen on a screen):
 

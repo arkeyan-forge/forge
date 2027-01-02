@@ -2,10 +2,11 @@
 """One coverage entry: one isolated, headless, silent run of a game, driven live (docs/status/COVERAGE.md). Used by
 tools/regress/coverage_all.sh under the game lock; it is not a user-facing command.
 
-  coverage_run.py <game> <disc> <run dir> <route> <arg> [--play S] [--fsr] [--seed DIR] [--save-to DIR]
+  coverage_run.py <game> <disc> <run dir> <route> <arg> [--play S] [--fsr] [--seed DIR] [--save-to DIR] [--fps N]
 
 Routes: level (ARKEYAN_LEVEL=<arg>), hero (SSA: ARKEYAN_NEXT_LEVEL=<arg>, the game starts the level itself, so the Skylander
-spawns), cali (Giants: Heroic Challenge entry <arg> chosen at Cali on the hub, with an unlocked save in --seed),
+spawns), finish (SSA: as hero with a level-10 figure, no play: the level's own end fired by ARKEYAN_LEVEL_COMPLETE once the hero is
+free: completion in the save, the results, the next level; docs/engines/lux/level_complete.md), cali (Giants: Heroic Challenge entry <arg> chosen at Cali on the hub, with an unlocked save in --seed),
 battle (SSA Battle Mode, <arg> = "<mode keys>/<arena index>"), credits (<arg> = movies or a level), figures (<arg> = a
 list file: label, dump files, toy types; each figure is put on the portal in turn while the hero plays), seed (a new
 game to <arg>, its save copied to --save-to, for a later --seed).
@@ -14,7 +15,8 @@ The run starts with the game's menu presses, waits for the entry's own proof lin
 the zone started, the challenge's mesh, the arena's mission), then plays --play seconds with the hero moving (stick,
 attacks, jump), then stops the game (its own PID only). Prints one JSON object per entry (figures: one per figure):
 name, hint (ok, crash, hang, not_reached), reached (s since launch, or -1), seconds (wall), detail. The game's log,
-frame times and the last frame stay in <run dir> for tools/regress/coverage_scan.py.
+frame times and the last frame stay in <run dir> for tools/regress/coverage_scan.py. --fps: the frame rate limit (the
+game's default otherwise, COVERAGE_FPS_LIMIT overrides that default).
 """
 import glob
 import json
@@ -25,6 +27,7 @@ import signal
 import subprocess
 import sys
 import time
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 EXES = {
@@ -43,6 +46,18 @@ FPS_LIMIT = {"ssa": 30}
 # Where the figures are played: each game's first level (Trap Team's tutorial is read from its disc).
 FIGURE_LEVEL = {"ssa": "level_027", "giants": "level_213_tutotial", "swapforce": "tutorial/tutorial_a",
                 "superchargers": "academy", "imaginators": "level_508"}
+# finish: seconds between the level's first frame and its end (fired once the hero is free).
+FINISH_SETTLE = float(os.environ.get("COVERAGE_FINISH_SETTLE", 15))
+FINISH_WAIT = 120  # seconds for the results and the next level
+# Seconds before a Heroic Challenge's won exit fires: short, since random play loses some challenges within 15 s.
+CHALLENGE_PLAY = float(os.environ.get("COVERAGE_CHALLENGE_PLAY", 5))
+FINISH_XP, FINISH_UPGRADES = 33000, "027F"  # SSA's level 10; the four basic upgrades, a path's first, the Soul Gem
+# SSA's 22 chapters in story order (the game's English text lists their keys so: Chapter 1 Shattered Island is
+# level_027, Chapter 22 Lair of Kaos level_010, whose end leads to Kaos' arena, level_010b).
+SSA_STORY = ["level_027", "level_021", "level_018", "level_026", "level_014", "level_037", "level_006", "level_001",
+             "level_019", "level_038", "level_017", "level_009", "level_040", "level_034", "level_023", "level_002",
+             "level_032", "level_000", "level_024", "level_039", "level_025", "level_010"]
+STORY_WAIT = 3600  # seconds for the whole story after its first chapter loads
 FAULT = re.compile(r"Fault \(|Indirect call to unrecompiled|SIGSEGV|SIGBUS|SIGABRT|assertion failed|\[guard\]")
 
 
@@ -122,12 +137,13 @@ class Run:
             self.env["ARKEYAN_TRACE_FILES"] = "1"  # SSA's mission.str, the licence screen and archives in the log
         self.proc = None
 
-    def launch(self, extra):
+    def launch(self, extra, fps=0):
         self.env.update(extra)
-        # SuperChargers' races at 30: at 60 the trophy that reveals a pack's tracks does not take (the race start's fault
-        # is fixed: engines/alchemy/heap_guard.cpp). COVERAGE_FPS_LIMIT overrides it.
-        fps = 30 if self.route == "scrace" else FPS_LIMIT.get(self.game, 60)
-        fps = int(os.environ.get("COVERAGE_FPS_LIMIT", fps))
+        if not fps:
+            # SuperChargers' races at 30: at 60 the trophy that reveals a pack's tracks does not take (the race start's
+            # fault is fixed: engines/alchemy/heap_guard.cpp). COVERAGE_FPS_LIMIT overrides it.
+            fps = 30 if self.route == "scrace" else FPS_LIMIT.get(self.game, 60)
+            fps = int(os.environ.get("COVERAGE_FPS_LIMIT", fps))
         # Windows has no nice, and stopping its stand-in would leave the game running.
         args = [] if os.name == "nt" else ["nice"]
         args += [exe_of(self.game), "--vsync", "0", "--fps-limit", str(fps), self.iso]
@@ -259,8 +275,11 @@ def menus(driver, game, route):
 
 
 def level_extra(game, route, arg):
-    if route == "hero":
+    if route in ("hero", "finish", "story"):
         return {"ARKEYAN_NEXT_LEVEL": camel(arg)}
+    if route == "challenge":  # the hub of a story save, then the challenge as Bodi's menu loads it (the chain)
+        return {"ARKEYAN_NEXT_LEVEL": "Level_Hub", "ARKEYAN_LEVEL_CHAIN": "Level_Hub," + camel(arg),
+                "ARKEYAN_LEVEL_CHAIN_WAIT": str(FINISH_SETTLE)}
     return {"ARKEYAN_LEVEL": arg}
 
 
@@ -453,6 +472,57 @@ def sfarena(driver, arg):
     return -1
 
 
+def finished(text, level):
+    """After a finish run's log: (True, detail) once the level's own end fired in that level and another level loaded
+    after it, else (False, why)."""
+    loaded = re.findall(r"^\[level\] level trigger [0-9A-F]{8} loaded: to [0-9A-F]{8}, completes", text, re.M)
+    fired = re.search(r"^\[level\] level ([0-9A-F]{8}) complete: trigger [0-9A-F]{8} fired", text, re.M)
+    if not fired:
+        if re.search(r"^\[level\] level trigger [0-9A-F]{8} is gone", text, re.M):
+            return False, "not finished: the level's end was unloaded before it fired"
+        if not loaded:
+            return False, "not finished: no trigger that completes the level was loaded"
+        return False, "not finished: the level's end never fired (paused, or the hero's controls stayed locked)"
+    if int(fired.group(1), 16) != zlib.crc32(camel(level).encode()):
+        return False, f"not finished: the end fired in another level ({fired.group(1)})"
+    after = re.search(r"\\levels\\([0-9a-z_]+)\\mission[0-9a-z_]*\.str -> 0x00000000", text[fired.end():], re.I)
+    if not after or after.group(1).lower() == level.lower():
+        return False, "not finished: the level's end fired, no other level loaded after it"
+    return True, f"finished: the level's end fired, then {after.group(1).lower()} loaded"
+
+
+def challenge_left(text):
+    """Where the hero went after the Heroic Challenge: the next level's mission opened after it, or None."""
+    start = re.search(r"\\levels\\challenge_level_\d+\\mission\.str -> 0x00000000", text, re.I)
+    if not start:
+        return None
+    after = re.search(r"\\levels\\([0-9a-z_]+)\\mission[0-9a-z_]*\.str -> 0x00000000", text[start.end():], re.I)
+    return after.group(1).lower() if after else None
+
+
+def figure_bits(path):
+    """The figure's Heroic Challenge bits (ArkeyanFigureTest's reading), or None."""
+    tool = figure_tool()
+    if not tool or not os.path.exists(path):
+        return None
+    out = subprocess.run([tool, path], capture_output=True, text=True, check=False, cwd=ROOT).stdout
+    m = re.search(r"heroic challenges ([0-9A-F]{8})", out)
+    return int(m.group(1), 16) if m else None
+
+
+def challenge_verdict(text, level, bits):
+    """After a challenge run's log: (True, detail) once the challenge started from the hub and the hero got back to
+    the hub; the detail says whether the figure records it as won (its bit)."""
+    if not re.search(r"^\[level\] level [0-9A-F]{8}: the story chain loads", text, re.M):
+        return False, "the hub never loaded the challenge"
+    left = challenge_left(text)
+    if left is None:
+        return False, f"{level} started from the hub, never left"
+    index = int(level.rsplit("_", 1)[1])
+    won = "unknown" if bits is None else ("won" if bits >> index & 1 else "not won")
+    return True, f"{level} started from the hub, then {left}; figure: {won} (bits {bits or 0:08X})"
+
+
 def snapshot(run):
     shots = sorted(glob.glob(os.path.join(run.dir, "shots", "s_*.ppm")),
                    key=lambda p: int(re.sub(r"\D", "", os.path.basename(p)) or 0))
@@ -468,13 +538,70 @@ def figure_list(path):
     return rows
 
 
+def figure_tool():
+    """The dev build's ArkeyanFigureTest, which makes figure files ("" when not built)."""
+    return next((os.path.join(base, "ArkeyanFigureTest") for base, _, files in os.walk(os.path.join(ROOT, "build"))
+                 if "ArkeyanFigureTest" in files), "")
+
+
+def ssa_figure():
+    """private/figures/new_14.sky, made when missing: without it Battle Mode has one figure and the Toy Box waits."""
+    path = os.path.join(ROOT, "private", "figures", "new_14.sky")
+    tool = figure_tool()
+    if not os.path.exists(path) and tool:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        subprocess.run([tool, "--make", path, "14"], capture_output=True, check=False, cwd=ROOT)
+    return path
+
+
+def story_ended(text):
+    """The story's levels whose own end fired, in the order they fired (SSA_STORY's names, level_010b for the arena)."""
+    names = {zlib.crc32(camel(level).encode()): level for level in SSA_STORY + ["level_010b"]}
+    return [names.get(int(crc, 16), crc.lower())
+            for crc in re.findall(r"^\[level\] level ([0-9A-F]{8}) complete: trigger", text, re.M)]
+
+
+def story_verdict(text):
+    """(True, detail) once every chapter ended in story order and Kaos' arena after them, else (False, how far)."""
+    ended = story_ended(text)
+    chapters = [level for level in ended if level in SSA_STORY]
+    if chapters != SSA_STORY[:len(chapters)]:
+        return False, f"not in story order: {', '.join(chapters)}"
+    after = ""
+    if ended and ended[-1] == "level_010b":
+        last = list(re.finditer(r"^\[level\] level [0-9A-F]{8} complete: trigger", text, re.M))[-1]
+        loaded = re.search(r"\\levels\\([0-9a-z_]+)\\(mission[0-9a-z_]*)\.str -> 0x00000000", text[last.end():], re.I)
+        after = f", then {loaded.group(1).lower()} ({loaded.group(2).lower()})" if loaded else ", then nothing"
+    if len(chapters) == len(SSA_STORY) and "level_010b" in ended:
+        return True, f"the story ended: {len(chapters)} chapters and Kaos' arena{after}"
+    furthest = chapters[-1] if chapters else "none"
+    return False, f"{len(chapters)} of {len(SSA_STORY)} chapters ended (the last: {furthest})"
+
+
+def story(driver):
+    """The whole story on one save: each chapter ends (ARKEYAN_LEVEL_COMPLETE), A through its results, and from the
+    hub the next one loads (ARKEYAN_LEVEL_CHAIN), until Kaos' arena ended or STORY_WAIT."""
+    run = driver.run
+    done = lambda text: "level_010b" in story_ended(text)
+    end = run.now() + STORY_WAIT
+    while not done(run.text) and run.now() < end and driver.status is None:
+        text = run.text
+        fired = text.rfind("complete: trigger")
+        started = max(text.rfind(" starts\n"), text.rfind("the story chain loads"))
+        if fired > started:  # the results, until the next level
+            run.press("a")
+        driver.wait(3, done)
+    if done(run.text):  # what follows the story: the credits, the hub
+        driver.wait(60)
+
+
 def main():
     args = sys.argv[1:]
     if len(args) < 5:
         print(__doc__.strip().split("\n\n")[1], file=sys.stderr)
         sys.exit(2)
     game, iso, rundir, route, arg = args[:5]
-    play, fsr, seed, save_to = 45.0, False, "", ""
+    play, fsr, seed, save_to, fps = 45.0, False, "", "", 0
     rest = args[5:]
     while rest:
         flag = rest.pop(0)
@@ -486,14 +613,23 @@ def main():
             seed = rest.pop(0)
         elif flag == "--save-to":
             save_to = rest.pop(0)
+        elif flag == "--fps":
+            fps = int(rest.pop(0))
     os.makedirs(rundir, exist_ok=True)
     run = Run(game, iso, rundir, route, arg, fsr, seed)
     driver = Driver(run)
     results = []
     extra = {}
     timeout = {"superchargers": 600 if not seed else 240, "imaginators": 300, "trapteam": 200}.get(game, 150)
-    if route in ("level", "hero", "seed"):
+    if route in ("level", "hero", "seed", "finish", "story", "challenge"):
         extra = level_extra(game, route, arg)
+        if route == "story":
+            extra["ARKEYAN_LEVEL_CHAIN"] = ",".join(["Level_Hub"] + [camel(level) for level in SSA_STORY])
+        if route in ("finish", "story"):
+            # As soon as the hero is free: idle in a later level (Lair of Kaos' fire), the hero dies before a longer play.
+            extra["ARKEYAN_LEVEL_COMPLETE"] = str(FINISH_SETTLE)
+        if route == "challenge":  # its exit (to "FrontEnd", back to the hub) once its timer is out
+            extra["ARKEYAN_LEVEL_COMPLETE"] = str(CHALLENGE_PLAY)
         if game == "superchargers" and seed:
             extra["ARKEYAN_LEVEL_FROM"] = "academy/academy"
     elif route == "credits":
@@ -527,19 +663,25 @@ def main():
         extra = {"ARKEYAN_PORTAL_PLACE": "new:14,new:9"}
         if game == "ssa":
             extra["ARKEYAN_PORTAL_PLACE"] = "new_14.sky,new:9"
-            subprocess.run(["cp", os.path.join(ROOT, "private", "figures", "new_14.sky"),
-                            os.path.join(rundir, "collection")], check=False)
+            subprocess.run(["cp", ssa_figure(), os.path.join(rundir, "collection")], check=False)
         target = (arg.split("/") + ["", ""])[2]
         if target:
             extra["ARKEYAN_LEVEL"] = target
             extra["ARKEYAN_LEVEL_FROM"] = {"ssa": "pvp_level_007", "giants": "pvp_level_200_two_towers"}[game]
+    if game == "ssa" and route in ("finish", "story", "challenge"):
+        # A level-1 figure dies in the later levels (Lair of Kaos) before their end: the cap, the basic upgrades, a path.
+        tool = figure_tool()
+        made = os.path.join(rundir, "collection", "finish_14.sky")
+        if tool and subprocess.run([tool, "--make", made, "14", f"xp={FINISH_XP}", f"upgrades={FINISH_UPGRADES}"],
+                                   capture_output=True, check=False, cwd=ROOT).returncode == 0:
+            extra["ARKEYAN_PORTAL_PLACE"] = "finish_14.sky"
     if game == "ssa" and route != "battle":
-        src = os.path.join(ROOT, "private", "figures", "new_14.sky")
+        src = ssa_figure()
         if os.path.exists(src):
             subprocess.run(["cp", src, os.path.join(rundir, "collection")], check=False)
             extra.setdefault("ARKEYAN_PORTAL_PLACE", "new_14.sky")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    run.launch(extra)
+    run.launch(extra, fps)
     try:
         if route == "cali":
             reached = cali(driver, int(arg), 60)
@@ -554,12 +696,30 @@ def main():
         elif route == "figures":
             level = trapteam_tutorial(iso) if game == "trapteam" else FIGURE_LEVEL[game]
             reached = reach(driver, game, "level", level, timeout, bool(seed))
+        elif route == "story":
+            reached = reach(driver, game, "finish", SSA_STORY[0], timeout, bool(seed))
+        elif route == "challenge":
+            reached = reach(driver, game, "finish", arg, timeout + 60, bool(seed))
         else:
             reached = reach(driver, game, route, arg, timeout, bool(seed))
-        if reached >= 0 and route == "figures":
+        if reached >= 0 and route == "story":
+            story(driver)
+        elif reached >= 0 and route == "challenge":  # played with the hero, the won exit, then A until the hub is back
+            driver.play(run.now(), max(0.0, CHALLENGE_PLAY - 10))
+            # No press until the exit fired: idle presses lose some challenges first (challenge_level_014).
+            driver.wait(CHALLENGE_PLAY + 60, lambda text: "complete: trigger" in text)
+            back = lambda text: challenge_left(text) is not None
+            end = run.now() + FINISH_WAIT
+            while not back(run.text) and run.now() < end and driver.status is None:
+                run.press("a")
+                driver.wait(3, back)
+            driver.wait(10)
+        elif reached >= 0 and route == "figures":
             results = figures(driver, game, arg, reached)
         elif reached >= 0 and route != "credits":
             settle = max(reached + 15, 64.0) if game == "ssa" and route != "battle" else run.now() + 8
+            if route == "finish":  # no play: the level ends by itself (ARKEYAN_LEVEL_COMPLETE)
+                settle, play = run.now(), 0
             driver.play(settle, play)
             if route in ("battle", "sfarena"):
                 driver.play(settle + 2, play, pad="2 ")
@@ -567,12 +727,18 @@ def main():
                 for t in range(int(settle), int(settle + play), 5):
                     driver.at(t, "rt:5")
             driver.wait(settle + play - run.now())
+            if route == "finish":  # A through the results until another level loads
+                done = lambda text: finished(text, arg)[0]
+                end = run.now() + FINISH_WAIT
+                while not done(run.text) and run.now() < end and driver.status is None:
+                    run.press("a")
+                    driver.wait(3, done)
             if route == "seed" and save_to:
                 driver.wait(10)
     finally:
         run.stop()
     elapsed = time.time() - run.start
-    if route == "seed" and save_to:
+    if route in ("seed", "story") and save_to:
         shutil.rmtree(save_to, ignore_errors=True)
         shutil.copytree(os.path.join(rundir, "save"), save_to)
         for name in ("pipelines.bin", "portal.txt"):
@@ -597,6 +763,15 @@ def main():
     if route == "cali":
         opened = re.findall(r"^\[level\] (challenge_level_\d+) starts", run.text, re.M)
         detail = (f"{opened[-1]} opened; " if opened else "no challenge level opened; ") + detail
+    if route == "story" and hint == "ok":
+        ok, why = story_verdict(run.text)
+        hint, detail = ("ok" if ok else "not_reached"), f"{why}; {detail}"
+    if route == "challenge" and hint == "ok":
+        ok, why = challenge_verdict(run.text, arg, figure_bits(os.path.join(rundir, "collection", "finish_14.sky")))
+        hint, detail = ("ok" if ok else "not_reached"), f"{why}; {detail}"
+    if route == "finish" and hint == "ok":
+        ok, why = finished(run.text, arg)
+        hint, detail = ("ok" if ok else "not_reached"), f"{why}; {detail}"
     if route == "credits" and hint == "ok":
         hint, detail = credits_verdict(game, arg, run, reached)
     print(json.dumps({"name": arg, "hint": hint, "reached": round(reached, 1), "seconds": round(elapsed),

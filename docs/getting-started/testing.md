@@ -22,7 +22,8 @@ nice "./build/ArkeyanRuntime/Skylanders Spyro's Adventure" "$ISO" > "$R/log" 2>&
   keeps the log out of it. Any of them also **skips the data-folder migration**
   ([platforms/data_folders.md](platforms/data_folders.md)).
 - `SDL_VIDEO_DRIVER=offscreen` and the disk audio driver: no window, no sound, and `ARKEYAN_GPU_SNAPSHOT` can read frames
-  back.
+  back. `ARKEYAN_SECOND_SCREEN_SNAPSHOT=<prefix>` lets a 3DS or Wii U game open its second screen's window there and saves
+  what it shows ([../runtime/host/second_screen.md](../runtime/host/second_screen.md)).
 - Launcher runs (the runtime's `--launcher` or Arkeyan Launcher): `ARKEYAN_LAUNCHER_INI` and `ARKEYAN_COLLECTION` scratch paths and
   `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1`.
 - **A kit-built game is not isolated by these variables alone** (2026-10-27): Arkeyan-Builder links the game and runs it once
@@ -67,7 +68,7 @@ nice "./build/ArkeyanRuntime/Skylanders Spyro's Adventure" "$ISO" > "$R/log" 2>&
   Giants and Spyro's Adventure. `test_all.sh` runs it per game when `LAUNCHER` is set ([toybox_link.md](../runtime/host/toybox_link.md)).
 - **Variable names**: the project's variables are `ARKEYAN_*` and the launcher's `ARKEYAN_LAUNCHER_*`
   (`ARKEYAN_DATA` for the data folder, `ARKEYAN_NETPLAY_TRACE_FILE` for the netplay trace); the older `SKY_*`, `SSA_*`,
-  `SKY_LAUNCHER_*`, `SKYLAUNCHER_*`, `SSA_LAUNCHER_*` and `SKYLANDERS_DATA` (for `ARKEYAN_DATA`) still work (`runtime/host/env.h` reads the
+  `SKY_LAUNCHER_*`, `SKYLAUNCHER_*`, `SSA_LAUNCHER_*` and `SKYLANDERS_DATA` (for `ARKEYAN_DATA`) still work (`common/host/env.h` reads the
   current name, then the older ones). Names of one game keep theirs: `SSA_ISO`, `GIANTS_ISO`, `SWAPFORCE_ISO`; `SDL_*`
   did not change. The CMake options are `ARKEYAN_*` too; a cached `SKY_<X>` or `SSA_<X>` is moved to its new name. Check: `tools/regress/env_names.sh <ssa|giants|swapforce> <disc>`
   runs the game twice under `sandbox-exec`, once each with only `ARKEYAN_*`, only `SKY_*` and only `SSA_*` isolation variables, and
@@ -97,7 +98,7 @@ is in git):
    `private/ssa/` and those files from another clone.
 3. Giants' game data: `private/giants/ppc/` (with `shader_cache.cpp`). `prepare_game.sh` does not prepare Giants: copy
    `private/giants/` from another clone, or generate it as in [../porting/day1.md](../porting/day1.md) (XenonRecomp on
-   `games/giants/config/Giants.toml`, then `ARKEYAN_GAME=giants tools/shaders/build_cache.sh "<Giants disc>.iso" <dump dir>`).
+   `games/giants/giants/config/Giants.toml`, then `ARKEYAN_GAME=giants tools/shaders/build_cache.sh "<Giants disc>.iso" <dump dir>`).
    CMake reads `private/<game>/ppc/` (`ARKEYAN_PPC_DIR`); without it the configure stops with "The game code is not
    translated", and `test_all.sh` shows that reason in the section's `build` row.
 4. FFmpeg: a host build builds the minimal LGPL FFmpeg into each new build folder on its first configure (~1 min);
@@ -106,7 +107,7 @@ is in git):
    `tools/ffmpeg/` changes (a prefix keeps the recipe it was built by in `share/ffmpeg-recipe/`); a prefix given with
    `ARKEYAN_FFMPEG_ROOT` is used as it is.
 5. For the harness: `SSA_ISO` and `GIANTS_ISO` (the discs, read only; `SWAPFORCE_ISO` too for the Swap Force section,
-   with `private/swapforce/ppc/` and its shader cache: [games/swapforce/docs/boot.md](../../games/swapforce/docs/boot.md)),
+   with `private/swapforce/ppc/` and its shader cache: [games/swap-force/swapforce/docs/boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md)),
    `python3` with numpy and Pillow,
    `private/figures/new_14.sky` (a figure dump the runs place; `ARKEYAN_PORTAL_PLACE=new:14` creates one), and the
    references in `private/test-refs/` (`tools/test_all.sh --record` on a good build).
@@ -176,11 +177,11 @@ Why an A every 2 s and not four exact times: the title comes up 15 to 40 s after
 while it slides in (an A 4 s after the title's was dropped once, the next one 2 s later taken). Presses on a loading
 screen are ignored; in the level A jumps. On a quiet machine (load ~7) `a:16,a:20,a:22,a:24` is enough: the tutorial
 opens at 26.6 s and plays at 29 s. The Greeble ships' cutscene comes ~58 s in (it froze there until 2026-10-27:
-[boot.md](../../games/swapforce/docs/boot.md), "XMA"); a 175 s run reaches the next zone's loading screen.
+[boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md), "XMA"); a 175 s run reaches the next zone's loading screen.
 **A portal is needed** [V]: with `ARKEYAN_PORTAL=none` the title's A gives `[content] device selector`, two
 `SL_LOAD_SLOTS Thread` lines and then the game's own "PORTAL DISCONNECTED" screen (it waits for a portal; headless or
 not). `ARKEYAN_PORTAL=emulated` with an empty collection is enough. Under a heavy load the title used to stop after one
-`SL_LOAD_SLOTS` line: a race in the game's save tasks, fixed 2026-10-27 ([history.md](../../games/swapforce/docs/history.md),
+`SL_LOAD_SLOTS` line: a race in the game's save tasks, fixed 2026-10-27 ([history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md),
 "The stop at the save slots"; the fix logs `[save] the task's thread ended before ...`).
 
 **Another level** (`ARKEYAN_LEVEL=<area>/<map>` or a full zone name): a zone of `zoneinfos.pak` (`maps\<area>\<map>\`), e.g.
@@ -195,10 +196,10 @@ every 2 s to 22 s then walking and attacking, 40 s (`TOUR_SECONDS`; `brn3` and `
 `TOUR_MOVIE_SECONDS`, 240 s); `<work>/summary.tsv` has one line per zone (opened,
 draw-time builds, faults, fps, draws, verdict `ok`/`fault`/`hang`/`no level`/`no frames`/`black`, brightness), the
 logs are in `<work>/logs/`, the merged pipeline list in `<work>/merged.bin` (`zstd -19 --rm` it into
-`games/swapforce/pipelines/baseline.zst`). A zone that never opens is run once more (`TOUR_RETRY=0`: not);
+`games/swap-force/swapforce/pipelines/baseline.zst`). A zone that never opens is run once more (`TOUR_RETRY=0`: not);
 `TOUR_EXE` runs a copy of `Skylanders Swap Force` (rebuild meanwhile); `TOUR_KEEP=1` keeps each run's folder (`frames.txt` for
 `tools/perf/frames.py --from 40 --to 85`, with `TOUR_SECONDS=90` and `ARKEYAN_PERF_LOG=1`: the performance runs of
-[history.md](../../games/swapforce/docs/history.md), "Zone tour"). Results: that page.
+[history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Zone tour"). Results: that page.
 
 Other recipes:
 - **FSR 3 in every game**: `tools/regress/fsr_all.sh [<game>...]` (the discs' variables set; ~2 min per game for SSA, Giants
@@ -210,7 +211,7 @@ Other recipes:
   Player 2, the pad that pressed A at the title: lines `2 <button>`; Player 1 picks its Skylander and fights), the two figures
   from `ARKEYAN_PORTAL_PLACE="new_14.sky,new:9"`. Prints the figures placed, the `pvp_level_NNN` opened and the fault count; the frames
   are `shot_N.ppm`. `ARKEYAN_LEVEL` cannot replace it: a pvp or challenge level started that way has no Skylander in it
-  ([games/ssa/docs/100.md](../../games/ssa/docs/100.md), "Modes").
+  ([games/spyros-adventure/ssa/docs/100.md](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/100.md), "Modes").
 - **Every game online** [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]:
   `NETPLAY_GAMES=<folder> tools/regress/netplay_all.sh <disc folder> <work dir> [--games "<ids>"] [--fps "30 60"]` (about 50 min
   a frame rate per game; `NETPLAY_GAMES` holds kit-built games, `Arkeyan-Builder --out <folder>/<id>`, else `build-<id>/`
@@ -235,13 +236,13 @@ Other recipes:
   only (a `b` would close the Toy Box), `ARKEYAN_TOYBOX_SCRIPT="Return:92"`, `ARKEYAN_PORTAL_LOG=1`, ~120 s: `[toybox] prompt
   for player 1`, `P1: Gill Grunt`, `the prompt is gone`, `closed`, `the game took Gill Grunt`
   ([../runtime/host/portal.md](../runtime/host/portal.md)).
-- **A villain captured in play** [TrapTeam]: `TRAPTEAM_ISO=<disc> tools/regress/trapteam_capture.sh` (~25 min, `build-trapteam/`, isolated under `private/runs/trapteam_capture`): the recorded route (`trapteam_capture.route`) from the tutorial's start to Sheep Creep on the game's frame clock (`ARKEYAN_TOYBOX_CLOCK=frames`), the capture into an empty Life Trap, then a restart that loads the held villain ([boot.md](../../games/trapteam/docs/boot.md#the-first-capture-2026-11-02-v)).
-- **The first chapters** [TrapTeam]: `TRAPTEAM_ISO=<disc> tools/regress/trapteam_chapters.sh` (~16 min, `build-trapteam/`, isolated under `private/runs/trapteam_chapters`): a fresh save from the logos through the opening movie (ended with Start) into the tutorial, a relaunch through "Select a save slot" and Continue Game, then chapters 2 and 3 and the Academy through `ARKEYAN_LEVEL` with a scripted walk; log checks, no fault ([010.md](../../games/trapteam/docs/010.md)).
+- **A villain captured in play** [TrapTeam]: `TRAPTEAM_ISO=<disc> tools/regress/trapteam_capture.sh` (~25 min, `build-trapteam/`, isolated under `private/runs/trapteam_capture`): the recorded route (`trapteam_capture.route`) from the tutorial's start to Sheep Creep on the game's frame clock (`ARKEYAN_TOYBOX_CLOCK=frames`), the capture into an empty Life Trap, then a restart that loads the held villain ([boot.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md#the-first-capture-2026-11-02-v)).
+- **The first chapters** [TrapTeam]: `TRAPTEAM_ISO=<disc> tools/regress/trapteam_chapters.sh` (~16 min, `build-trapteam/`, isolated under `private/runs/trapteam_chapters`): a fresh save from the logos through the opening movie (ended with Start) into the tutorial, a relaunch through "Select a save slot" and Continue Game, then chapters 2 and 3 and the Academy through `ARKEYAN_LEVEL` with a scripted walk; log checks, no fault ([010.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/010.md)).
 - **A swap with a trap on the portal** [TrapTeam]: `TRAPTEAM_ISO=<disc> tools/regress/trapteam_swap.sh` (~3 min, `build-trapteam/`, isolated under `private/runs/trapteam_swap`): the Toy Box, then the wheel; each figure read, no sound block taken for a command.
 - **A swapper through the Toy Box** [SwapForce]: `SWAPFORCE_ISO=<disc> tools/regress/swapper_toybox.sh` (~2 min,
   `build-swapforce/`, isolated under `private/runs/swapper_toybox`; also the last row of `tools/test_all.sh`'s Swap Force
   section): a linked swapper and a loose bottom in a scratch collection, the Toy Box at the portal prompt puts the
-  swapper card on P1 (both tags: slots 0 and 1), takes it off, puts it back, then "Change the bottom"; the log lines it
+  swapper card on P1 (both tags: slots 0 and 1), takes it off, puts it back, takes it off, then Swap halves; the log lines it
   checks are listed at the top of the script. `SWAPPER_ART_DATA=<scratch data folder>` (where `ArkeyanArtTest` ran with
   `SWAPFORCE_ISO`, or the launcher read the disc) copies the halves' pictures in, and the run checks the stacked picture
   (`[toybox] swapper picture ...: stacked`); `search_toybox.sh` takes it too.
@@ -297,7 +298,7 @@ a new game from the title through the menus, the opening movie, the intro and it
 Crusher `new:3227` on the emulated portal, RT held; the game waits for it) to the Academy with `ARKEYAN_LEVEL=academy`, then a second run
 on a copy of its saves that continues into the Academy with no `ARKEYAN_LEVEL`. Each run checks the Academy's archive and zone, no fault
 (`game.log`, the stubs against `private/test-refs/superchargers/`), the fps floor (`REGRESS_FPS_FLOOR`, 25), the sound, the save and
-the last shots ([games/superchargers/docs/boot.md](../../games/superchargers/docs/boot.md) "ARKEYAN_LEVEL and the test"). Not yet a
+the last shots ([games/superchargers/superchargers/docs/boot.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/boot.md) "ARKEYAN_LEVEL and the test"). Not yet a
 section of `tools/test_all.sh`.
 
 **The player's owner id across sessions** (Arkeyan Launcher issue #28): `SUPERCHARGERS_ISO=<disc> tools/regress/superchargers_owner.sh
@@ -313,8 +314,10 @@ skipped), `format` and `tidy` (clang-format 23.1.3 and clang-tidy on the files c
 `origin/main`;
 `--base REF` for another, `--tidy-all` for the report over every file), `macos` (the `ARKEYAN_TESTS_ONLY` unit tests,
 natively; by default on a Mac only, `--only macos` runs it anywhere), and in `tools/ci/checks.Dockerfile` (amd64, as the build runs the x86_64 dxc; an ordinary user): `linux`,
-`sanitizers` (AddressSanitizer) and `windows` (llvm-mingw, the tests under Wine). `--only job,job` runs some; `--quick` is `format,macos` (`format,linux` off a Mac), which the
-`pre-push` hook runs (`git config core.hooksPath tools/git-hooks`) after `tools/leak_scan.py` (no game data, no
+`sanitizers` (AddressSanitizer), `tsan` (ThreadSanitizer on the threaded tests named in `tools/ci/job.sh`, in its own
+build; a race fails it, the known ones are listed with their reason in `tools/ci/tsan.supp`; full run only), `fuzz` (see
+below) and `windows` (llvm-mingw, the tests under Wine). `--only job,job` runs some; `--quick` is `format,macos` (`format,linux` off a Mac), which the
+`pre-push` hook runs (installed by `tools/repos.py setup`) after `tools/leak_scan.py` (no game data, no
 personal information in the tree; the names it looks for are in the git-ignored `private/kit_scan_words.txt`, each
 matched as a whole word, and a list word that is also an ordinary word of one file is let through by a `path:word` line of
 the git-ignored `private/leak_scan_allow.txt`) and a check of the pushed commits' identity. The jobs run at the same time (`--serial`: one after the other); a test job
@@ -323,11 +326,28 @@ end of its job; a job that already passed on the same tree (commits, uncommitted
 files but the docs, submodule commits, options) is skipped (`--force` runs it again). Logs in `.scratch/checks/`; each job keeps its
 build in a Docker volume, so a second run is incremental (`format` reads the checkout in place; `tidy` with no changed
 `.cpp` builds nothing), and every checkout shares one ccache volume (`arkeyan-checks-ccache`), so a new checkout or
-worktree compiles only what changed. One run at a time per machine: a run started while another goes on, from any
+worktree compiles only what changed. Each job volume is labelled with its checkout (`arkeyan.root`), and a run removes
+those of a checkout since deleted. One run at a time per machine: a run started while another goes on, from any
 checkout (Arkeyan Launcher's `tools/ci/run.sh` included), says whose it waits for and starts when it ends; the builds
 use 4 compiles each. Under emulation a few tests are left out (`tools/ci/job.sh`
 names them and why); the `macos` job runs them natively. Before a merge: `tools/ci/run.sh` and `tools/test_all.sh --quick`, both
-PASS. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
+PASS. The rerun is written down: a test job prints `first-fail: <test> load=<1-minute load>` for each first failure,
+then `flaky: <test>` if it passed alone or `fail: <test>` if it failed again; the summary shows those lines under the
+job, and each job run adds a line to `.scratch/checks/history.tsv`. `tools/ci/run.sh --flaky` reports, per job and
+test, the first failures over the job's runs, passed alone vs failed again, and the median load at the failure: failing
+only under high load and passing alone is load (the deadline needs room, or `RUN_SERIAL`); failing at low load or
+alone too is a race, an issue of its own. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
+
+**Fuzzing.** The parsers of untrusted input have fuzz targets in `tests/fuzz/`: an online peer's packets
+(`DecodePacket`), a figure dump (`LoadFigure` and the figure readers and writers), imported saves (`ImportSaves`, checked
+never to read or change anything through a link), deflate streams (`Inflate`) and a Wii module's link (`rso_link::Link`).
+Each `<name>_fuzz.cpp` defines `LLVMFuzzerTestOneInput`; its corpus is `tests/fuzz/<name>/`, synthetic inputs only (never
+a disc's file, a figure dump or a save). In every ordinary build the target replays its corpus once, as a ctest test, so
+each corpus file stays a regression test. `-DARKEYAN_FUZZ=ON` (LLVM's Clang, never in a kit) builds them with libFuzzer,
+AddressSanitizer and UndefinedBehaviorSanitizer instead, and their `fuzz`-labelled tests fuzz for `ARKEYAN_FUZZ_SECONDS`
+(60) each: the `fuzz` job of the full run, not `--quick`. A crash leaves its input in the build's `fuzz/` folder: fix the
+cause, and add the input to the target's corpus in the same change. A new target: an executable from
+`tests/fuzz/<name>_fuzz.cpp` in `tests/fuzz/CMakeLists.txt`, given to `arkeyan_add_fuzzers`.
 
 ## The regression harness (`tools/test_all.sh`)
 
@@ -389,7 +409,7 @@ Checks on every run:
 | **run** | the game is still running when the harness stops it (an early exit is a crash or a quit: FAIL with the log's last lines) |
 | **no fault, [guard] or [stub] regression** | no `Fault (`, `Indirect call to unrecompiled`, SIGSEGV/SIGBUS/SIGABRT line; every `[guard]` target and `[stub]` name already in `private/test-refs/<game>/{guards,stubs}.txt` |
 | **reaches the expected point** | SSA: `level_027\mission.str` opened; Giants 1: `\level\level_213_tutotial.arc` (Chapter 1); Giants 2: `Save_Slot_1.xsg`; Giants 3: `\level\level_203_the_machine.arc`; Swap Force: `open \archives\tutorial_a.pak`, `create save: "SWAPFORCE_0"` (the new game) and `open \archives\eruptor.pak` (the figure read from the portal and loaded) |
-| **fps and hang** | at least `REGRESS_FPS_FLOOR` (27) fps, SSA over level +10..+40 s, Giants and Swap Force over the last seconds of the run; a hang is a last frame more than 12 s before the end (the end counted from the first present: `ARKEYAN_FRAME_TIMES` starts there, the harness notes the second it appears) |
+| **fps and hang** | at least `REGRESS_FPS_FLOOR` (27) fps, SSA over level +10..+40 s, Giants and Swap Force over the last seconds of the run; a hang is a last frame more than 12 s before the end (the end counted from the first present: `ARKEYAN_FRAME_TIMES` starts there, the harness notes the second it appears); and, once this machine has a baseline, a median work per frame (the `ARKEYAN_FRAME_TIMES` second column, over the same window) at most 50 % above the one in `private/test-refs/<run>/work.txt`: a change that makes every frame dearer fails even while a fast machine holds 30 FPS. No baseline: the floor alone, and the line says so. `--record` writes it: record on a calm machine, from the second run of a series (SSA level_027 on a Windows PC, 6 runs back to back: 13.8 and 11.2 ms for the first two, right after another game, then 8.4-8.9 ms) |
 | **frame close to the reference** | one of the last 20 snapshots (a frame every 60 frames, `ARKEYAN_GPU_SNAPSHOT`) has a PSNR of at least 20 dB (`REGRESS_PSNR_SSA`, `REGRESS_PSNR_GIANTS`, `REGRESS_PSNR_GIANTS_LEVEL`) against a reference on a 160x90 greyscale reduction. SSA's last scene is the "visiting from another adventure" dialog, Giants' is Chapter 1 with Gill Grunt standing still: both steady, one reference (`private/test-refs/<game>/frame.png`). `giants-save`, `giants-level` and Swap Force (jumps, the camera, the figure's flash; 17 dB, `REGRESS_PSNR_SWAPFORCE`) show scenes that move with the run's timing (dialogue, opening camera): their reference is a **set** (`frame.png` + `frame_NN.png`, up to 16) and the best of the 20 snapshots x the set counts. Swap Force's canyon has a lava vortex that moves the whole sky: two snapshots of one run a second
 apart are only 12-17 dB apart, so the best match moves with the run's timing (four runs of one build, 2026-11-05:
 18.2, 20.3, 19.4 with the write watch off, and 19.1; earlier 21.8 and 22.5), and its PS5 pad (plugged at 8 s by design)
@@ -397,7 +417,7 @@ draws PlayStation buttons where the 2026-10-27 references have the Xbox ones. Se
 | **glyphs follow the device (PS5 pad)** | Giants only: the run plugs a virtual PS5 pad at 8 s (`ARKEYAN_GLYPHS_SCRIPT=ps5:8`); the log shows `[glyphs] playstation`, `a_button 64 drawn as playstation` (the title's A) and `font atlas 1024 drawn as playstation` (the menus' prompts; the 512 atlas is only drawn before 8 s, on the legal screen and the title) |
 | **audio does not repeat** | on the `ARKEYAN_AUDIO_DUMP` capture: at least 100 non-silent blocks and at most 1 % of 1024-sample blocks identical to the previous one (the Giants cadence bug's signature: 75.8 % before the fix, 0.0 % after) |
 
-**The references** (`private/test-refs/<game>/stubs.txt` and `guards.txt`, `private/test-refs/<run>/frame.png`) come from the game, so they
+**The references** (`private/test-refs/<game>/stubs.txt` and `guards.txt`, `private/test-refs/<run>/frame.png`; `work.txt`, this machine's frame cost, is optional) come from the game, so they
 are never in git: a new clone has none and the checks FAIL with "run once with --record". Record them from a good build,
 and again when a change legitimately alters a scene or adds a `[stub]`/`[guard]` (read the allow-list diff first: a new
 stub is a regression until understood). Frames are compared by content, not by index.
@@ -430,7 +450,7 @@ scratch commit), `--only ssa` gave 3 FAIL and exit 1 ("missing in the log: level
 `. ../isos.env; tools/regress/coverage_all.sh <work dir below private/> [--games a,b] [--fsr] [--resume] [--jobs N] [--play S] [--only <regex>]`
 runs the whole catalogue of the six games, unattended: each game's catalogue is read from its disc
 (`tools/regress/coverage_catalogue.py`: every level or zone, hub, Heroic Challenge, bonus mission, arena, race track,
-mode and the credits; every toy type of its accept list in `resources/collection/catalogue.json`, swappers paired, every
+mode and the credits; every toy type of its accept list in `common/resources/collection/catalogue.json`, swappers paired, every
 trap and every villain in a trap of its element), then each entry is one isolated run (`tools/regress/coverage_run.py`,
 the isolation block above, under `../gamelock.sh`, `--jobs` at once, default 2; a slot taken serves up to 8 runs
 in a row for `COVERAGE_LEASE` seconds, 600, `tools/regress/coverage_lease.py`, so a busy lock's queue is waited for
@@ -465,7 +485,28 @@ The report: `tools/regress/status_report.py <work dir>/*/coverage.tsv --catalogu
 --build <id> --out docs/status/STATUS.md --coverage docs/status/COVERAGE.md`: per game and area the entries, ok, crash,
 hang, not reached, not testable and not run, the share covered over the catalogue (never over what ran), and
 COVERAGE.md, every entry not covered with its reason. Checks with no game: `tools/regress/status_report_test.py`,
-`tools/regress/coverage_scan_test.py`, `tools/regress/coverage_windows_test.py`.
+`tools/regress/coverage_scan_test.py`, `tools/regress/coverage_windows_test.py`, `tools/regress/coverage_run_test.py`.
+
+`--finish` plays SSA's story levels and adventure packs to their end: each is reached with a level-10 Gill Grunt
+(`ArkeyanFigureTest --make`), then `ARKEYAN_LEVEL_COMPLETE` fires the level's own end 15 s in, as soon as the hero is free
+(`COVERAGE_FINISH_SETTLE` changes the 15; no play: an idle hero dies in the Lair of Kaos' fire within a minute)
+([level_complete.md](../engines/lux/level_complete.md)), and the
+entry is ok only once that end fired and the next level loaded ("finished" in its row; the report's Finished column and
+furthest story level). `--fps <n>` runs every entry at that frame rate limit and marks the coverage file (`# fps <n>`,
+shown as "at n FPS"): run once per rate, each in a work dir of its own.
+
+The whole SSA story on one save, outside the catalogue: `tools/regress/coverage_run.py ssa <disc> <run dir> story
+level_027 [--fps N]`. Chapter 1 starts as in `--finish`, each chapter ends the same way, and from the hub
+`ARKEYAN_LEVEL_CHAIN` loads the next chapter in story order, through Kaos' arena (about 40 minutes). The row is ok once
+the 22 chapters and the arena ended in order ("the story ended ..., then level_hub (mission_stage6)"). `--save-to
+<dir>` keeps its save.
+
+SSA's 32 Heroic Challenges (`challenge` route, in the catalogue) start from that story save, in the hub, as Bodi's menu
+loads them (`ARKEYAN_LEVEL_CHAIN=Level_Hub,Challenge_Level_0NN`): 5 s in (`COVERAGE_CHALLENGE_PLAY`; random play
+loses some challenges within 15 s), the challenge's won exit leads back to the hub. `coverage_all.sh` makes the save once per work dir with the story
+route (`<work dir>/ssa/seed-story`; copy a save there to skip it); the row says whether the figure counts the challenge as
+won. `private/figures/new_14.sky` (the figure most routes place, Battle Mode's player 1) is made with `ArkeyanFigureTest`
+when missing.
 
 A playthrough (`tools/regress/playthrough.py <game> "<disc>.iso" <run dir> [--route FILE]`) plays a new game in one
 continuous run, with no level jump (`ARKEYAN_LEVEL` and `ARKEYAN_NEXT_LEVEL` unset), isolated as a coverage run. Its route
@@ -574,12 +615,12 @@ figure than `new_14.sky`. The scenarios of the 2026-10-26 performance pass: `lev
 upper 45 % of the frame), the share of pixels whose luma flips with the frame's parity by more than 16 levels (a lock-in
 at the Nyquist frequency: smooth motion averages out, a patch drawn on one frame and not the next stays). FAIL above
 1.5 % (good build 0.5-0.8 %, with `ARKEYAN_POLY_OFFSET=0` 3.2 %), or when the frames are not the canyon (orange) or not at a
-steady 30 or 60 FPS. The cause it guards: [shaders.md](../../games/swapforce/docs/shaders.md#the-lava-shimmers-cause-the-polygon-offset-2026-10-29-swapforce-alchemy-xbox-v).
+steady 30 or 60 FPS. The cause it guards: [shaders.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md#the-lava-shimmers-cause-the-polygon-offset-2026-10-29-swapforce-alchemy-xbox-v).
 
 **The lava's gradients** (2026-10-30) **[SwapForce]**: `tools/regress/analyze.py banding <snapshot dir> <max ratio>` reads the
 same 40 frames: the worst bin of the green channel's histogram over the upper part against its neighbours. FAIL above 3 (good
 build 1.2-2.3, a table target scaled with the frame 6-39). It only sees the bug at scale 2+, the default on Apple silicon.
-The cause it guards: [shaders.md](../../games/swapforce/docs/shaders.md#the-lavas-posterized-gradients-2026-10-30-swapforce-ssa-xbox-v).
+The cause it guards: [shaders.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md#the-lavas-posterized-gradients-2026-10-30-swapforce-ssa-xbox-v).
 
 **Edge smoothing** (2026-10-31) **[SwapForce] [TrapTeam]**: `tools/regress/analyze.py sharpness <min gain %> <reference image> <image>...` is the detail (the mean
 absolute Laplacian of the grey 3D area) of each frame against the reference, for the same static frame at `--edge-smoothing game`, `light` and `off` (an offscreen run with `ARKEYAN_DUMP_FRAME`, or a window capture

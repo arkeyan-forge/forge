@@ -14,7 +14,7 @@ EDRAM at 1120x704: **depth D24FS8 at tile 0x000, RT0 at 0x268, RT1 at 0x4D0** (0
 3. Two **1024² shadow maps** (D24S8) cleared to 1, resolved (flags `0x14`) into k_24_8 (`DynamicShadowMap`).
 4. **G-buffer**: MRT RT0 k_2_10_10_10 (normals) + RT1 k_8_8_8_8 (resolved as k_8 = `GBuffer2`); depth GEQUAL/EQUAL (`0x726`); the terrain uses depth EQUAL against the Z-prepass (needs bit-identical positions, D16).
 5. Half-res depth + SSAO (560x352), resolves to k_8_8.
-6. **14 rect draws** rewriting the depth buffer's stencil byte through an aliased colour target (write mask R, copy shader `xex_82092DB8.ps` sampling `0x06A60000` as k_8_8_8_8): **not needed** once the ring state is right.
+6. **14 rect draws** rewriting the depth buffer's stencil byte through an aliased colour target (write mask R, copy shader `xex_82092DB8.ps` sampling `0x06A60000` as k_8_8_8_8): **not needed** once the ring state is right; the renderer leaves them out (`RestoresStencil`, `consoles/xbox360/d3d/render.cpp`), since their texture is the depth written back for the light job, new every frame.
 7. 560x352 **4xMSAA** depth-only draws on the same EDRAM base (Hi-Stencil): single-sample on the host.
 8. **Light pre-pass**: MRT of two k_2_10_10_10 lighting buffers, additive (ONE, ONE), stencil from `ngl_WriteStencilRefDirect` (ref 0, read mask `material[3]`, write mask 0xFF; **NOTEQUAL 0** for lights); then an **ambient full-screen pass**.
 9. **Main colour pass**: ~670 draws with the world shader `0BA301663D16E692` (DiffuseLightingBuffer, SpecularLightingBuffer, DynamicShadowMap PCF, fog, IrisParams; main pass `0x766/0x762`: **no stencil test**), ~550 more; k_8_8_8_8.

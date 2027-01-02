@@ -2,8 +2,8 @@
 
 > **Purpose:** how do XAM content packages, the device selector and saves work? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [Lux] [SSA] [SwapForce]
 
-Code: [`kernel/xam_content.cpp`](../../../runtime/kernel/xam_content.cpp), [`kernel/files.cpp`](../../../runtime/kernel/files.cpp)
-(mounts), [`kernel/overlapped.cpp`](../../../runtime/kernel/overlapped.cpp). Class: the XAM calls are **[Xbox]**; the
+Code: [`kernel/xam_content.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/xam_content.cpp), [`kernel/files.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/files.cpp)
+(mounts), [`kernel/overlapped.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/overlapped.cpp). Class: the XAM calls are **[Xbox]**; the
 names and files the title chooses are **[Lux]** / **[SSA]**.
 
 ## The model
@@ -64,5 +64,6 @@ The save manager singleton and its state machine are in [lux/boot_saves.md](../.
 1. The overlapped completion must exist for **every** XAM call that takes one, even synchronous ones.
 2. `XamContentCreateEx` runs on the title's thread; the APC for the completion routine is queued on **that** thread.
 3. Two games sharing one save folder collide: the multi-game plan wants a per-title-ID folder (architecture step 5).
-4. A save file's bytes go to `<file>.savetmp` and replace the file only when its handle closes (`savebackup::CommitFile`):
+4. A save file's bytes go to `<file>.<pid>.<n>.savetmp` (`savebackup::CreateTemp`) and replace the file only when its
+   handle closes (`savebackup::CommitFile`):
    `std::_Exit` while the game saves keeps the previous file whole and drops the one being written.

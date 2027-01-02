@@ -23,18 +23,18 @@ status page (written by `tools/game_status.py` from those pages).
 <!-- game-status:begin -->
 | Game | Engine | Version | Played on | Known limits |
 |---|---|---|---|---|
-| [Spyro's Adventure (SSA, 2011)](games/ssa/docs/status.md) | Lux | 0.10.3 | macOS, Windows, Linux | Some bosses and Heroic Challenges not yet confirmed (#58) |
-| [Giants (2012)](games/giants/docs/status.md) | Alchemy | 0.9.2 | macOS, Windows, Linux | A few challenge levels crash (#54) |
-| [Swap Force (2013)](games/swapforce/docs/status.md) | Alchemy | 0.6.2 | macOS, Windows, Linux | A plain green picture after some minutes in Wildwoods (#84): fixed 2026-11-22, to confirm on players' machines; not every mode played |
-| [Trap Team (2014)](games/trapteam/docs/status.md) | Alchemy | 0.2.2 | macOS, Windows | Linux not tried yet; Spy Rise dark on macOS (#50); separate voice language and LB fixed in 0.9.6, to confirm (#51) |
-| [SuperChargers (2015)](games/superchargers/docs/status.md) | Alchemy | 0.2.2 | macOS, Windows, Linux | The figure owner fix of 0.9.6 to confirm with a real portal (#28) |
-| [Imaginators (2016)](games/imaginators/docs/status.md) | Alchemy | 0.2.2 | macOS, Windows | Linux not tried yet; a created character's HUD portrait fixed in 0.9.6 (#47) |
+| [Spyro's Adventure (SSA, 2011)](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/status.md) | Lux | 0.10.11 | macOS, Windows, Linux | Some bosses and Heroic Challenges not yet confirmed (#58) |
+| [Giants (2012)](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/status.md) | Alchemy | 0.9.10 | macOS, Windows, Linux | 6 of the 45 Heroic Challenges not yet checked: the game's select does not offer them |
+| [Swap Force (2013)](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/status.md) | Alchemy | 0.6.10 | macOS, Windows, Linux | A plain green picture after some minutes in Wildwoods (#84): fixed 2026-11-22, to confirm on players' machines; not every mode played |
+| [Trap Team (2014)](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md) | Alchemy | 0.2.10 | macOS, Windows | Linux not tried yet; Spy Rise dark on macOS (#50); separate voice language and LB fixed in 0.9.6, to confirm (#51) |
+| [SuperChargers (2015)](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/status.md) | Alchemy | 0.2.10 | macOS, Windows, Linux | The figure owner fix of 0.9.6 to confirm with a real portal (#28) |
+| [Imaginators (2016)](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/status.md) | Alchemy | 0.2.10 | macOS, Windows | Linux not tried yet; a created character's HUD portrait fixed in 0.9.6 (#47) |
 <!-- game-status:end -->
 
 Per platform: [docs/getting-started/platforms/](docs/getting-started/platforms/README.md). Live status: the per-game status pages above.
 
 ## Quick start
-1. `git clone --recurse-submodules https://github.com/arkeyan-forge/forge.git forge && cd forge`
+1. `git clone https://github.com/arkeyan-forge/forge.git forge && cd forge && python3 -I tools/repos.py setup`
 2. `tools/prepare_game.sh "<your SSA disc>.iso"` (translates the code and shaders into `private/ssa/ppc/`)
 3. `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && ninja -C build ArkeyanRuntime` (Giants: `-DARKEYAN_GAME=giants` in `build-giants/`)
 4. `"build/ArkeyanRuntime/Skylanders Spyro's Adventure" "<disc>.iso"`
@@ -45,12 +45,16 @@ from source use **Arkeyan Launcher**, which downloads the kit and builds the gam
 ([docs/release/launcher/README.md](docs/release/launcher/README.md)).
 
 ## Map of the repository
+The folders of the first four lines and two of `tools/` are repositories of their own, submodules here:
+[docs/architecture/repositories.md](docs/architecture/repositories.md).
+
 | Path | What |
 |---|---|
-| `runtime/` | the shared runtime that replaces the Xbox 360, game-neutral ([README](runtime/README.md)) |
-| `engines/lux/`, `engines/alchemy/` | hooks of one engine each ([lux](engines/lux/README.md), [alchemy](engines/alchemy/README.md)) |
-| `games/<id>/` | six ports: addresses, adapter, disc identity, recompiler config, pipeline baseline and `docs/` notes; see the game table above |
-| `tools/` | scripts and small programs: `prepare_game.sh`, `make_kit.sh`, `arkeyan-builder/`, `sigmatch/`, `ppcinfo.py`, `check_docs.py`, Xbox packaging |
+| `common/`, `runtime/`, `consoles/` | what Arkeyan Launcher needs too; the runtime every console shares ([README](https://github.com/arkeyan-forge/runtime/blob/main/README.md)); the Xbox 360, Wii, Wii U, 3DS and phone ones |
+| `engines/alchemy/`, `games/spyros-adventure/lux/` | hooks of one engine each ([alchemy](https://github.com/arkeyan-forge/alchemy/blob/main/README.md), [lux](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/README.md)) |
+| `games/<repository>/<id>/` | one game, every edition side by side: addresses, adapter, disc identity, recompiler config, pipeline baseline and `docs/` notes; see the game table above |
+| `tools/` | scripts and small programs: `prepare_game.sh`, `make_kit.sh`, `repos.py`, `recompilers/`, `arkeyan-builder/`, `sigmatch/`, `check_docs.py`, Xbox packaging |
+| `tests/fuzz/` | fuzz targets of the parsers of untrusted input, with synthetic corpora ([testing.md](docs/getting-started/testing.md#checks-toolsci-runsh)) |
 | `docs/` | **the documentation, one tree**: start at [docs/README.md](docs/README.md) |
 | `patches/`, `thirdparty/` | our changes to the submodules; the submodules (SDL, imgui, plume, XenonRecomp, XenosRecomp) |
 | `resources/`, `cmake/`, `ArkeyanRecompLib/` | non-code assets and licences; CMake helpers; the target that compiles a game's generated code |

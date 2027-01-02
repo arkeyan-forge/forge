@@ -8,7 +8,7 @@
 # game by the SHA-256 of its default.xex (docs/release/launcher/kit_contract.md).
 #
 #   tools/make_kit.sh [windows] [macos] [linux]        (default: windows and macos)
-#   KIT_GAMES="ssa" tools/make_kit.sh macos            (a kit of some games only; default: the six Xbox games and racing)
+#   KIT_GAMES="ssa" tools/make_kit.sh macos            (a kit of some games only; default: all)
 #   KIT_GAMES="racing" KIT_LAYOUT_RECORD=1 tools/make_kit.sh macos  (#72: kit_format=2, public sources only)
 #   tools/make_kit.sh prepare; KIT_PREPARED=1 tools/make_kit.sh macos & ...   (the platforms side by side, #20)
 #
@@ -40,7 +40,7 @@ jobs=${JOBS:-6}
 platforms=${*:-windows macos}
 cd "$root"
 
-games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators racing}
+games=${KIT_GAMES:-ssa giants swapforce swapforce_wiiu trapteam trapteam_wiiu superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds}
 # The code layout record (#72, docs/release/launcher/kits_without_disc.md, steps 3 and 4): off by default, the kit as
 # before. On: the runtimes' headers from public sources (headers=public), unless KIT_HEADERS_FROM_PRIVATE=1.
 case ${KIT_LAYOUT_RECORD:-0} in
@@ -55,6 +55,7 @@ case $layout_record/${KIT_HEADERS_FROM_PRIVATE:-0} in
 esac
 # The public build dependencies (llvm-mingw, FFmpeg and its source); a folder outside the checkout too.
 deps=${KIT_DEPS:-$root/private}
+. tools/pins.env
 # KIT_CCACHE=1: every compile goes through ccache, its cache in KIT_CCACHE_DIR (default $KIT_DEPS/ccache). The key holds
 # the flags, and with them the checkout's path (-ffile-prefix-map): only a checkout at the same path hits.
 case ${KIT_CCACHE:-0} in
@@ -82,7 +83,26 @@ launchers="-DCMAKE_C_COMPILER_LAUNCHER=$launch -DCMAKE_CXX_COMPILER_LAUNCHER=$la
 abi=$root/build-kit-abi
 # The Wii host also needs shared function declarations; private builds retain the module-link header.
 ppc_headers() { if [ $headers = private ]; then echo "private/$1/ppc"; else echo "$abi/$1"; fi; }
+# An ARM game has no PowerPC headers: its host is built without anything of the translation. Its target, else nothing.
+arm_target_for_game() {
+    case $1 in
+        ssa_3ds) echo ArkeyanSpyro3ds ;;
+        giants_3ds) echo ArkeyanGiants3ds ;;
+        swapforce_3ds) echo ArkeyanSwapForce3ds ;;
+        trapteam_3ds) echo ArkeyanTrapTeam3ds ;;
+        racing_3ds) echo ArkeyanRacing3ds ;;
+        battlegrounds) echo ArkeyanBattlegrounds ;;
+        lostislands) echo ArkeyanLostIslands ;;
+        cloudpatrol) echo ArkeyanCloudPatrol ;;
+    esac
+}
+ppc_games=""
+for g in $games; do [ -n "$(arm_target_for_game "$g")" ] || ppc_games="${ppc_games:+$ppc_games }$g"; done
+[ -n "$ppc_games" ] || { echo "error: a 3DS or Android game needs another game in KIT_GAMES: the kit's ABI ids come from it" >&2; exit 1; }
 for g in $games; do
+    sed -n 's/^version=//p' "$(tools/game_dir.sh $g)/game.txt" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "error: games/*/$g/game.txt has no version=X.Y.Z" >&2; exit 1; }
+done
+for g in $ppc_games; do
     if [ $headers = public ] && [ "${KIT_PREPARED:-0}" != 1 ]; then
         # The Linux kit image has no clang++: zig's builds the host emitter there.
         [ -x /opt/zig/zig ] && [ "$(uname -s)" = Linux ] && emit_cxx="/opt/zig/zig c++" || emit_cxx=${CXX:-clang++}
@@ -98,23 +118,21 @@ for g in $games; do
     for header in $required_headers; do
         [ -f "$(ppc_headers $g)/$header" ] || { echo "error: no $(ppc_headers $g)/$header: translate the $g disc once (docs/release/launcher/kit_contract.md)" >&2; exit 1; }
     done
-    # The player's game folder gets this game's config, hashes and name from games/<g>/game.txt; its hashes must be the
-    # ones the runtime's disc check (games/<g>/info.cpp) accepts.
-    [ -f "games/$g/game.txt" ] || { echo "error: no games/$g/game.txt" >&2; exit 1; }
-    sed -n 's/^version=//p' "games/$g/game.txt" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "error: games/$g/game.txt has no version=X.Y.Z" >&2; exit 1; }
-    [ "$g" != racing ] || continue
-    for sha in $(sed -n 's/^xex_sha256=//p' "games/$g/game.txt" | tr ',' ' '); do
-        grep -q "$sha" "games/$g/info.cpp" || { echo "error: games/$g/game.txt lists a default.xex hash that games/$g/info.cpp does not" >&2; exit 1; }
+    # The player's game folder gets this game's config, hashes and name from games/*/<g>/game.txt; its hashes must be the
+    # ones the runtime's disc check (games/*/<g>/info.cpp) accepts.
+    ! grep -q '^platform=' "$(tools/game_dir.sh $g)/game.txt" || continue
+    for sha in $(sed -n 's/^xex_sha256=//p' "$(tools/game_dir.sh $g)/game.txt" | tr ',' ' '); do
+        grep -q "$sha" "$(tools/game_dir.sh $g)/info.cpp" || { echo "error: games/*/$g/game.txt lists a default.xex hash that games/*/$g/info.cpp does not" >&2; exit 1; }
     done
     # The loaded images of those releases: Arkeyan-Builder accepts another edition with one of them (edition_finder.md).
-    for sha in $(sed -n 's/^image_sha256=//p' "games/$g/game.txt" | tr ',' ' '); do
-        grep -q "$sha" "games/$g/info.cpp" || { echo "error: games/$g/game.txt lists an image hash that games/$g/info.cpp does not" >&2; exit 1; }
+    for sha in $(sed -n 's/^image_sha256=//p' "$(tools/game_dir.sh $g)/game.txt" | tr ',' ' '); do
+        grep -q "$sha" "$(tools/game_dir.sh $g)/info.cpp" || { echo "error: games/*/$g/game.txt lists an image hash that games/*/$g/info.cpp does not" >&2; exit 1; }
     done
-    grep -q '^image_sha256=' "games/$g/game.txt" || { echo "error: games/$g/game.txt has no image_sha256=" >&2; exit 1; }
+    grep -q '^image_sha256=' "$(tools/game_dir.sh $g)/game.txt" || { echo "error: games/*/$g/game.txt has no image_sha256=" >&2; exit 1; }
 done
 # One XenonRecomp context for the kit: the player's XenonRecomp writes the same ppc_context.h for every game.
-first=${games%% *}
-for g in $games; do
+first=${ppc_games%% *}
+for g in $ppc_games; do
     cmp -s "$(ppc_headers $g)/ppc_context.h" "$(ppc_headers $first)/ppc_context.h" ||
         { echo "error: $(ppc_headers $g)/ppc_context.h differs from $first's: translate the discs again with one XenonRecomp" >&2; exit 1; }
 done
@@ -129,6 +147,14 @@ export ZERO_AR_DATE=1
 maps="-ffile-prefix-map=$root=. -fmacro-prefix-map=$root=. -fdebug-prefix-map=$root=."
 revision=$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . || echo -dirty)
 
+# macOS: the game's bundle template, its Info.plist naming its executable.
+copy_plist() { # <folder of the bundle> <game> <build dir>
+    plist=$1/$(sed -n 's/^runtime=//p' "$(tools/game_dir.sh $2)/game.txt").app/Contents/Info.plist
+    [ -f "$plist" ] || return 0
+    mkdir -p "$3/kit/res/$2"
+    cp "$plist" "$3/kit/res/$2/"
+}
+
 # Configures <build>/runtime for a game against a game-free ppc directory (the two headers, empty sources), builds every
 # input of ArkeyanRuntime's link but the game code and shader cache libraries, and the code layout record (the player's
 # install writes its own), and packs them into <build>/kit (tools/arkeyan-builder/kit_commands.py). The games share the
@@ -139,33 +165,58 @@ build_runtime() { # <build dir> <game> <cmake args...>
     rb=$1
     game=$2
     shift 2
-    if [ "$game" = racing ]; then
-        stub=$rb/wii-stub
-        runtime=$rb/wii-runtime
+    arm_target=$(arm_target_for_game "$game")
+    if [ -n "$arm_target" ]; then
+        stub=$rb/arm-stub
+        runtime=$rb/arm-runtime
+        mkdir -p "$stub"
+        # The Xbox targets are configured, not built: their mapping only has to exist.
+        for source in arm_func_mapping.cpp ppc_func_mapping.cpp; do
+            [ -f "$stub/$source" ] || : > "$stub/$source"
+        done
+        # -U: the folder of the game before, still in the cache, would give this one its id (consoles/3ds/CMakeLists.txt).
+        # shellcheck disable=SC2086
+        cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
+            -DARKEYAN_PPC_DIR="$root/$stub" -U "ARKEYAN_*_ARM_DIR" -DARKEYAN_$(echo "$game" | tr "[:lower:]" "[:upper:]")_ARM_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
+            > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
+        ninja -C "$runtime" -t commands "$arm_target" | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
+            grep -v -E '^[-/]' | grep -v "lib${arm_target}Code" | sort -u |
+            (cd "$runtime" && xargs nice ninja -j"$jobs") > "$rb/runtime-build-$game.log" 2>&1 ||
+            { tail -30 "$rb/runtime-build-$game.log"; exit 1; }
+        python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$runtime" "$stub" "$rb/kit" "$arm_target"
+        copy_plist "$runtime" "$game" "$rb"
+        return
+    fi
+    case $game in
+        racing) console=ArkeyanWii ppc_option=ARKEYAN_WII_PPC_DIR stub=$rb/wii-stub runtime=$rb/wii-runtime bundle=$rb/wii-runtime ;;
+        *_wiiu) console=ArkeyanWiiu ppc_option=ARKEYAN_WIIU_PPC_DIR stub=$rb/wiiu-stub runtime=$rb/wiiu-runtime bundle=$rb/wiiu-runtime/consoles/wiiu ;;
+        *) console="" ;;
+    esac
+    if [ -n "$console" ]; then
         mkdir -p "$stub"
         # A previous private build may have left a module-link header; public builds must omit it.
         [ $headers != public ] || rm -f "$stub/ppc_module_link.h"
         for header in "$(ppc_headers $game)"/ppc_*.h; do
             cmp -s "$header" "$stub/$(basename "$header")" || cp "$header" "$stub/"
         done
-        [ -f "$stub/ppc_func_mapping.cpp" ] || : > "$stub/ppc_func_mapping.cpp"
+        # Empty sources: the player's install translates them. The last two are a Wii U game's.
+        for source in ppc_func_mapping.cpp ppc_wiiu_glue.cpp shader_cache.cpp; do
+            [ -f "$stub/$source" ] || : > "$stub/$source"
+        done
         # The Xbox targets remain configured for shared host libraries, without compiling their translated code.
         # shellcheck disable=SC2086
         cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
-            -DARKEYAN_PPC_DIR="$root/$stub" -DARKEYAN_WII_PPC_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
+            -DARKEYAN_PPC_DIR="$root/$stub" -D$ppc_option="$root/$stub" -DARKEYAN_WIIU_GAME="$game" -DARKEYAN_LAYOUT_RECORD=OFF \
+            -DARKEYAN_PIPELINE_BASELINE="$("$root/tools/game_dir.sh" $game)/pipelines/baseline.zst" "$@" \
             > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
-        ninja -C "$runtime" -t commands ArkeyanWiiRuntime | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
-            grep -v -E '^[-/]' | grep -v 'libArkeyanWiiRecompLib' | sort -u |
+        ninja -C "$runtime" -t commands ${console}Runtime | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
+            grep -v -E '^[-/]' | grep -v -E "lib(${console}RecompLib|ArkeyanShaderCache)" | sort -u |
             (cd "$runtime" && xargs nice ninja -j"$jobs") > "$rb/runtime-build-$game.log" 2>&1 ||
             { tail -30 "$rb/runtime-build-$game.log"; exit 1; }
-        python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$runtime" "$stub" "$rb/kit" ArkeyanWiiRuntime
-        name=$(sed -n 's/^runtime=//p' "games/$game/game.txt")
-        plist=$runtime/$name.app/Contents/Info.plist
-        if [ -f "$plist" ]; then
-            mkdir -p "$rb/kit/res/$game"
-            cp "$plist" "$rb/kit/res/$game/"
-        fi
+        python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$runtime" "$stub" "$rb/kit" ${console}Runtime
+        copy_plist "$bundle" "$game" "$rb"
         return
     fi
     mkdir -p "$rb/stub-ppc"
@@ -184,13 +235,7 @@ build_runtime() { # <build dir> <game> <cmake args...>
         (cd "$rb/runtime" && xargs nice ninja -j"$jobs") > "$rb/runtime-build-$game.log" 2>&1 ||
         { tail -30 "$rb/runtime-build-$game.log"; exit 1; }
     python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$rb/runtime" "$rb/stub-ppc" "$rb/kit"
-    # macOS: the game's bundle template, its Info.plist naming its executable.
-    name=$(sed -n 's/^runtime=//p' "games/$game/game.txt")
-    plist=$rb/runtime/ArkeyanRuntime/$name.app/Contents/Info.plist
-    if [ -f "$plist" ]; then
-        mkdir -p "$rb/kit/res/$game"
-        cp "$plist" "$rb/kit/res/$game/"
-    fi
+    copy_plist "$rb/runtime/ArkeyanRuntime" "$game" "$rb"
 }
 
 # The runtime of every game (cmake args after the build dir go to each), packed into <build dir>/kit.
@@ -216,7 +261,7 @@ build_tools() { # <build dir> <extra C++ flags for XenosRecomp> <cmake args...>
     cmake -S . -B "$b/tools" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DARKEYAN_FFMPEG=ON -DARKEYAN_TOOLS_ONLY=ON \
         -DARKEYAN_KIT_VERSION="$version" -DCMAKE_C_FLAGS="$maps ${tool_flags:-}" -DCMAKE_ASM_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS $maps ${tool_flags:-}" "$@" \
         > "$b/tools-cmake.log" 2>&1 || { tail -20 "$b/tools-cmake.log"; exit 1; }
-    nice ninja -C "$b/tools" -j"$jobs" Arkeyan-Builder XenonRecomp > "$b/tools-build.log" 2>&1 ||
+    nice ninja -C "$b/tools" -j"$jobs" Arkeyan-Builder XenonRecomp ArkeyanArmRecomp ArkeyanLatteRecomp > "$b/tools-build.log" 2>&1 ||
         { tail -30 "$b/tools-build.log"; exit 1; }
     # shellcheck disable=SC2086
     cmake -S thirdparty/XenosRecomp -B "$b/xenos" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O2 -DCMAKE_SKIP_BUILD_RPATH=ON \
@@ -250,16 +295,18 @@ assemble() { # <build dir> <kit dir> <platform>
     mkdir -p "$kit/bin" "$kit/config" "$kit/share" "$kit/include" "$kit/res" "$kit/licenses"
     for g in $games; do
         mkdir -p "$kit/config/$g"
-        cp games/$g/config/* "$kit/config/$g/"
-        cp "games/$g/game.txt" "$kit/config/$g/game.txt"
+        [ ! -d "$(tools/game_dir.sh $g)/config" ] || cp $(tools/game_dir.sh $g)/config/* "$kit/config/$g/"
+        [ ! -f "$(tools/game_dir.sh $g)/hooks.txt" ] || cp "$(tools/game_dir.sh $g)/hooks.txt" "$kit/config/$g/" # the names a Wii U link binds
+        [ ! -f "$(tools/game_dir.sh $g)/languages.json" ] || cp "$(tools/game_dir.sh $g)/languages.json" "$kit/config/$g/" # --languages
+        cp "$(tools/game_dir.sh $g)/game.txt" "$kit/config/$g/game.txt"
         # A KIT_LAYOUT_RECORD=1 kit ships none (kits_without_disc.md, step 5).
         [ $layout_record = ON ] || [ ! -f "private/editions/$g.txt" ] || cp "private/editions/$g.txt" "$kit/config/$g/fingerprints.txt"
     done
     cp thirdparty/XenonRecomp/XenonUtils/ppc_context.h thirdparty/XenosRecomp/XenosRecomp/shader_common.h "$kit/share/"
-    cp ArkeyanRecompLib/indirect_call_guard.h runtime/gpu/shader_cache.h "$kit/include/"
+    cp runtime/indirect_call_guard.h runtime/gpu/shader_cache.h "$kit/include/"
     # The record's declaration, for the source Arkeyan-Builder writes at install. In share/, not include/: include/'s
     # content is part of every game object's freshness key, which this header does not concern.
-    [ $layout_record = OFF ] || cp runtime/guest_layout.h "$kit/share/"
+    [ $layout_record = OFF ] || cp consoles/xbox360/guest_layout.h "$kit/share/"
     rsync -a --exclude .git thirdparty/XenonRecomp/thirdparty/simde/ "$kit/include/simde/"
     cp -R resources/launcher/fonts "$kit/res/fonts"
     cp THIRD_PARTY_NOTICES.md "$kit/res/"
@@ -284,6 +331,10 @@ assemble() { # <build dir> <kit dir> <platform>
         -o "$kit/licenses/libmspack-source.tar.gz" HEAD
     cp patches/xenonrecomp.patch "$kit/licenses/XenonRecomp-arkeyan.patch"
     cp patches/xenonrecomp_gather_pipe.patch "$kit/licenses/XenonRecomp-arkeyan-gather-pipe.patch" # on top of the first
+    cp patches/xenonrecomp_nan_sign.patch "$kit/licenses/XenonRecomp-arkeyan-nan-sign.patch"       # on top of the second
+    cp patches/xenonrecomp_fctid.patch "$kit/licenses/XenonRecomp-arkeyan-fctid.patch"             # on top of the third
+    cp patches/xenonrecomp_exp2_log2.patch "$kit/licenses/XenonRecomp-arkeyan-exp2-log2.patch"     # on top of the fourth
+    cp patches/xenonrecomp_espresso.patch "$kit/licenses/XenonRecomp-arkeyan-espresso.patch"       # on top of the fifth
 
     # One licence file per component (resources/kit-licenses/COMPONENTS.md is the table). A missing source file stops
     # the build: a component must not be added to a kit without its licence.
@@ -324,14 +375,10 @@ OFL-Bungee.txt resources/launcher/fonts/OFL-Bungee.txt
 LIST
     tar -xJOf "$kit/licenses/ffmpeg-8.1.2-without-tests.tar.xz" ffmpeg-8.1.2/COPYING.LGPLv2.1 > "$c/FFmpeg-COPYING.LGPLv2.1.txt"
     if [ "$3" = linux-x64 ]; then
-        # The compiler Arkeyan-Builder downloads, and the runtime of the kit's programs (libc++, libc++abi, libunwind and
-        # compiler-rt, linked statically by zig); the libz.a of the build image, linked into the game.
-        cp /opt/zig/LICENSE "$c/zig-MIT.txt"
+        # The runtime of the kit's programs (libc++, libc++abi, libunwind and compiler-rt, linked statically by zig).
         cp /opt/zig/lib/libcxx/LICENSE.TXT "$c/llvm-libcxx-LICENSE.TXT"
-        sed -n '/Copyright (C) 1995/,/This notice may not be removed/p' /usr/include/zlib.h > "$c/zlib-License.txt"
-        grep -q 'This software is provided' "$c/zlib-License.txt" || { echo "error: no zlib licence in zlib.h" >&2; exit 1; }
     else
-        cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-20260922-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
+        cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
     fi
 
     {
@@ -340,12 +387,17 @@ LIST
         echo "build=$revision"
         echo "games=$(echo $games | tr ' ' ',')"
         # Format 2: public headers, their ABI ids below, and the record version Arkeyan-Builder writes
-        # (runtime/guest_layout.h, GuestLayoutVersion).
+        # (consoles/xbox360/guest_layout.h, GuestLayoutVersion).
         [ $layout_record = OFF ] || echo "kit_format=2"
-        [ $layout_record = OFF ] || echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' runtime/guest_layout.h)"
-        if [ "$3" = linux-x64 ]; then echo "zig=$zig_version"; else echo "llvm_mingw=20260922"; fi
+        [ $layout_record = OFF ] || echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' consoles/xbox360/guest_layout.h)"
+        # The compiler that built the kit, as it names itself; zig= and llvm_mingw= are the one the player's build must use.
+        if [ "$3" = windows-x64 ]; then cxx=$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang++; else cxx=${CXX:-c++}; fi
+        echo "compiler=$($cxx --version | head -1)"
+        if [ "$3" != windows-x64 ]; then echo "zig=$zig_version"; fi
+        if [ "$3" = windows-x64 ]; then echo "llvm_mingw=20260922"; fi
         for g in $games; do
-            echo "game_version.$g=$(sed -n 's/^version=//p' games/$g/game.txt)"
+            echo "game_version.$g=$(sed -n 's/^version=//p' $(tools/game_dir.sh $g)/game.txt)"
+            [ -z "$(arm_target_for_game "$g")" ] || continue
             if [ $layout_record = OFF ]; then
                 echo "ppc_config_sha256.$g=$(shasum -a 256 private/$g/ppc/ppc_config.h | cut -d' ' -f1)"
             else
@@ -365,18 +417,19 @@ LIST
 # names of this machine; then the kit is scanned (tools/kit_scan.sh) and refused if it does.
 strip_kit() { # <kit dir> <windows|macos|linux>
     if [ "$2" = linux ]; then
-        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp"; do strip --strip-all "$f"; done
+        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp" "$1/bin/ArkeyanArmRecomp" "$1/bin/ArkeyanLatteRecomp"; do strip --strip-all "$f"; done
         find "$1/lib" -type f \( -name '*.a' -o -name '*.o' \) -exec strip --strip-debug {} +
     elif [ "$2" = windows ]; then
         strip=$LLVM_MINGW_ROOT/bin/llvm-strip
-        for f in "$1/Arkeyan-Builder.exe" "$1/bin/XenonRecomp.exe" "$1/bin/XenosRecomp.exe"; do "$strip" --strip-all "$f"; done
+        for f in "$1/Arkeyan-Builder.exe" "$1/bin/XenonRecomp.exe" "$1/bin/XenosRecomp.exe" "$1/bin/ArkeyanArmRecomp.exe" "$1/bin/ArkeyanLatteRecomp.exe"; do "$strip" --strip-all "$f"; done
         find "$1/lib" -type f \( -name '*.a' -o -name '*.o' -o -name '*.obj' -o -name '*.res' \) -exec "$strip" --strip-debug {} +
     else
-        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp"; do
+        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp" "$1/bin/ArkeyanArmRecomp" "$1/bin/ArkeyanLatteRecomp"; do
             strip -x "$f"
             codesign --force --sign - "$f"
         done
-        find "$1/lib" -type f \( -name '*.a' -o -name '*.o' \) -exec strip -S {} +
+        # Not the libraries: they hold no debug info, and strip clears the mark that keeps __objc_imageinfo, which the
+        # player's linker then leaves out: the game would crash at its first Objective-C call.
     fi
 }
 
@@ -397,13 +450,12 @@ finish() { # <kit dir> <windows|macos|linux>
         exit 1
     fi
     # No game file or game-derived source may be in a kit.
-    if find "$kit" \( -name '*.xex' -o -name '*.iso' -o -name 'ppc_recomp*' -o -name 'shader_cache.cpp' -o -name '*.lsa' \
+    if find "$kit" \( -name '*.xex' -o -name '*.iso' -o -name 'ppc_recomp*' -o -name 'arm_recomp*' -o -name 'shader_cache.cpp' -o -name '*.lsa' \
         -o -name 'image.bin' \) | grep -q .; then
         echo "error: game data in $kit" >&2
         exit 1
     fi
-    rm -f "$kit.zip"
-    (cd "$(dirname "$kit")" && COPYFILE_DISABLE=1 zip -qr -X "$(basename "$kit").zip" "$(basename "$kit")")
+    tools/kit_zip.sh "$kit"
     echo "$kit: $(du -sh "$kit" | cut -f1), $(basename "$kit").zip $(du -h "$kit.zip" | cut -f1)"
 }
 
@@ -421,8 +473,8 @@ if [ $layout_record = OFF ] && [ -n "${SSA_ISO:-}${GIANTS_ISO:-}${SWAPFORCE_ISO:
     cmake -S . -B "$host" -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_TOOLS_ONLY=ON > "$host.log" 2>&1 &&
         nice ninja -C "$host" ArkeyanEditionPrints >> "$host.log" 2>&1 || { tail -20 "$host.log"; exit 1; }
     mkdir -p private/editions
-    for g in $games; do
-        [ "$g" != racing ] || continue
+    for g in $ppc_games; do
+        ! grep -q '^platform=' "$(tools/game_dir.sh $g)/game.txt" || continue
         case $g in
             ssa) disc=${SSA_ISO:-} ;; giants) disc=${GIANTS_ISO:-} ;; swapforce) disc=${SWAPFORCE_ISO:-} ;;
             trapteam) disc=${TRAPTEAM_ISO:-} ;; superchargers) disc=${SUPERCHARGERS_ISO:-} ;; *) disc=${IMAGINATORS_ISO:-} ;;
@@ -430,7 +482,7 @@ if [ $layout_record = OFF ] && [ -n "${SSA_ISO:-}${GIANTS_ISO:-}${SWAPFORCE_ISO:
         # Without the disc (the container has none) the fingerprints made before are kept.
         if [ -n "$disc" ] && [ -f "$disc" ] && [ -f "private/libs/$g/libArkeyanRecompLib.a" ]; then
             "$host/tools/arkeyan-builder/ArkeyanEditionPrints" "$disc" "private/libs/$g/libArkeyanRecompLib.a" \
-                "games/$g/addresses.h" "private/editions/$g.txt" || exit 1
+                "$(tools/game_dir.sh $g)/addresses.h" "private/editions/$g.txt" || exit 1
         else
             [ -f "private/editions/$g.txt" ] ||
                 echo "warning: no disc or private/libs/$g/libArkeyanRecompLib.a for $g: its kit has no edition fingerprints" >&2
@@ -441,7 +493,7 @@ fi
 for platform in $platforms; do
     case "$platform" in
     windows)
-        LLVM_MINGW_ROOT=${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-20260922-ucrt-macos-universal}
+        LLVM_MINGW_ROOT=${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}
         [ -x "$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang" ] ||
             { echo "error: no llvm-mingw at $LLVM_MINGW_ROOT (tools/build_windows.sh downloads it)" >&2; exit 1; }
         ffmpeg=${FFMPEG_WINDOWS:-$deps/ffmpeg/windows-x64}
@@ -474,7 +526,7 @@ for platform in $platforms; do
         mkdir -p "$kit"
         assemble "$b" "$kit" windows-x64
         cp "$b/tools/tools/arkeyan-builder/Arkeyan-Builder.exe" "$kit/"
-        cp "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp.exe" "$b/xenos/XenosRecomp/XenosRecomp.exe" \
+        cp "$b/tools/tools/recompilers/armrecomp/ArkeyanArmRecomp.exe" "$b/tools/tools/wiiu/ArkeyanLatteRecomp.exe" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp.exe" "$b/xenos/XenosRecomp/XenosRecomp.exe" \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/bin/x64/dxcompiler.dll \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/bin/x64/dxil.dll "$kit/bin/"
         finish "$kit" windows
@@ -487,7 +539,13 @@ for platform in $platforms; do
         # One FFmpeg for every game (built by tools/ffmpeg/build.sh, again only when its recipe changes).
         ffmpeg=${FFMPEG_MACOS:-$deps/ffmpeg/macos-arm64}
         JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh host "$ffmpeg"
-        build_runtimes "$b" -DARKEYAN_FFMPEG_ROOT="$ffmpeg"
+        # Xcode's clang builds the kit; the player's Arkeyan-Builder compiles and links the game with the zig it downloads,
+        # which leaves out the call stubs newer clangs expect from the linker (tools/arkeyan-builder/kit_sdk_stubs.py).
+        zig_version=$(sed -n 's/.*ZigVersion = "\(.*\)";/\1/p' tools/arkeyan-builder/main.cpp)
+        [ -n "$zig_version" ] || { echo "error: no ZigVersion in tools/arkeyan-builder/main.cpp" >&2; exit 1; }
+        build_runtimes "$b" -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DCMAKE_OBJC_FLAGS=-fno-objc-msgsend-selector-stubs \
+            -DCMAKE_OBJCXX_FLAGS=-fno-objc-msgsend-selector-stubs
+        python3 -I tools/arkeyan-builder/kit_sdk_stubs.py "$b/kit"
         # XenosRecomp finds libdxcompiler.dylib next to itself; no build rpath (into the checkout): its length would
         # move the program's code, and the kit would depend on where the checkout is.
         xenos_link="-Wl,-rpath,@executable_path"
@@ -497,12 +555,15 @@ for platform in $platforms; do
         mkdir -p "$kit"
         assemble "$b" "$kit" macos-arm64
         # Each game's bundle template is in res/<game>/ (build_runtime); the icon is shared.
+        for g in $games; do
+            [ -f "$kit/res/$g/Info.plist" ] || { echo "error: no bundle template for $g: it could not be installed" >&2; exit 1; }
+        done
         cp resources/macos/ArkeyanRuntime.icns "$kit/res/"
         cp "$b/tools/tools/arkeyan-builder/Arkeyan-Builder" "$kit/"
-        cp "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
+        cp "$b/tools/tools/recompilers/armrecomp/ArkeyanArmRecomp" "$b/tools/tools/wiiu/ArkeyanLatteRecomp" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/lib/arm64/libdxcompiler.dylib "$kit/bin/"
         # No rpath may stay that names the build machine: only @-relative ones.
-        for f in "$kit/Arkeyan-Builder" "$kit/bin/XenonRecomp" "$kit/bin/XenosRecomp"; do
+        for f in "$kit/Arkeyan-Builder" "$kit/bin/XenonRecomp" "$kit/bin/XenosRecomp" "$kit/bin/ArkeyanArmRecomp" "$kit/bin/ArkeyanLatteRecomp"; do
             otool -l "$f" | awk '/cmd LC_RPATH/ { r = 1; next } r && $1 == "path" { print $2; r = 0 }' | grep -v '^@' |
                 while IFS= read -r rpath; do install_name_tool -delete_rpath "$rpath" "$f"; done
         done
@@ -553,13 +614,11 @@ for platform in $platforms; do
         JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh linux-x64 "$ffmpeg"
         b=build-kit-linux
         kit=$root/dist/skylanders-kit-linux-x64
-        mkdir -p "$b/zlib/include"
         # The compile and link commands the kit's templates are made from start with "zig c++ -target ...", which
         # Arkeyan-Builder runs with the zig it downloads. SDL's configure finds the X11, Wayland and audio headers after zig's
-        # own libc headers (-idirafter: never the image's glibc); zlib is linked statically, its header alone.
+        # own libc headers (-idirafter: never the image's glibc).
         export CC="/opt/zig/zig cc -target x86_64-linux-gnu.2.34" CXX="/opt/zig/zig c++ -target x86_64-linux-gnu.2.34"
         export ASM="$CC"
-        cp /usr/include/zlib.h /usr/include/zconf.h "$b/zlib/include/"
         # zig's clang targets the baseline x86-64 (SSE2) when given a -target: simde then emulates every SSSE3/SSE4.1
         # operation the translated VMX code uses (pshufb for each vector load and store) in scalar loops. x86-64-v2
         # (SSSE3, SSE4.1/4.2, POPCNT: every x86-64 CPU since 2009) is the kit's Linux baseline; the flags reach the
@@ -578,8 +637,7 @@ for platform in $platforms; do
         # shellcheck disable=SC2086 # target is several arguments
         build_runtimes "$b" $target -DCMAKE_C_FLAGS="$march -idirafter /usr/include" -DCMAKE_CXX_FLAGS="$march -idirafter /usr/include" \
             -DCMAKE_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu \
-            -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DZLIB_INCLUDE_DIR="$root/$b/zlib/include" \
-            -DZLIB_LIBRARY=/usr/lib/x86_64-linux-gnu/libz.a
+            -DARKEYAN_FFMPEG_ROOT="$ffmpeg"
         # XenosRecomp finds libdxcompiler.so next to itself (quoted: ninja runs the link through sh); its fmt needs <cstdlib> with zig's libc++ too.
         # shellcheck disable=SC2086
         build_tools "$b" "-include cstdlib" $target -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DCMAKE_SKIP_BUILD_RPATH=ON -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath,'\$ORIGIN'"
@@ -587,7 +645,7 @@ for platform in $platforms; do
         mkdir -p "$kit"
         assemble "$b" "$kit" linux-x64
         cp "$b/tools/tools/arkeyan-builder/Arkeyan-Builder" "$kit/"
-        cp "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
+        cp "$b/tools/tools/recompilers/armrecomp/ArkeyanArmRecomp" "$b/tools/tools/wiiu/ArkeyanLatteRecomp" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/lib/x64/libdxcompiler.so "$kit/bin/"
         finish "$kit" linux
         ;;

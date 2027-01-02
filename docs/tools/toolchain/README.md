@@ -8,7 +8,7 @@ the worked example [../../porting/day1.md](../../porting/day1.md).
 ## The pipeline
 ```
 disc .iso -(xdvdfs.py)-> default.xex -(xexdump)-> image.bin + xexdump.txt
-  -(sigmatch + find_switch_tables.py)-> games/<id>/config/<Game>.toml + <Game>_switch_tables.toml
+  -(sigmatch + find_switch_tables.py)-> games/*/<id>/config/<Game>.toml + <Game>_switch_tables.toml
   -(XenonRecomp)-> private/<id>/ppc/ppc_*.cpp -(clang)-> the game code library, linked with the runtime
 disc shaders + embedded + run-time dump (ARKEYAN_DUMP_SHADERS) -(XenosRecomp)-> private/<id>/ppc/shader_cache.cpp
 ```
@@ -19,6 +19,7 @@ same for every game of the kit ([../arkeyan-builder.md](../arkeyan-builder.md)).
 | Page | Answers |
 |---|---|
 | [xenonrecomp.md](xenonrecomp.md) | the config option by option, the patch hunks (fences, divides, instructions, XEX loader), switch tables and packed leaves, the indirect-call guard |
+| [armrecomp.md](armrecomp.md) | Android ARMv7 libraries to C++: the output, how functions are found, the limits, the test |
 | [xenosrecomp.md](xenosrecomp.md) | the shader translator patch, hunk by hunk |
 | [sigmatch.md](sigmatch.md) | finding SSA's hooks in another build; the full inventory of 293 SSA addresses with role and scope |
 | [analysis_tools.md](analysis_tools.md) | `xexdump`, `ppcinfo.py`, `find_switch_tables.py`, `xmatch.py`, `xdvdfs.py`, `lsa.py`, `ucode.py`, the DXIL check, `day1.sh`, recipes |

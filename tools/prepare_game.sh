@@ -1,7 +1,7 @@
 #!/bin/sh
 # Derives everything the runtime build needs from the player's disc, on the build machine (macOS or Linux):
-#   private/default.xex, private/image.bin   the game executable and its loaded image (tools/xexdump)
-#   private/ssa/ppc/                                     the game code translated by XenonRecomp (games/ssa/config/SSA.toml)
+#   private/default.xex, private/image.bin   the game executable and its loaded image (tools/recompilers/xexdump)
+#   private/ssa/ppc/                                     the game code translated by XenonRecomp (games/spyros-adventure/ssa/config/SSA.toml)
 #   private/ssa/ppc/shader_cache.cpp                     the game's shaders translated by XenosRecomp (tools/shaders/build_cache.sh)
 # None of it may be committed or distributed: it is derived from the disc.
 #
@@ -10,8 +10,8 @@
 # private/ssa/ppc/ files are only rewritten when their content changes, so a rerun does not recompile the game code. The shader
 # cache is built when it is missing or has no DXIL (built before D3D12 rendered the game), or again with --shaders.
 # <dir> holds shaders the game builds at run time (the movie player's), saved by a run with ARKEYAN_DUMP_SHADERS=<dir>;
-# without it Bink movies are not drawn by the GPU path. A cache built on macOS holds Metal AIR, SPIR-V and DXIL (all
-# platforms); one built on Linux has no AIR (no macOS build).
+# without it Bink movies are not drawn by the GPU path. A cache holds the Metal text, SPIR-V and DXIL: it
+# serves every platform.
 set -eu
 
 usage() { echo "usage: $0 <game disc .iso> [--shaders] [--shader-dump <dir>]" >&2; exit 1; }
@@ -46,14 +46,14 @@ cmake -S . -B "$tools" -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_FFMPEG=OFF 
     { tail -30 private/host-tools.log; exit 1; }
 
 python3 -I tools/shaders/xdvdfs.py "$iso" private /default.xex > /dev/null
-"$tools/tools/xexdump/xexdump" private/default.xex private > private/xexdump.txt
+"$tools/tools/recompilers/xexdump/xexdump" private/default.xex private > private/xexdump.txt
 
 # XenonRecomp reads its paths relative to the TOML (config/../private/default.xex, config/../ppc): run it on a copy laid
 # out the same way, then move over only what changed.
 work=$root/private/ppc-gen
 rm -rf "$work"
 mkdir -p "$work/config" "$work/private" "$work/ppc" private/ssa/ppc
-cp games/ssa/config/* "$work/config/"
+cp games/spyros-adventure/ssa/config/* "$work/config/"
 ln -s "$root/private/default.xex" "$work/private/default.xex"
 "$tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$work/config/SSA.toml" \
     thirdparty/XenonRecomp/XenonUtils/ppc_context.h > private/xenonrecomp.log

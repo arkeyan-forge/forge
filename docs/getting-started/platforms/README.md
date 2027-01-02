@@ -17,12 +17,12 @@ specifics, tests, known problems); the settings, the data folder and the test re
 
 ## Where the code is
 
-- `runtime/platform/` (`platform_posix.cpp`, `platform_win32.cpp`: memory, faults, timers), `runtime/host/uwp/` (the
+- `runtime/platform/` (`platform_posix.cpp`, `platform_win32.cpp`: memory, faults, timers), `consoles/xbox360/host/uwp/` (the
   Xbox host), `runtime/gpu/` (plume backends: Metal, Vulkan, D3D12).
 - Build scripts: `tools/prepare_game.sh` (the game data step), `tools/build_windows.sh`, `tools/build_linux.sh` and
   `tools/linux/Dockerfile`, `tools/xbox/` (setup, packaging, `check_uwp_imports.sh`), `tools/make_kit.sh` (player kits).
 - Game data step (all platforms): `tools/prepare_game.sh <disc .iso>` writes `private/default.xex`,
-  `private/image.bin` (`tools/xexdump`), `private/ssa/ppc/` (XenonRecomp with `games/ssa/config/SSA.toml`, ~4 s) and
+  `private/image.bin` (`tools/recompilers/xexdump`), `private/ssa/ppc/` (XenonRecomp with `games/spyros-adventure/ssa/config/SSA.toml`, ~4 s) and
   `private/ssa/ppc/shader_cache.cpp` (`tools/shaders/build_cache.sh`, ~1.5 min). It rewrites only the `ppc/` files
   whose content changed, so a rerun recompiles nothing. The shader cache is built when missing, or again with
   `--shaders`; `--shader-dump <dir>` adds the shaders the game builds at run time (Bink movies), saved by a run with
@@ -78,9 +78,10 @@ turns the watch off. A real PC runs with it on (not yet tried [?]).
 4. **Wine + MoltenVK says little about real drivers**; Wine's own vkd3d (1.14) cannot compile dxc DXIL: use the x86_64
    container with vkd3d-proton (`tools/windows/d3d12_test.sh`), which turns the write watch off (Rosetta kills Wine on its
    faults, [above](#proving-a-game-on-every-backend-how-to)).
-5. **A shader cache built off the Mac has no Metal AIR** and breaks the macOS build: build it on the Mac; it then
-   serves every platform.
-6. **The Metal compiler is a separate download since Xcode 26**: `xcodebuild -downloadComponent MetalToolchain`.
+5. **The first start of a new bundle compiles the shaders** on macOS (`--prepare-shaders` does it ahead,
+   [shaders.md](../../runtime/gpu/shaders.md#metal-compiled-on-the-players-mac)): leave it out of a measure.
+6. **The Metal compiler is a separate download since Xcode 26** (to build the runtime, not to install a game):
+   `xcodebuild -downloadComponent MetalToolchain`.
 7. **The `.app` has its own Metal cache** (cold start for players, warm for symlink runs): measure with an app copy
    with a new bundle id ([macos.md](macos.md)).
 8. **Clang only**: GCC-based mingw cannot build `ppc/` (`__builtin_assume`, `__builtin_rotateleft*`).

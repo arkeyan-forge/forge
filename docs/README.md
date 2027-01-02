@@ -7,8 +7,8 @@
 ```
 README.md         the project: what, why, status of each game, quick start
 docs/             getting-started, architecture, runtime, engines, tools, release, porting
-games/<id>/       one game: code, config, docs/ pages for status, boot, research and game-specific systems
-engines/<engine>/ one engine's hooks (docs in docs/engines/<engine>/)
+games/<repository>/<id>/  one game: code, config, docs/ pages for status, boot, research and game-specific systems
+engines/alchemy/  one engine's hooks (docs in docs/engines/alchemy/)
 ```
 
 ## Conventions: one page per subject, one header, eight tags
@@ -16,7 +16,7 @@ engines/<engine>/ one engine's hooks (docs in docs/engines/<engine>/)
 - **One page per subject.** Add to the canonical page (this index says which); never open a second page for a subject
   that has one. A moved or merged page gets a row in the old-path table of [old_paths.md](old_paths.md) (`python3 -I tools/docs_move.py <old> <new>`
   moves a page and rewrites every reference to it).
-- **Every page** (`docs/`, `games/*/docs/`) starts with its title and this one line, checked by `tools/check_docs.py`:
+- **Every page** (`docs/`, `games/*/*/docs/`) starts with its title and this one line, checked by `tools/check_docs.py`:
 
   `> **Purpose:** <the question it answers> · **Status:** current (<date>) | design (not built yet) | archive (history, not maintained) · **Tags:** <tags or none>`
 - **An area README** (e.g. `docs/runtime/gpu/`, `docs/engines/lux/`, `docs/release/launcher/`) has the same sections: What it is,
@@ -52,19 +52,24 @@ engines/<engine>/ one engine's hooks (docs in docs/engines/<engine>/)
 | [old_paths.md](old_paths.md) | Where retired public pages were moved or merged |
 | [naming.md](naming.md) | Current product names, their history and compatibility identifiers |
 
-## Per game: `games/<id>/docs/`
+## Per game: `games/<repository>/<id>/docs/`
 
 The same pages for every game ([template](porting/game_template/README.md)); `status.md` is the current state.
 
 | Game | Pages |
 |---|---|
-| SSA | [status](../games/ssa/docs/status.md), [100](../games/ssa/docs/100.md), [boot](../games/ssa/docs/boot.md), [parity](../games/ssa/docs/parity.md), [playtest](../games/ssa/docs/playtest.md), [research](../games/ssa/docs/research.md), [shaders](../games/ssa/docs/shaders.md), [art](../games/ssa/docs/art.md) |
-| Giants | [status](../games/giants/docs/status.md), [100](../games/giants/docs/100.md), [boot](../games/giants/docs/boot.md), [parity](../games/giants/docs/parity.md), [playtest](../games/giants/docs/playtest.md), [research](../games/giants/docs/research.md), [shaders](../games/giants/docs/shaders.md), [art](../games/giants/docs/art.md) |
-| Swap Force | [status](../games/swapforce/docs/status.md), [100](../games/swapforce/docs/100.md), [boot](../games/swapforce/docs/boot.md), [parity](../games/swapforce/docs/parity.md), [playtest](../games/swapforce/docs/playtest.md), [research](../games/swapforce/docs/research.md), [shaders](../games/swapforce/docs/shaders.md), [art](../games/swapforce/docs/art.md) |
-| Trap Team | [status](../games/trapteam/docs/status.md), [100](../games/trapteam/docs/100.md), [010](../games/trapteam/docs/010.md), [boot](../games/trapteam/docs/boot.md), [research](../games/trapteam/docs/research.md), [shaders](../games/trapteam/docs/shaders.md), [glyphs](../games/trapteam/docs/glyphs.md), [art](../games/trapteam/docs/art.md), [toybox](../games/trapteam/docs/toybox.md) |
-| SuperChargers | [status](../games/superchargers/docs/status.md), [boot](../games/superchargers/docs/boot.md), [research](../games/superchargers/docs/research.md), [shaders](../games/superchargers/docs/shaders.md), [art](../games/superchargers/docs/art.md), [toybox](../games/superchargers/docs/toybox.md) |
-| Imaginators | [status](../games/imaginators/docs/status.md), [boot](../games/imaginators/docs/boot.md), [research](../games/imaginators/docs/research.md), [art](../games/imaginators/docs/art.md), [toybox](../games/imaginators/docs/toybox.md) |
-| SuperChargers Racing (Wii) | [status](../games/racing/docs/status.md) |
+| SSA | [status](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/status.md), [100](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/100.md), [boot](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/boot.md), [parity](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/parity.md), [playtest](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/playtest.md), [research](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/research.md), [shaders](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/shaders.md), [art](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/art.md) |
+| Giants | [status](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/status.md), [100](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/100.md), [boot](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md), [parity](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/parity.md), [playtest](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/playtest.md), [research](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/research.md), [shaders](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/shaders.md), [art](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/art.md) |
+| Swap Force | [status](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/status.md), [100](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/100.md), [boot](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md), [parity](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/parity.md), [playtest](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/playtest.md), [research](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/research.md), [shaders](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md), [art](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md) |
+| Trap Team | [status](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md), [100](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/100.md), [010](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/010.md), [boot](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md), [research](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/research.md), [shaders](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/shaders.md), [glyphs](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/glyphs.md), [art](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/art.md), [toybox](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/toybox.md), [complete_save](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/complete_save.md), [players](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/players.md) |
+| SuperChargers | [status](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/status.md), [boot](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/boot.md), [research](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/research.md), [shaders](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/shaders.md), [art](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/art.md), [toybox](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md), [complete save](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/complete_save.md) |
+| Imaginators | [status](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/status.md), [boot](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/boot.md), [research](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/research.md), [art](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/art.md), [toybox](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/toybox.md), [complete save](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/complete_save.md) |
+| SuperChargers Racing (Wii) | [status](https://github.com/arkeyan-forge/racing/blob/main/racing/docs/status.md) |
+| SuperChargers (Wii U) | [status](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers_wiiu/docs/status.md) |
+| SSA (Wii U) | [status](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa_wiiu/docs/status.md) |
+| Imaginators (Wii U) | [status](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators_wiiu/docs/status.md) |
+| Swap Force (Wii U) | [status](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce_wiiu/docs/status.md) |
+| Trap Team (Wii U) | [status](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam_wiiu/docs/status.md) |
 
-Port records: [SSA](../games/ssa/docs/history.md), [Giants](../games/giants/docs/history.md),
-[Swap Force](../games/swapforce/docs/history.md).
+Port records: [SSA](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/history.md), [Giants](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/history.md),
+[Swap Force](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md).

@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -31,10 +32,11 @@ class Kits(unittest.TestCase):
 
     def kit(self, target, change=None):
         name = f"skylanders-kit-{target}"
-        metadata = f"platform={target}\ngames={','.join(kits.GAMES)}\nkit_format=2\nlayout_record=1\n"
-        metadata += "".join(f"game_version.{game}=1.2.3\n" for game in kits.GAMES)
+        games = kits.ANDROID_GAMES if target == "android-arm64" else kits.GAMES
+        metadata = f"platform={target}\ngames={','.join(games)}\nkit_format=2\nlayout_record=1\n"
+        metadata += "".join(f"game_version.{game}=1.2.3\n" for game in games)
         metadata += "abi.context=" + "b" * 64 + "\n"
-        metadata += "".join(f"abi.policy.{game}=" + "c" * 64 + "\n" for game in kits.GAMES)
+        metadata += "".join(f"abi.policy.{game}=" + "c" * 64 + "\n" for game in games)
         files = {"kit.txt": metadata.encode(), "README.txt": b"invented fixture\n",
                  "relink/README.txt": b"invented relink fixture\n"}
         if change:
@@ -46,6 +48,13 @@ class Kits(unittest.TestCase):
             for filename, data in files.items():
                 archive.writestr(f"{name}/{filename}", data)
         return path
+
+    def test_games_are_those_the_kit_scripts_write_in_their_order(self):
+        for script, games in (("make_kit.sh", kits.GAMES), ("android/build.sh", kits.ANDROID_GAMES)):
+            text = (Path(__file__).parents[1] / script).read_text(encoding="utf-8")
+            written = re.search(r"^(?:kit_)?games=\$\{KIT_GAMES:-([a-z0-9_ ]+)\}", text, re.M)
+            self.assertIsNotNone(written, script)
+            self.assertEqual(tuple(written[1].split()), games, script)
 
     def test_archive_inventory_and_corruption(self):
         path = self.kit("linux-x64")
@@ -64,6 +73,35 @@ class Kits(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             kits.inventory(path)
 
+    def test_android_kit_holds_its_toolchain_files_and_no_racing(self):
+        def toolchain(files):
+            files.update({"sysroot/usr/include/stdio.h": b"invented\n", "clang/include/stddef.h": b"invented\n",
+                          "android/classes.dex": b"invented\n"})
+
+        path = self.kit("android-arm64", toolchain)
+        self.assertEqual(kits.inventory(path), dict.fromkeys(kits.ANDROID_GAMES, "1.2.3"))
+        self.assertNotIn("racing", kits.ANDROID_GAMES)
+        for game in kits.ARM_GAMES:
+            self.assertEqual(game in kits.ANDROID_GAMES, game not in kits.CTR_GAMES)
+        with self.assertRaisesRegex(ValueError, "top-level"):
+            kits.inventory(self.kit("linux-x64", toolchain))
+
+    def test_macos_kit_holds_its_sdk_stubs(self):
+        def stubs(files):
+            files["sdk/lib/libSystem.tbd"] = b"invented\n"
+
+        self.assertEqual(kits.inventory(self.kit("macos-arm64", stubs)), dict.fromkeys(kits.GAMES, "1.2.3"))
+        with self.assertRaisesRegex(ValueError, "top-level"):
+            kits.inventory(self.kit("linux-x64", stubs))
+
+    def test_linux_games_export_their_function_names(self):
+        def link(*options):
+            return lambda files: files.update({"commands/racing/link.args": "\n".join(["${CXX}", *options, ""]).encode()})
+        kits.inventory(self.kit("linux-x64", link("-Wl,--export-dynamic", "-rdynamic")))
+        kits.inventory(self.kit("windows-x64", link()))
+        with self.assertRaisesRegex(ValueError, "exports no function names"):
+            kits.inventory(self.kit("linux-x64", link()))
+
     def test_rejects_traversal_symlinks_and_unwanted_inputs(self):
         for filename in ("../escape", "/absolute", "config/ssa/fingerprints.txt", "image.bin",
                          "lib/ssa/runtime/guest_layout_record.cpp.o"):
@@ -80,7 +118,8 @@ class Kits(unittest.TestCase):
             kits.inventory(path)
 
     def test_format_2_requires_layout_and_every_public_abi_id(self):
-        for key in ("kit_format", "layout_record", "abi.context", *(f"abi.policy.{game}" for game in kits.GAMES)):
+        for key in ("kit_format", "layout_record", "abi.context",
+                    *(f"abi.policy.{game}" for game in kits.GAMES if game not in kits.ARM_GAMES)):
             with self.subTest(key=key):
                 def remove(files):
                     files["kit.txt"] = b"\n".join(line for line in files["kit.txt"].split(b"\n")
@@ -130,7 +169,7 @@ class Kits(unittest.TestCase):
     def test_kit_scan_matches_whole_words_and_the_user_in_paths(self):
         scan = Path(__file__).parents[1] / "kit_scan.sh"
         words = self.root / "scan-words.txt"
-        words.write_text("# a comment\nzorbo\n")
+        words.write_text("# a comment\nzorbo\nmflr0\n")
 
         def run(text):
             kit = self.root / "scan-kit"
@@ -143,9 +182,10 @@ class Kits(unittest.TestCase):
 
         users = "Us" + "ers"  # split: the tree's own scan refuses a home path written whole
         for text in (f"built in /{users}/qlo/forge\n", f"C:\\{users}\\qlo\\forge\n", "/ho" "me/qlo\n",
-                     "by zorbo\n", "ZORBO-1\n"):
+                     "by zorbo\n", "ZORBO-1\n", "by mflr0\n"):
             self.assertEqual(run(text).returncode, 1, text)
-        for text in ("a pointer read as fQLO@ and qlo.\n", "zorbos unzorbo zorbo_x\n", "the qlo key\n"):
+        for text in ("a pointer read as fQLO@ and qlo.\n", "zorbos unzorbo zorbo_x\n", "the qlo key\n",
+                     "https://github.com/mflr0/Arkeyan-Launcher/issues/new\n"):
             result = run(text)
             self.assertEqual(result.returncode, 0, text + result.stderr)
 
@@ -169,6 +209,36 @@ class Kits(unittest.TestCase):
         users = "Us" + "ers"  # split: the tree's own scan refuses a home path written whole
         self.assertEqual(run(gzip.compress(f"built in /{users}/qlo/forge\n".encode())).returncode, 1)
 
+    @unittest.skipUnless(shutil.which("zip") and shutil.which("unzip"), "needs zip and unzip")
+    def test_kit_zip_is_the_same_whatever_the_dates_and_order(self):
+        tools = Path(__file__).parents[1]
+        checkout = tools.parent
+
+        def staged(where, names, when, sums="a\n"):
+            kit = self.root / where / "skylanders-kit-test"
+            for name in names:
+                (kit / name).parent.mkdir(parents=True, exist_ok=True)
+                (kit / name).write_text(f"{name}\n")
+                os.utime(kit / name, (when, when))
+            (kit / "files.sha256").write_text(sums)
+            os.utime(kit, (when, when))
+            subprocess.run(["sh", str(tools / "kit_zip.sh"), str(kit.resolve())], cwd=checkout, check=True)
+            return kit.with_name(kit.name + ".zip")
+
+        def repro(a, b):
+            return subprocess.run(["sh", str(tools / "kit_repro.sh"), str(a), str(b)], capture_output=True, text=True)
+
+        names = ["kit.txt", "lib/b.a", "lib/a.a", "bin/tool"]
+        first = staged("one", names, 1_000_000_000)
+        second = staged("two", list(reversed(names)), 1_700_000_000)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        self.assertEqual(repro(first, second).returncode, 0)
+        changed = staged("three", names, 1_000_000_000, sums="b\n")
+        result = repro(first, changed)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("files.sha256", result.stdout)
+        self.assertIn("> b", result.stdout)
+
     def test_destination_and_checksum_validation(self):
         for tag in ("v1.2.3", "v1.2.3b1", "v1.2.3b10", "v1.2.3-beta.1"):
             kits.destination("release-owner/launcher", tag)
@@ -187,6 +257,7 @@ class Kits(unittest.TestCase):
         helper = self.root / "tools/ci/fetch_llvm_mingw.sh"
         helper.parent.mkdir(parents=True)
         shutil.copyfile(Path(__file__).with_name(helper.name), helper)
+        shutil.copyfile(Path(__file__).parents[1] / "pins.env", self.root / "tools/pins.env")
         archive = "llvm-mingw-20260922-ucrt-ubuntu-22.04-x86_64.tar.xz"
         dependencies = self.root / "public-deps"
         downloads = dependencies / "toolchains/download"

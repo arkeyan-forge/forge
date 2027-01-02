@@ -1,5 +1,5 @@
 #!/bin/sh
-# Translates every Xenos shader of the game into host shaders (Metal AIR on macOS, SPIR-V and signed DXIL everywhere)
+# Translates every Xenos shader of the game into host shaders (Metal text, SPIR-V and signed DXIL)
 # and writes private/<game>/ppc/shader_cache.cpp, which the runtime links. Like the ppc/ next to it, the output is derived from the player's disc and
 # is never committed.
 #
@@ -10,7 +10,7 @@
 #                              ppc/ and shaders/input are left alone)
 #
 # Inputs: /shaders.lsa and /effects.lsa from the disc, private/image.bin (the loaded default.xex, written by
-# tools/xexdump), which embeds 81 more shaders, and the containers a run with ARKEYAN_DUMP_SHADERS=<dump dir> saved (shaders
+# tools/recompilers/xexdump), which embeds 81 more shaders, and the containers a run with ARKEYAN_DUMP_SHADERS=<dump dir> saved (shaders
 # the game builds at run time, such as the movie player's). Takes about 1.5 min on an M1 Pro.
 set -eu
 

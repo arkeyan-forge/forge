@@ -1,6 +1,6 @@
 # Online play (0.10.0): netplay in input lockstep
 
-> **Purpose:** how two players, each on his own computer with his own portal and Skylanders, play one game together online, and what the runtime must change to make that possible? · **Status:** design; step 0a and 0b probes implemented and measured on SSA and Giants (the guest scheduler is next) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
+> **Purpose:** how two players, each on his own computer with his own portal and Skylanders, play one game together online, and what the runtime must change to make that possible? · **Status:** current (2027-01-01): sections 1 to 8 are the design of 2026-11-08, the steps after them what was built · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
 
 The owner's decision of 2026-11-04 (free exploration) stays the long-term goal; 0.10.0 is its first step, with
 the game's shared camera.
@@ -66,6 +66,22 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
   an unequal final total, five seconds without completing repair or a third repair within sixty seconds ends online
   play: both continue alone; the host can save, the guest cannot. The optional desync block dump remains available on
   failure. See step 4 for the transfer and validation rules.
+- **The host-side state** (protocol 6): the simulation also lives outside guest memory, where no repair can copy it. At
+  the same barrier each PC also hashes it into a 64-bit digest that rides beside the memory hash. A different digest,
+  memory equal or not, ends online play at once like a failed repair (no repair is tried, never **Back in sync**); so
+  does memory that differs again at the first checkpoint after a repair (the cause is still at work).
+
+  | State | Checked by | After a memory repair |
+  |---|---|---|
+  | Guest heaps, writable image sections, allocation layout | memory hash | copied from the host; a layout change ends the session |
+  | Ke* dispatcher headers (the `SignalState` mirror in guest memory) | memory hash | copied; equal to their host objects, which the digest kept equal |
+  | Kernel objects: every handle and dispatcher by key, the next handle and binding; an event's state, waiters and pulses, a semaphore's count, a mutant's owner, a file's position, an enumerator's place; other objects their header and signal state | host digest | never copied: a difference ends the session |
+  | Live guest threads by id: suspend count, exit, queued APCs, what each waits for (kind, object, count, caller, stack pointer; not since when) | host digest | never copied |
+  | Scheduler: each context's state, deadline and poll count, the run queue from its head, the holder | host digest | never copied |
+  | Virtual clock (steps, idle time), vblank and audio deliveries (granted, taken, done, remainder) | host digest | never copied |
+  | A parked thread's registers and call position (the host stack: `non_volatile_as_local`) | cannot be read | impossible; a divergence there shows in what the thread waits for, or in memory |
+  | The latched inputs, figure events | exchanged, equal by construction; events not sent yet are local and left out | none needed |
+  | GPU and XMA decoder state | only through the guest memory they write (hashed, or render-only) | none needed |
 - **Input delay**: inputs are sent for frame N + D; D = 2 frames at 30 FPS (67 ms) by default, chosen at the start from
   the measured round trip (D = ceil(RTT / 2 / frame) + 1), shown in the lobby. A co-op platformer with a shared camera
   hides 60-100 ms well.
@@ -101,14 +117,15 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
   real portal, the game and version check, the round trip and the input delay, the host's settings that will apply, a
   Ready button each; the host starts. Both games start; the launcher shows "Online with <pseudo>" while it runs.
 - F3 in game: an **Online** row: the other player's pseudo, ping, delay, state hashes OK, **Leave the session**. Starting a
-  session from F3 restarts the game into the lobby (a session starts from launch).
+  session from F3 restarts the game (a session starts from launch); since 0.10.4 the room is in F3 too,
+  [below](#the-room-in-the-games-menu-xbox).
 - Every text in the launcher's ten languages; pad, keyboard and mouse navigation, as the rest of the launcher.
 
 ## 7. Risks
 | Risk | Effect | What we do |
 |---|---|---|
 | A game is not deterministic even with the scheduler (a spin loop, a host callback we missed, Havok's threads) | desyncs in that game | step 0 measures it per game with two local runs; a game ships online only with zero desync over a full scripted route |
-| One-core guest too slow at 60 FPS | online at 30 only | measured in step 0; 30 FPS is the games' native rate |
+| One-core guest too slow at 60 FPS | online under 60 | online holds 60 (the owner, 2026-12-07, not 30): where the frame goes is measured in "Frame time at 60, alone and online" below, which orders the fixes |
 | Cross-platform floating point (Mac arm64 vs PC x64) | desync between a Mac and a PC | Mac-Mac and PC-PC by default; a launcher option allows cross-platform, marked not tested; step 2 measures Mac-PC (recompiler flags if it diverges) |
 | GPU readbacks used by game logic | desync between GPU vendors | per-game audit of resolve reads (step 2) |
 | Both players must have the same disc version and language | no session between two regions | checked at join, clear message |
@@ -142,7 +159,7 @@ probe, not online play or proof of determinism. The cooperative guest scheduler 
 are the next step; the remaining sources in section 3 still need an audit.
 
 [V] Each `WaitForFlip` starts the next numbered frame (first: 1), advances by the blanks the frame is shown for / 60
-seconds (`FlipBlanks`, `runtime/kernel/frame_limiter.h`: the present interval as the fps limit shows it; immediate counts
+seconds (`FlipBlanks`, `consoles/xbox360/kernel/frame_limiter.h`: the present interval as the fps limit shows it; immediate counts
 as 1), updates the time-stamp bundle and latches every XAM user. System time starts at
 2026-01-01 00:00 UTC (FILETIME); `mftb` and the reported performance frequency use 49.875 MHz. Each host thread has
 its own per-read tick, reset on observing a new frame; reads remain monotonic through long busy waits. Rebuild the
@@ -152,9 +169,10 @@ translated game code with the patched XenonRecomp so `mftb` calls `PPC_MFTB()` t
 |---|---|
 | `ARKEYAN_NETPLAY_RECORD=<file>` | writes all users' latched pads and connection flags; packet numbers come from changes, not polling rate |
 | `ARKEYAN_NETPLAY_REPLAY=<file>` | replaces live pads, SDL and every `ARKEYAN_PRESS*` source; mutually exclusive with recording; wrong game or malformed data refuses startup at the first frame |
-| `ARKEYAN_NETPLAY_HASH=<file>` | one `<frame> <64-bit hex total>` line per frame; finalization logs count and mean/max milliseconds (exit integration below) |
+| `ARKEYAN_NETPLAY_HASH=<file>` | one `<frame> <64-bit hex total> <64-bit hex host digest>` line per frame (the digest: section 4); finalization logs count and mean/max milliseconds (exit integration below) |
 | `ARKEYAN_NETPLAY_HASH_BLOCKS=1` | also writes `<file>.blocks`, with address, heap kind and hash for each block |
 | `ARKEYAN_NETPLAY_HASH_SKIP=<start>-<end>,...` | excludes hex guest address ranges, end exclusive; `0x` optional; malformed ranges are refused |
+| `ARKEYAN_NETPLAY_COST=<file>` | online: one tab-separated line per frame, the state check's cost (frame interval, window slice hash, `PlanWindow`, late-check wait, probe-file hash, in ms; MB walked; a repair at that frame); flushed every 30 frames. The `[netplay] cost:` line at exit gives p50/p99/max of the same over the last 65536 frames, and each repair logs its parts |
 
 [V] Replay EOF returns neutral pads while retaining the last recorded connection flags (an empty recording has no
 connected pads), with one log line. Reads before the first flip return neutral, disconnected pads. Replays have a
@@ -162,7 +180,7 @@ connected pads), with one log line. Reads before the first flip return neutral, 
 states are decoded. The unit test includes 10,000 fixed-seed random malformed buffers.
 
 [V] Hash coverage: every current allocation in the virtual 4K, virtual 64K and physical heaps, and each mapped PE
-section with the writable characteristic. The executable is mapped by `runtime/loader.cpp`; the probe reads its
+section with the writable characteristic. The executable is mapped by `consoles/xbox360/loader.cpp`; the probe reads its
 mapped section table, without reopening the disc. Blocks end at 64 KiB guest address boundaries or allocation/section
 ends. The multiply-xor hash packs eight bytes per word and includes addresses, sizes of included bytes and heap
 identities in the total. Fully skipped blocks disappear. The block list is reused; each heap's allocation list is copied once per frame (a debug probe). Timing includes enumeration, hashing and output. [?] These are unsynchronised observations of running
@@ -192,7 +210,7 @@ python3 -I tools/netplay/hash_diff.py "$probe/a.hash" "$probe/b.hash"
 python3 -I tools/netplay/hash_diff.py --self-test
 ```
 
-[V] `runtime/main.cpp` and the UWP entry point end with `std::_Exit` (static destructors never run), so both call
+[V] `consoles/xbox360/main.cpp` and the UWP entry point end with `std::_Exit` (static destructors never run), so both call
 `netplay::Finish()` first: it closes the probe files and logs the hash timing once. Hash files are flushed every
 frame, so a crash keeps every complete frame, without the timing line.
 
@@ -203,7 +221,7 @@ Exit codes: 0 identical, 1 divergence, 2 invalid input.
 replayed twice. The replays differ from frame 1 (3 blocks: one 64K-heap block, two in the executable's data); from
 frame 10 on, about 145 of the 8193 blocks (2%) differ in every frame, stable to frame 1400: about 92 of 6904 physical
 blocks, 40 of 1240 in the 64K heap, 12 of 49 in the executable. Hashing the 512 MB costs about 80 ms per frame (the
-game runs at 12 FPS while it hashes). The guest scheduler is what these numbers wait for.
+game runs at 12 FPS while it hashes; one thread then, every frame: today's cost is in "What the state check costs"). The guest scheduler is what these numbers wait for.
 
 [V] Formats are our own, little-endian, version 1. Pads: `SKYPAD01` (8 bytes), u32 version, u32 game-id byte length,
 u64 frame count, u32 user count, then the ASCII game id (1–64 lowercase letters, digits or underscore). Each frame
@@ -231,6 +249,13 @@ grant per tick of their own clock, and the flip returns once the grants' guest c
 16.667 ms tick, which still paces the frames. A thread with no grant for about 500 ms outside a flip delivers anyway
 and logs `vblank fallback` or `audio fallback` (a game that waits for a blank without presenting); a flip whose
 callbacks have not run in 250 ms logs `late`. Off by default: deterministic mode alone keeps 0a's wall-clock deliveries.
+
+[V] Online (the cooperative schedule) the flip hands a frame over a quarter of a blank at a time (`netplay::DeliverFrame`,
+`Clock::NextPart`), the guest's time moving with it, so each moment has at most one audio period. The Alchemy engine mixes
+into a 4-period loop from a thread that sleeps between its looks at the play cursor
+([engines/alchemy/README.md](../../engines/alchemy/README.md)): with a frame's 6 periods (30 FPS) at one moment, it never
+ran between them and the loop replayed. Trap Team's tutorial, its output recorded (`ARKEYAN_AUDIO_DUMP`, 2026-12-19): 10286 repeated periods in 73 s at 30 FPS and 949 in 43 s
+at 60 before, none after (17 in 74 s off line).
 
 [V] [SSA] [Giants] Measured 2026-11-16 on an M1 Pro (Europe discs, a loaded machine), one 10-minute recording per game
 (SSA: the fast recipe, then walking, jumping and attacking in level_027; Giants: `tools/regress/giants_press.py 600`),
@@ -298,8 +323,8 @@ every context waits; a lone yield moves nothing. Spyro's Adventure at 60 FPS fro
 (a thread polled with yields for a 1 ms sleeper): when a frame stepped the clock two blanks, the sleeper's deadline had
 already passed.
 
-[V] The flip. A cooperative flip finishes the GPU commands already submitted (`gpu::SynchronizeGuestInterrupts`), then
-grants the pending graphics interrupts, the blanks and the audio periods; the graphics context runs that interrupt
+[V] The flip. A cooperative flip grants the pending graphics interrupts (queued by the guest's kick-offs, never by the
+GPU: since #380 it no longer waits for the GPU, which draws the frame while the guest runs the next one), the blanks and the audio periods; the graphics context runs that interrupt
 batch before its blanks. The flip returns once every granted callback has returned, with no host timeout and no
 wall-clock fallback. Since the blanks no longer wait for their tick, the flip then holds the baton until its blanks'
 wall time (`netplay::FlipDue`: two periods at 30 FPS, a late frame at once); the first measurements, without it, ran
@@ -387,16 +412,15 @@ twice) did not reach their first frame in deterministic mode; three causes, fixe
 | Cause | Where it showed | Fix |
 |---|---|---|
 | Before the game's first frame the host's main thread presents a stand-in every 16 ms, holding the GPU's producer lock through its vsync wait; a render thread that clears its targets meanwhile waited for the lock while holding the baton | Swap Force: the watchdog at boot, the render thread in `gpu::ClearColor` | Online, the stand-in presents only a new image (`host/display.cpp`) |
-| The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the GPU's interrupts for the commands submitted so far (`gpu::SynchronizeGuestInterrupts`), then one blank (`kernel/video.cpp`) |
+| The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the interrupts the kick-offs queued so far, then one blank (`kernel/video.cpp`) |
 | Bink's async decode thread polls its mailbox in a loop with no kernel call and no clock read | The watchdog with `BinkAsy*` holding the baton, 2 s at a time | A poll that found nothing yields online (`engines/alchemy/bink_poll.cpp`, `BinkAsync_Poll` in each game's `addresses.h`; Giants has no such thread) |
-| A thread waiting for its jobs to end helps the job queue in a loop with no kernel call (2026-11-29) | SuperChargers: both games frozen at the portal's first prompt, the watchdog naming the MagicMoment loading thread for good | A help that found no job yields online (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in SuperChargers' and Imaginators' `addresses.h`; Step 7) |
+| A thread waiting for its jobs to end helps the job queue in a loop with no kernel call (2026-11-29) | SuperChargers: both games frozen at the portal's first prompt, the watchdog naming the MagicMoment loading thread for good | A help that found no job yields online (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in SuperChargers', Imaginators' and, since 2026-12-30, Swap Force's `addresses.h`; Step 7) |
 
 [V] Then every compared frame agrees, the event logs too: Swap Force 49 frames to 1470, Trap Team 108 to 3240,
 SuperChargers 70 to 2100, Imaginators 319 to 9570. SuperChargers runs slowly online: a loading thread ("MagicMoment
 Loading Thread") computes for over 2 s without a kernel call while every other thread waits for the baton [?].
 
-[?] Not measured: longer pairs of those four, a 10-minute Giants pair, Windows and Linux, a real portal (sessions use
-the emulated one).
+[?] Not measured: longer pairs of those four, a 10-minute Giants pair, Windows and Linux.
 
 ### Tracing host-sourced loads (how the portal was found)
 
@@ -439,14 +463,15 @@ ends the session after fifteen seconds. Normal play adds no frame logs or frame 
 | `ARKEYAN_NETPLAY_PASSWORD=<text>` | optional shared password used to derive packet keys |
 | `ARKEYAN_NETPLAY_DELAY=<frames>` | 1–15; the host's override wins; otherwise five ping/pong probes select D = clamp(ceil(RTT / 2 / frame time) + 1, 1, 15), using the minimum measured round trip |
 | `ARKEYAN_NETPLAY_CROSS_PLATFORM=1` | both peers must opt in to allow different OS/CPU identities |
-| `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>` | session tests only (removed unless `ARKEYAN_NETPLAY_TEST=1`): the guest flips one hashed byte at that checkpoint's barrier (a multiple of 30), before hashing, for the repair to put back |
+| `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>[:<kind>]` | session tests only (removed unless `ARKEYAN_NETPLAY_TEST=1`), at that checkpoint's barrier (a multiple of 30) on the guest: `memory` (the default) flips one hashed byte, before hashing, for the repair to put back; `schedule` moves the first runnable thread to the end of the run queue and `clock` adds idle time to the clock, which no repair can put back (section 4, "The host-side state") |
 | `ARKEYAN_NETPLAY_DESYNC_DUMP=<file>` | on failed repair, write the held checkpoint's blocks as a `SKYBLK01` sidecar before continuing solo |
 
 [V] Startup rejects HOST together with JOIN, record or replay, and requires all three of
 `ARKEYAN_NETPLAY_DETERMINISTIC=1`, `ARKEYAN_NETPLAY_DELIVERY=frame` and `ARKEYAN_NETPLAY_SCHEDULE=cooperative`.
 The hello checks session protocol version, game id, the decrypted/decompressed executable image's SHA-256
 (using the same `Sha256Hex` as the loader), runtime version, OS/CPU and FPS limit. Each side supplies a fresh
-128-bit nonce. A mismatch is reported on both sides as `[netplay] session refused: <reason>`.
+128-bit nonce from the system's cryptographic generator (`host/secure_random.h`: `BCryptGenRandom` on Windows,
+`arc4random_buf` on macOS and Android, `getrandom` on Linux); without one the session is refused. A mismatch is reported on both sides as `[netplay] session refused: <reason>`.
 A hello whose tag fails (another password) gets a refusal back while the host has no peer: a Refused packet (type 12,
 8 zero bytes) tagged with the joiner's own nonce as the key, so it holds nothing from the password, cannot be checked
 against a guess offline, and is smaller than the hello. The joiner ends with `password` after ten of them (about 100 ms;
@@ -466,7 +491,7 @@ at most 280 bytes; step 3 extends frames and adds the reliable event channel:
 | Common header | 32: `SKYNET01` (8), wire version (2), type (1), reserved zero (1), total size (2), reserved zero (2), sequence (8), contiguous remote-input acknowledgement (8) |
 | Hello payload | 232: game id (64), image SHA-256 lowercase hex (64), runtime version (32), OS/CPU (32), FPS (4), sender nonce (16), echoed peer nonce (16), cross-platform flag (1), host flag (1), session protocol version (2); text is zero-padded |
 | Ping / pong / ready payload | 8: probe token, echoed token, or the host's chosen delay |
-| Frame payload | count (1, 0–8), then count × (frame number (8) + the existing 13-byte pad encoding), checkpoint frame (8), checkpoint hash (8); checkpoint zero means none yet |
+| Frame payload | count (1, 0–8), then count × (frame number (8) + the existing 13-byte pad encoding), checkpoint frame (8), checkpoint hash (8), host digest (8, protocol 6); checkpoint zero means none yet |
 | End payload | reason (1), checkpoint frame (8), sender hash (8), other hash (8) |
 | Authentication suffix | 16: our SipHash-2-4-128 tag over every preceding byte |
 
@@ -509,7 +534,7 @@ isolation variables are preserved. Figure editing is unavailable for the session
 
 The launcher supplies the host as `ARKEYAN_PLAYER_*` and the guest as `ARKEYAN_PLAYER2_*` on **both** computers. XAM user 1
 uses the second profile; it remains signed in during a session even if its name is missing (the normal fallback
-profile). A session always selects the emulated portal and logs once that real portals are not read. The seats saved in the session's `portal.txt` are restored at start: the launcher writes
+profile). The game always reads the emulated portal; a real one plugged in is read beside it ("A real portal" below). The seats saved in the session's `portal.txt` are restored at start: the launcher writes
 the same file and figures into both games' session folders, so both start identical; `ARKEYAN_PORTAL_PLACE`, when provided, queues session events just like the keys.
 
 Portal place, remove, replace and clear requests from the Toy Box, its linked window, wheel and keys enter the local
@@ -527,6 +552,23 @@ portal changes wait, in order, until a Player 1 seat holds a figure (`PortalSlot
 already shows its figure). When the host leaves, the waiting changes come in; when the joiner leaves, they are dropped.
 Tests: `ArkeyanNetplaySessionTest` (`JoinerWaitsForHost`), `ArkeyanPortalTest`. [?] A host press during the startup
 logos opens the pads early; a game back at its title mid-session is not checked.
+
+**A real portal.** What the hardware does never reaches the game directly: two computers would see it on different
+frames. `OnlineToys` (`host/portal_online_toys.cpp`) opens the portal of the player's own mode (`ARKEYAN_PORTAL`; `emulated`
+and `none` open nothing) on its own threads and reads each toy whole. The toy's image then goes on a seat through the
+same event queue as a Toy Box figure, so the protocol does not change. Either player can do it.
+- **Seat.** The player's first free seat the toy fits; a swapper's half joins its other half. A figure chosen in the
+  online room gives its seat to a real toy; one put on from the Toy Box during play keeps it, and the toy waits for a
+  free seat. The Toy Box shows the toy as a real figure and refuses to replace or clear it.
+- **Saves.** Every 100 ms, the blocks the game changed go to the toy and are read back. A toy lifted too early is reported
+  in the Toy Box; put back on in the same session, it gets the missing blocks. The end of the session waits up to 5 s for
+  the last ones. After a desync the guest's toys go back to the last state both games agreed on, if still on the portal.
+- **Copies** ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_copies)) work as offline, the question included.
+  When the room's figure was the toy's own copy, its progress goes into the copy first, and its session file then
+  follows the copy, so the launcher's write-back at the end never puts an older state back.
+- **Lights and sound** are copied to the real portal, between two block commands. Its answers are not shown to the game.
+- **Once the other player has left**, the toys go on the portal directly, on any free seat.
+Tests: `ArkeyanOnlineToysTest`; `tools/regress/netplay_matrix.sh --real` (two fake real portals). [?] Not run on hardware.
 
 The authenticated protocol keeps the original hello and end layouts and extends frame packets:
 
@@ -572,12 +614,17 @@ Refusal and a local leave keep the existing four-second end screen/quit path (th
 the normal quit event directly). A desync holds the cooperative guest at the hash barrier with its watchdog suspended
 while step 4 attempts repair. Failed repair writes the requested block dump and releases both games into solo play.
 The end notice says **The games went out of sync. Both players continue alone.** The guest also sees **Nothing will
-be saved.** The same persistent title-save suppression and figure handoff used for a remote departure apply.
+be saved.** The same persistent title-save suppression used for a remote departure applies. The guest's own figures go
+back to the last checkpoint both games agreed on (taken when each hash is posted, kept once the check passes without a
+repair; their bytes when sent, before the first one), written to the session copies and their source files, and the
+solo game's later figure writes stay in memory (`PortalCheckpoint`, `PortalPeerLeft` in `host/portal.cpp`). The host's
+figures keep the normal handoff.
 
 Every session end writes `<ARKEYAN_SAVE_DIR>/online-ended.txt` as `reason=<code>`, including solo continuation: **quit**
 for a peer's leave, **timeout** for a timeout or lost connection, **desync** for a failed repair. Startup refusal and
 other end codes remain `protocol`, `game`, `image`, `runtime`, `platform`, `fps`, `seats`, `password`, `transport` and `invalid`. Setup removes a stale end
-marker. In solo F3, **Play online** confirms before writing `<save dir>/open-online.txt` (the game id and newline)
+marker. In solo F3, **Play online** opens the room's page ([below](#the-room-in-the-games-menu-xbox)) or, without a
+launcher that keeps rooms, confirms before writing `<save dir>/open-online.txt` (the game id and newline)
 and posting the normal quit event, so the launcher can open this game's Online page.
 
 [V] Tests were added before implementation, failing first against the missing protocol, statistics, continuation,
@@ -628,7 +675,9 @@ sender repeat each chunk dozens of times over a slow link. It marks each receive
 while its repair is under way, and at most four windows of chunks in one loop (a window more each loop), so that a peer
 asking again and again cannot flood its uplink. Requests and chunks may be lost, duplicated or reordered. The complete list is limited to 1,048,576 blocks; repair data is limited
 to 64 blocks of at most 64 KiB each. Stream sizes, chunk boundaries, final-chunk lengths, ordered unique data indices
-and whole-transfer lengths are checked before use. The complete data stream is parsed before the first block write.
+and whole-transfer lengths are checked before use. The complete data stream is parsed before the first block write, each block's size included
+(`BlockSource::BlockBytes`: the block's bytes on this computer, its skipped ranges left out), so a refused repair
+leaves memory exactly as it was.
 The guest recomputes its total and repeats **verify** until the host sends **commit** with the matching total. The guest
 acknowledges commit; the host holds its barrier until that acknowledgement. Commit and its acknowledgement remain
 repeatable after success, so losing either does not strand the peer. Successful repairs increment `SessionStats::resyncs`
@@ -660,8 +709,50 @@ byte repair across skip boundaries, preservation of excluded bytes and rejection
 
 [?] Not yet seen: a desync the game itself makes (the test flips a byte the game had not read yet), the notice on a
 real screen, two machines, other platforms. Repair copies hashed guest bytes; it cannot restore host objects (thread
-registers, kernel objects, GPU and audio state) or make a persistently nondeterministic game deterministic: such a
-desync comes back at the next checkpoints and ends in the solo path.
+registers, kernel objects, GPU and audio state) or make a persistently nondeterministic game deterministic. Since
+protocol 6 the host digest (section 4) ends such a session at the checkpoint where the host side differs, and memory
+that differs again at the first checkpoint after a repair ends it there, instead of a second repair.
+
+[V] Host digest (protocol 6), Windows, 2026-12-17. Each game recorded a route alone (deterministic, 30 FPS, 120 s) and
+replayed it twice: memory totals and host digests were equal at every checkpoint of the three runs (SSA 75, Giants 25,
+Swap Force 26, Trap Team 47, SuperChargers 50, Imaginators 52). Two SSA instances in lockstep over the loopback
+(`tools/regress/netplay_matrix.sh`, digests compared too): `clean` 61 checkpoints equal; `desync` repaired at frame 1830,
+then equal to frame 3000, every kernel header equal to its object; `dschedule` and `dclock` ended both games at frame
+1800 ("host-side state differs", memory still equal), no repair. `ArkeyanNetplaySessionTest` covers a different digest
+(memory equal or not) and a memory difference right after a repair: both end with a desync, never a repair.
+
+### What a repair can write
+
+The host of a session, once its password checks, chooses the bytes a repair writes into the joiner's guest memory, so
+a repair is a write by a remote player. It can reach only the blocks this computer hashes, at addresses this computer
+computes (`ListBlocks`, `consoles/xbox360/netplay/runtime.cpp`):
+
+| Source | Guest range | What is in it |
+|---|---|---|
+| `g_virtualHeap4K` | allocations in 0x00010000-0x40000000 | the game's virtual allocations, 4 KB pages |
+| `g_virtualHeap64K` | allocations in 0x40000000-0x70000000 | the game's virtual allocations, 64 KB pages |
+| `g_physicalHeap` | its allocations, at their guest window (`PhysicalToGuest`) | physical memory: GPU resources, rings, audio buffers |
+| the image's writable sections | from the executable's section headers | the game's data and bss |
+
+Left out: the skips (`ARKEYAN_NETPLAY_HASH_SKIP`, the game's `stateCheckSkips`, the render-only ranges a game hook
+marks), whose bytes are neither packed nor written; the system heap, 0x70000000-0x80000000 (`SystemAlloc`: thread
+blocks, kernel variables), never hashed; the image's code and read-only sections. A peer's stream names a block by its
+index in this list and must give exactly that block's packed size; every check runs before the first write
+(`Session::PrepareRepair`).
+
+Host-dependent data inside those ranges, which a repair can still change: kernel dispatcher headers in game memory
+(the words the runtime writes to bind a header to its host object: a forged one makes `LookupDispatcher` bind a fresh
+object, a hang or a desync, not a host write), and any guest pointer or length a host routine reads (ring and command
+buffers, file and XMA requests, Bink). Kernel handles live in a host map, save names are cleaned per component and the
+disc is read by index. The guest reservation ends in a 64 KB guard (`GuestMemory::Reserve`): an access that runs past
+guest address 0xFFFFFFFF faults into the crash report instead of reaching the host memory after it. Each host reader
+of a guest pointer and length is still to be audited for its own bound.
+
+[V] `ArkeyanMemoryGuardTest` writes 8 bytes at 0xFFFFFFFC and at 0x8 and expects a fault on each guard (without the
+tail guard it crashed on Windows). `ArkeyanNetplaySessionTest`'s forged host (the session key, its own BlockData
+stream) sends more than 64 blocks, an index past the list, the same or a lower index, a block one byte longer or
+shorter, another block's size, an empty block, bytes after the last block, a count with no blocks and a total changed
+mid-stream: each ends in a desync with the joiner's blocks as they were.
 
 ## Step 5: speed, the Toy Box online, the version [Xbox] [SSA]
 
@@ -694,8 +785,9 @@ sender's and the receiver's); `SaveFigure` still never creates a file. Every ref
 portal. Live: the host put Gill Grunt on slot 0 from the Toy Box; the guest received its copy and the 63 checkpoints
 (30 to 1890) were equal on both sides.
 
-[V] The version. A game that plays online takes a minor version (SSA 0.10.0). In an online session the window title and
-the F3 menu show `-o` after it (`netplay::VersionLabel`); the room compares the plain version.
+[V] The version. A game that plays online takes a minor version (SSA 0.10.0). The window title and the F3 menu
+show the console before it and, in an online session, `-o` after it (`netplay::VersionLabel`: `360-0.10.0-o`); the room
+compares the plain version.
 
 ## Step 6: a quality online [Xbox] [SSA]
 
@@ -718,10 +810,12 @@ checkpoints that followed were equal.
 pads by frame number, so a frame skipped by a longer delay repeats the last pad sent and the pad of a frame that falls
 on one already sent is dropped; both games read the same pads for every frame. Every 30 frames the worst of the last
 three round trips sets it (one frame more at once, one less after five calm checks); waits add one frame at most (a
-slower PC's waits would not be helped by more delay). The delay goes up to 15 frames (`MaxInputDelay`, about 470 ms of
-round trip at 60 FPS). Each Frames packet also resends every frame the other side has not acknowledged, at most 32
-(`MaxFramesInFlight`); an acknowledgement takes a whole round trip, so this window, not the delay, is what keeps a long
-link at full speed. With 8 frames for both (protocol 3), a 350 ms round trip at 60 FPS held each game about 7 s in 10
+slower PC's waits would not be helped by more delay). A drop that the waits undo sooner than the calm it took doubles
+the calm the next drop needs (up to 40 checks), and a lower delay that holds 40 checks brings it back to five: a link
+whose jitter needs one frame more keeps it instead of going up and down at each burst (`JitterKeepsDelay`). The delay
+goes up to 15 frames (`MaxInputDelay`, about 470 ms of round trip at 60 FPS). Each Frames packet also resends every
+frame the other side has not acknowledged, at most 32 (`MaxFramesInFlight`); an acknowledgement takes a whole round
+trip, so this window, not the delay, is what keeps a long link at full speed. With 8 frames for both (protocol 3), a 350 ms round trip at 60 FPS held each game about 7 s in 10
 (a player's report: 40 FPS, the sound late); `ArkeyanNetplaySessionTest` (`LongRoundTrip`) covers it. Above 8 frames
 the round-trip chip's mark turns red (`OnlineChipLate`): the player's own presses come noticeably late.
 
@@ -742,18 +836,26 @@ kept identical hashes. The scale cannot change in play (render targets and resol
 
 [V] **Which PC is slow.** In lockstep a busy PC slows both games (Swap Force at 6 FPS on both sides over a clean 46 ms
 link, one PC at 100 % CPU), so each game names the slower PC. Once a second the session judges the last three whole
-seconds (`JudgePace`, `Session::CheckPace`). Under 80 % of the frame rate, with a frame in every second (a load is the
-Waiting banner's), a side that waits under 20 % of the time is the slow one. A side that waits over 50 % of it on a
+seconds (`JudgePace`, `Session::CheckPace`). Under 80 % of the frame rate, with a frame in every second and no file
+opened in the last 5 s (a load names nobody, as for the 60 -> 30 fallback), a side that waits under 20 % of the time is
+the slow one. A side that waits over 50 % of it on a
 clean link (round trip under 120 ms, no loss, neither menu open) names the other. Anything else names nobody (the
 network, or a pace set by both). The corner chip then says "This PC is slowing the game down: close other programs." or
 "Kaos's PC is slowing the game down." in the round-trip chip's place. The log gets a line at each change: `[netplay] 9 FPS
-of 30, waited 98 % of the time: the other player's PC is slowing the game down`. Two equally slow PCs both wait under
-20 %, so each names itself. `ArkeyanNetplaySessionTest` (`PaceVerdict`) checks the rule, then two sessions with the host
-at 5 FPS: each side names the right PC, then nobody once the host is back to full speed.
+of 30, waited 98 % of the time: the other player's PC is slowing the game down`. Each side sends its own check with its
+inputs (beside the menu flag), and the slow side's own check decides (`SteadyPace`): a side that finds itself slow is
+named on both sides, unless the other side finds itself slow too (two equally slow PCs both wait under 20 %, and name
+nobody). A side that only waits names nobody on its own: in Spyro's Adventure with one PC slowed, the faster one waited
+42 to 51 % of the time at 30 FPS and 31 to 37 % at 60, so its own check flapped between nobody and the other PC, or
+never named it. The chip changes only after three checks in a row give the same verdict: a session on the edge logged
+21 % of waits, then 19 %, then 22 %, and the chip blinked every second.
+`ArkeyanNetplaySessionTest` (`PaceVerdict`) checks the rules, then two sessions with the host at 5 FPS: each side names
+the right PC, then nobody once the host is back to full speed, nobody with both at 5 FPS, and nobody while the slow host
+loads.
 
 [V] **Security.** The session's packets after the hellos are encrypted with ChaCha20 (`netplay/chacha20.h`, our own
 code checked against RFC 8439's vectors), a key from the session key, the nonce from the sender's side and the packet's
-sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 4. The launcher's
+sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 6 (5 before the host digest rode beside the checkpoint hash, 4 before the pace check rode on the inputs). The launcher's
 room carries a secret in its code, encrypts its own messages and refuses guessing (described in the launcher's online page).
 
 [V] **The banner.** Nothing on screen while it plays; a corner chip with the round trip from 120 ms, or naming the slower
@@ -769,7 +871,7 @@ back and they differed again. Lux's light tile job (`sub_821404D8`, the "ZtoLOD"
 that the runtime writes back from the host GPU ([level_frame_lightprepass.md](../../engines/lux/level_frame_lightprepass.md)),
 and two GPUs round its last bits differently. Its depth (4 KB a tile), its outputs (a class byte and two floats a
 tile, read by the sun's tile draws) and its threads' stack frames are marked render-only from the job's hook
-(`engines/lux/light_tiles.cpp`), at the same guest point on both computers, and taken into the hash's skips at the
+(`games/spyros-adventure/lux/light_tiles.cpp`), at the same guest point on both computers, and taken into the hash's skips at the
 next frame. Proof on one Mac: with one depth bit in 61 flipped on the guest (`ARKEYAN_NETPLAY_TEST_DEPTH_NOISE=1`, a
 session test), the title menu desynced at frame 60 and ended at 120 before; after, five minutes played in `level_027`
 (thousands of changed texels a frame, four figure changes) kept 275 checkpoints equal without a repair.
@@ -788,19 +890,33 @@ depth texel in 61 at the nearest or farthest value: no leak from the light tile 
 title's memory. (1) arm64 compilers fuse `a*b+c` into one rounding by default (`-ffp-contract=on`), and the translated
 code is full of them (`fmadds f11,f6,f6,f13` becomes `f6 * f6 + f13`), while the Windows baseline (`-march=btver2`, no
 FMA) rounds twice: every target now builds with `-ffp-contract=off` (`CMakeLists.txt`), FFmpeg too
-(`tools/ffmpeg/build.sh`). (2) FFmpeg computes its MDCT and window tables at start-up with the C library's `sin` and
+(`tools/ffmpeg/build.sh`; the 0.10.0b3 kits still held an FFmpeg built before that recipe, which forge #303 now
+rebuilds: a Mac decoded Trap Team's sounds with fused multiply-adds and went apart at frame 1385 of a replay). (2) FFmpeg computes its MDCT and window tables at start-up with the C library's `sin` and
 `cos`, which differ in the last bit between macOS, glibc and Windows; the files that build them now use
 `tools/ffmpeg/arkeyan_trig.h` (additions, multiplications and `floor` only: the same bits everywhere; on 2 million
 angles of those tables, 0 differ from the macOS library once rounded to float). Checked and the same on both already:
 the estimates (`vrefp`, `vrsqrtefp`, `fres`, `frsqrte` are exact divisions and square roots), `vmsum3fp`/`vmsum4fp`
-(simde's NEON `_mm_dp_ps` adds in DPPS's order, `(p0+p1)+(p2+p3)`), float-to-integer conversions (simde keeps x86's
+(simde's NEON `_mm_dp_ps` adds in DPPS's order, `(p0+p1)+(p2+p3)`), float-to-integer conversions (since forge #347 `fctid` rounds a half to even on arm64 too, as the console and x86 do; simde keeps x86's
 out-of-range result on NEON). Proof on one Mac: an x86_64 build under Rosetta 2 as the guest (`tools/regress/netplay_matrix.sh --guest-exe`, which
 opts both sides in with `ARKEYAN_NETPLAY_CROSS_PLATFORM=1`) against the arm64 one. Before: the testers' pattern, the audio
 blocks `e4d60000`-`e4d80000` and `e3411000` repaired at frames 60 and 120, a desync at 210. After: no audio block
 differs, and 7 runs of 10 kept every checkpoint equal (59 to 96 each). The 3 others repaired two 256-byte blocks of
-the title's globals from the first checkpoint: see "Two slow games" below. Not seen in these runs, left too: an invalid operation's NaN is positive on arm64 and
-negative on x86, so a NaN the title stored would differ in one bit; flush-to-zero decides tininess before rounding on
-arm64, after on x86.
+the title's globals from the first checkpoint: see "Two slow games" below. (3) An invalid operation (`inf - inf`,
+`0 * inf`) gives a NaN whose sign is the CPU's: positive on the console and on arm64, negative on x86. Trap Team stores
+such pairs in its objects' state from the Activision movie on (frame 355 of a replay: `{+inf, +inf}` then `{NaN, NaN}`,
+`0xFFC00000` on the PC, `0x7FC00000` on the Mac), so a Mac with Windows session repaired them at every checkpoint and
+ended at the third. The translated floating point operations now give the console's
+default NaN on every host ([xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)): one replay of that session, built
+on both machines, keeps all 927 frames equal (before: from frame 355). (4) `vexptefp` and `vlogefp` called the C
+library's `exp2f` and `log2f`, which differ in the last bit between macOS and Windows (0.45 % and 0.015 % of 7.4 million
+inputs); Spyro's Adventure mixes its sound with them, and a Mac and a PC went apart in its mixer's blocks
+(`e4d60000`-`e4d90000`) from frame 6420 of a replay. They now compute in double with additions, multiplications, one
+division and `floor` (`PPCExp2Estimate`, `PPCLog2Estimate`, [xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)):
+one replay built on both, 7860 frames, no mixer block differs. (5) Not arithmetic: SSA's zlib calls ran on the
+system zlib on macOS and Linux and on miniz on Windows, which take different amounts of input per call (the game keeps
+that amount), so its frontend loads went apart at frame 833: miniz is now used everywhere
+([zlib.md](../../engines/lux/zlib.md)). Left: a vector operation's NaN (a vector register also
+holds integers, so its stores cannot tell); flush-to-zero decides tininess before rounding on arm64, after on x86.
 
 [V] **Two slow games.** Two runs of one x86-64 build under Rosetta, alone and without a session, differ from frame 21
 in two 256-byte blocks of the title's globals and nowhere else (1274 frames hashed every frame,
@@ -809,7 +925,7 @@ pairs never did. A trace build's store watch names the writer: `sub_828F3C18` an
 two globals every frame (`sub_8215A890`), from a stack object that `sub_829025D0` fills only in part. One word of each
 copy is the stack's leftover, different from one run to the next (an ASCII fragment in one run, a small integer in the
 other), and nothing reads it. `game::Adapter::stateCheckSkips` leaves such words out of the state check, logged as `[netplay] left out of
-the state check (the game's uninitialised copies)`; SSA lists those two (`games/ssa/addresses.h`). With them out, 5 sessions of the x86-64 pair
+the state check (the game's uninitialised copies)`; SSA lists those two (`games/spyros-adventure/ssa/addresses.h`). With them out, 5 sessions of the x86-64 pair
 kept every checkpoint equal (91 to 94 each, no repair). Why the stack
 differs (a callback run at another depth, a host write) is not known: a game that reads such a word would go apart for
 real, which the state check would then show elsewhere.
@@ -846,6 +962,27 @@ window's end (`Session::PostHash`) and is compared 15 frames later (`CheckPosted
 input delay (at most `MaxInputDelay`, 15 frames). A repair then happens at that frame, both games at once, and the window that began
 before it is not posted. `ArkeyanNetplaySessionTest` (`LateCheck`) covers both cases.
 
+[V] **What the state check costs.** `ARKEYAN_NETPLAY_COST` (each side's `cost.tsv` in `tools/regress/netplay_matrix.sh`)
+on the Windows PC (2026-12-17), SSA online, two copies on the PC, `clean` and `desync` at 30 and 60 FPS, both sides,
+from frame 300; before and after the two changes below. Per frame the window hashes one slice, about 14 MB of the
+420 MB checkpoint.
+
+| Cost (ms) | 30 FPS before | 30 after | 60 before | 60 after |
+|---|---|---|---|---|
+| Slice hash, every frame, p50 / p99 | 0.63 / 1.17 | 0.63 / 1.22 | 0.66 / 1.29 | 0.65 / 1.22 |
+| `PlanWindow`, every 30th frame, p50 / p99 | 0.90 / 1.61 | 0 / 0.98 (5 % redone) | 0.92 / 1.65 | 0 / 0.93 (2 % redone) |
+| Late-check wait, p99 | 0 | 0 | 0 | 0 |
+| Repair on the guest: list / verify / held in all | 12.3 / 12.5 / 85 | 12.0 / 0 / 86 | 13.9 / 13.5 / 101 | 15.1 / 0 / 94 |
+| Probe file (`ARKEYAN_NETPLAY_HASH`, tests only), p50 / p99 | 15.7 / 24.0 | 14.7 / 26.9 | 17.2 / 26.7 | 15.5 / 25.7 |
+
+So the hash is about 4 % of a 60 FPS frame here at the median, the late check waits for nothing, and a repair holds
+both games about 100 ms, most of it the transfer's round trips. The two changes: a repair walks the memory once (the
+guest rehashes only the blocks it wrote, `Probe::RepairedTotal`: the memory is held from the block list to the
+verify, so the total is the same; `ArkeyanNetplayTest` checks it against a new walk), and `PlanWindow` walks the heaps
+again only when an allocation changed (`g_allocationChanges`, `ArkeyanGuestHeapTest`). Every window still hashes the
+whole checkpoint, and the probe file keeps its full `TotalHash` at each sampled frame (the matrix compares those
+totals, taken at one instant, between the two sides). Not measured yet: the Mac, the Deck, Android.
+
 [V] **A punched path.** For players without UPnP the launcher punches through both routers before the game starts
 (the launcher's online page). The game keeps that path: a joiner binds the same local port (`ARKEYAN_NETPLAY_LOCAL_PORT`,
 `UdpOptions::localPort`), and a host knocks at the joiner's public address until its first packet arrives
@@ -874,6 +1011,19 @@ held both sides 33 ms and the whole test took 117 s instead of 64. Every 30 s of
 never an address: `[netplay] link: round trip 48 ms (40 to 70), input delay 3, sent 2400 packets and 450 KB,
 received 2410 and 452 KB, lost 3, waited 25 ms in 1800 frames (30 s)`.
 
+[V] **An online game in the log.** Its Summary has an Online part (`logtext::Online`, `common/host/log_text.cpp`), read
+from these lines, with frame numbers so two players' logs can be laid side by side:
+- `[netplay] start:` host or guest, version, system, frame rate; `[netplay] room` the launcher's room and path
+  (`ARKEYAN_NETPLAY_ROOM`).
+- `[netplay] mark 5c2e91aa`: the same eight digits in both logs, a hash of the two hellos' random numbers
+  (`LogMark`): nothing on the wire changes and it says nothing of the password.
+- `[netplay] totals:` from the start of the session, every 30 s and at the end, so a killed game keeps the last one: round
+  trip, input delay, share of time waiting, which PC was slow, losses, cuts, desyncs repaired.
+- `[netplay] end:` who or what ended it (`EndText`, `runtime/netplay/session_end.h`).
+
+No line holds an address, a room code, a password or a name; `logtext::HideAddresses` removes any address left in the
+log and the report.
+
 ## Step 7: the other games [Xbox] [Alchemy] [Giants] [TrapTeam] [SwapForce] [SuperChargers] [Imaginators]
 
 [V] **Giants.** Giants plays online with no code of its own: the lockstep, the state check and its repairs, the
@@ -898,7 +1048,7 @@ Trap Team present at every blank (interval 1), and at a 30 FPS limit the runtime
 frame, while each frame stayed two blanks on screen. The games step by the time they measure, so they ran at half
 speed, and the sound was granted half its periods; both games went the same way, so every checkpoint stayed equal and
 the matrix passed. The clock and the audio now follow the blanks the frame is shown for (`FlipBlanks`,
-`runtime/kernel/frame_limiter.h`, checked in `ArkeyanFrameLimiterTest`); at 60 nothing changes, nor for the games that
+`consoles/xbox360/kernel/frame_limiter.h`, checked in `ArkeyanFrameLimiterTest`); at 60 nothing changes, nor for the games that
 ask for interval 2 at 30. Measured on a Windows PC (two kit-built games, offscreen, `netplay_matrix.sh clean`, the same
 presses in guest time):
 
@@ -933,20 +1083,21 @@ mid-session.
 them, each fixed:
 - **The button pictures.** These games copy their buttons from two pictures in guest memory into every string they
   compose, and the runtime redrew those pictures for each player's pad from a host thread on the wall clock
-  (`glyphs::MemoryImage`, `WatchImages` in `runtime/host/glyphs.cpp`). With the host's buttons drawn for a PlayStation
+  (`glyphs::MemoryImage`, `WatchImages` in `consoles/xbox360/host/glyphs.cpp`). With the host's buttons drawn for a PlayStation
   pad (`--host-env ARKEYAN_GLYPHS_SCRIPT=ps5:8`), a Swap Force session differed at its first two checkpoints and repaired
   six blocks (`acc40000` to `acc70000`, `acd60000`, `acd70000`: the pictures and the strings made from them). Online the
   thread does not run and the press-Start prompts keep their word (`engines/alchemy/prompt_text.cpp`): both players see
   the game's own Xbox 360 buttons, whatever their pad.
-- **Swap Force's head-turn gain** at 60 FPS (`games/swapforce/look_at.cpp`) timed its calls on the host's clock; online it
+- **Swap Force's head-turn gain** at 60 FPS (`games/swap-force/swapforce/look_at.cpp`) timed its calls on the host's clock; online it
   counts guest time, as a hook that changes the game must ("Trap Team" above). No session differed from it here (one
   without the change kept 177 checkpoints equal at 60 FPS).
 - **A job wait that never handed over** (SuperChargers, Imaginators). A thread waiting for its jobs to end helps the job
   queue in a loop with no kernel call; when the portal first asked for a figure, SuperChargers' MagicMoment loading
   thread kept the baton while the workers holding its jobs never ran: both games froze at frame 2364 of the intro, the
   watchdog naming the same thread for the 110 s left, their checkpoints equal. A help that finds no job now yields
-  (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in each game's `addresses.h`); the loop is found in neither Giants,
-  Swap Force nor Trap Team. `netplay_matrix.sh` now fails a case whose watchdog names one thread ten times in a row
+  (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in each game's `addresses.h`); Swap Force
+  has the loop too (2026-12-30, below), and so do Giants (`sub_822BEE08`) and Trap Team (`sub_8239A1E0`), where no freeze
+  was seen and nothing is hooked. `netplay_matrix.sh` now fails a case whose watchdog names one thread ten times in a row
   (20 s without a handover), since equal checkpoints do not show a freeze; a loading that waits for the pipeline list
   (a kit-built game's first run: 21 s for 2103 pipelines under a load of 85) ends that count, and so does a frame rate
   line between two reports: the six games' main threads keep the baton 2 s at a time now and then while the game plays
@@ -957,7 +1108,12 @@ Then `netplay_matrix.sh` with a figure on each portal, both players playing, 200
 - **Swap Force** (the tutorial, `tutorial_a`, in every run): at 30 FPS `clean`, `rtt250`, `loss5`, `cut5`, `cut60` and
   `slow` kept every checkpoint equal with no repair (88 to 174 checkpoints; 26 to 29 FPS, 19 slowed), and `clean` with
   the host's buttons drawn for a PlayStation pad (178); at 60 FPS `clean` and `slow` too (285 and 169; 50 FPS, 29
-  slowed).
+  slowed). Those sessions start in the level (`--level`). Reached through the menus, it could freeze for good as
+  `tutorial_a` starts, both games at the same frame, the watchdog naming "CLoadThread Render Thread": the job wait above
+  (`sub_82476018`), which kept the workers from their
+  jobs. It depends on the moment of the presses, and not only on them: `--seconds 90 --fps 30 --host-figure new:9
+  --guest-figure new:14 --host-press a:13,a:15,...,a:131 --guest-press a:200 clean` (Windows, 2026-12-30) stopped at
+  frame 630 in 3 sessions of 4; with `JobQueue_Help` hooked, 4 of 4 played on past frame 2370, every checkpoint equal.
 - **SuperChargers** (to the intro, past the portal's first prompt and its MagicMoment): at 30 FPS the same six cases and
   the PlayStation host, every checkpoint equal with no repair and no stall (89 to 138 checkpoints; 19 to 28 FPS, 16
   slowed); at 60 FPS `clean` and `slow` too (148 and 122, at 25 and 22 FPS under a load of 80). Their FAILs are the
@@ -975,6 +1131,134 @@ tutorial: at 30 FPS `clean`, `cut5` and `slow` (133 to 180 checkpoints; 28 to 30
 
 Not checked yet: two real computers, a real portal, past the first level of each, each player's own button pictures
 online (one style for the session, drawn from the lockstep frame, would give them back).
+
+## Frame time at 60, alone and online [Xbox] [TrapTeam]
+
+A real Mac-PC session of Trap Team at 60 FPS (2026-12-07) ran at 34-38 FPS on the Mac and about 49 on the PC, though each
+holds 60 alone. Online, one guest thread runs at a time (step 0c), and the flip keeps the baton while it waits. The
+table below shows where a frame's time goes, so the fixes can be done in order: the guest threads in parallel (#379), the
+GPU overlapping the guest (#380), the input delay (#381) and the slow-PC message (#382).
+
+[V] Measured 2026-12-07 on a Windows PC (Ryzen 7 5700X, 16 logical cores; Radeon RX 7600, D3D12). Trap Team,
+`level_313_tutorial`, 60 FPS, offscreen (no display, so the cadence at 60 and 120 Hz is not measured here). Each run
+lasts 150 s and follows one scripted route: presses and a figure, the level started by `ARKEYAN_LEVEL`. The numbers are
+the means of the ten 10 s `[perf]` windows after the level starts, per frame, in ms.
+- **Alone**: no online settings.
+- **Route alone, online schedule**: the route recorded in the cooperative schedule (`ARKEYAN_NETPLAY_RECORD`), then
+  replayed alone (`ARKEYAN_NETPLAY_REPLAY`).
+- **Two copies**: a session over loopback on this PC, the host on the route, the guest walking. The two copies share
+  one CPU and one GPU, so they stand in for a session and give an upper bound.
+
+The runtime is the 0.10.0 kit (30e7f31) with the two `[perf]` lines below added. The run queue (Windows' processor
+queue length) was 0 in every run except Alone at scale 2 (0.9, CPU 85 %; it held 60 anyway). Two replays first taken
+beside another build (CPU 40-50 %: 57.8 and 49.1 FPS) were run again: those are the numbers shown. CPU is the whole
+machine's use, the game's own included.
+
+| Run | Scale | FPS | Frame | Renderer | Flip | Guest code and other | Render thread's context | Main context | 57 other contexts | GPU thread busy, its GPU wait | CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Alone | 1 | 60.0 | 16.7 | 3.0 | 0.0 | 13.6 | (in parallel) | | | 88 %, 0.0 | 56 % |
+| Alone | 2 | 60.0 | 16.7 | 4.4 | 0.0 | 12.3 | (in parallel) | | | 54 %, 0.0 | 85 % |
+| Route alone, online schedule | 1 | 59.8 | 16.7 | 2.3 | 3.9 | 10.4 | 12.7 | 3.2 | 0.8 | 48 %, 5.4 | 22 % |
+| Route alone, online schedule | 2 | 53.7 | 18.6 | 2.5 | 1.6 | 14.7 | 14.3 | 3.4 | 0.9 | 61 %, 9.3 | 20 % |
+| Two copies | 1 | 42.1 | 23.8 | 3.2 | 3.0 | 18.7 | 18.2 | 4.6 | 1.0 | 56 %, 11.2 | 35 % |
+| Two copies | 2 | 38.4 | 26.0 | 2.8 | 2.0 | 22.7 | 21.1 | 3.9 | 1.0 | 68 %, 16.4 | 25 % |
+| The real Mac-PC session, the PC | 1 | 49.1 | 20.4 | 1.7 | 7.2 | 11.8 | | | | 29 %, 4.0 | |
+| Mac | | after #380: "On the Mac" below | | | | | | | | | |
+
+Renderer, Flip ("vblank wait") and Guest code and other are the render thread's `[perf]` line. The three context columns
+are the new `[perf] guest contexts` line: the share of the wall time each context held the baton, times the frame. Context
+40 is the render thread's and context 1 the main one, in every run; none of them ever waited without the baton (none 0 %).
+The real session's row comes from the PC's log of the Mac-PC session, from boot, on a build with #360 and #361 (no context
+line); its input waits were 1.4 ms per frame (`[netplay] link`).
+
+The flip itself, the new `[perf] online flip` line (ms per frame):
+
+| Run | Scale | GPU interrupts | Inputs and checkpoints | Other threads and callbacks | Pacing |
+|---|---|---|---|---|---|
+| Route alone, online schedule | 1 | 0.00 | 0.00 | 0.60 | 3.35 |
+| Route alone, online schedule | 2 | 0.00 | 0.00 | 0.60 | 1.02 |
+| Two copies | 1 | 0.00 | 0.95 | 0.91 | 1.09 |
+| Two copies | 2 | 0.00 | 1.00 | 0.76 | 0.26 |
+
+[V] What it shows, on this PC:
+- **The guest threads run one after the other** (#379). The main context costs 3.2-4.6 ms a frame and the 57 others
+  about 1 ms, in every online run. Alone, they run beside the render thread; online, they add to it. That is 4-5.5 ms of
+  each 16.7 ms frame, at any scale, on any machine.
+- **The render thread holds the baton while it waits for the GPU** (#380). Its context grows with the GPU's load: 12.7 ms
+  at scale 1, 14.3 at scale 2, 18.2 and 21.1 with two copies on one GPU. The GPU thread's GPU wait grows at the same
+  pace (5.4, 9.3, 11.2, 16.4 ms). The flip's own GPU interrupts take 0.00 ms, so this wait happens in the render
+  thread's own turn, and no other guest thread runs meanwhile (the swap wait's, fixed by #380: below). It is what drops
+  the route at scale 2 to
+  54 FPS. How big it is on two real PCs, each with its own GPU, is not measured yet.
+- **The session's own frame** (#381): about 1 ms per frame of inputs and checkpoints (on loopback the inputs never
+  waited, so this is the checkpoint hash). The real session's PC waited 1.4 ms per frame for the Mac's inputs: the Mac
+  was the slower one.
+- **The pacing** is the time left in the frame, not a cost. The other threads and callbacks run during the flip take
+  0.6-0.9 ms.
+
+Order: #379 first (the largest cost that is always there), then #380 (none at scale 1 alone, up to 8 ms when the GPU is
+loaded), then #381, and #382 last (a message, no frame time).
+
+[V] **The GPU wait was the flip's and the swap wait's** (#380). The Alchemy swap wait (`WaitForInterruptHandled`) and
+the flip each waited for the GPU to finish every command submitted, holding the baton: the swap wait came first, so the
+flip's own wait found the GPU idle (0.00 ms above). Neither is needed: the interrupts and fences the guest sees come
+from its own kick-offs (`d3d/null_gpu.cpp`), the texture and vertex data are copied when submitted, and SSA's depth
+read-back is taken by request (`gpu::TakeReadback`). Since #380 neither waits, and the GPU draws a frame while the
+guest runs the next one, as alone. The same route, before and after, back to back (CPU 27-31 %, run queue 0; the
+GPU interrupts column is gone from the log):
+
+| Run | Scale | FPS | GPU wait | Render thread's guest code and other | Render thread's context | Pacing |
+|---|---|---|---|---|---|---|
+| Route alone, online schedule, before | 1 | 59.6 | 5.2 | 11.0 | 74 % | 2.6 |
+| Route alone, online schedule, after | 1 | 59.9 | 0.0 | 5.6 | 74 % | 7.9 |
+| Two copies, before | 1 | 43.1 | 11.7 | 18.3 | 80 % | 1.3 |
+| Two copies, after | 1 | 59.6 | 0.0 | 6.8 | 68 % | 5.2 |
+
+SSA at 60, two copies (`netplay_all.sh`, clean, machine 37-48 % busy): 36.9 FPS before, 48.7 after, still short of 60
+(its renderer and the flip's other threads take the rest: #379). The six games' clean cases at 30 and 60: 0 differing.
+
+[V] **On the Mac** (measured 2026-12-17; Apple M1 Pro, 8 cores, Metal, macOS 27). The same level, route and windows,
+on the runtime after #380 (11c348d), so it compares with the "after" rows above. The route alone replays the PC's
+recording. The alone runs' presses start 7 s (scale 2) and 12 s (scale 1) later, since the Mac reaches the menus later.
+CPU is the whole machine's (`top`); no other program ran.
+
+| Run | Scale | FPS | Frame | Renderer | Flip | Guest code and other | Render thread's context | Main context | 57 other contexts | GPU thread busy, its GPU wait | CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Alone | 1 | 59.9 | 16.7 | 2.3 | 0.0 | 9.8 | (in parallel) | | | 95 %, 0.0 | 39 % |
+| Alone | 2 | 59.7 | 16.7 | 2.2 | 0.0 | 13.4 | (in parallel) | | | 84 %, 0.1 | 37 % |
+| Route alone, online schedule | 1 | 58.9 | 16.7 | 1.9 | 8.2 | 6.9 | 11.6 | 4.3 | 1.1 | 18 %, 0.0 | 36 % |
+| Route alone, online schedule | 2 | 59.5 | 16.7 | 1.8 | 8.4 | 6.6 | 11.5 | 4.2 | 1.0 | 19 %, 0.0 | 32 % |
+
+The flip of the route alone: inputs and checkpoints 0.00 ms, other threads and callbacks 0.66 and 0.64 ms, pacing 7.5
+and 7.7 ms (scale 1 and 2). Alone at scale 1 the render thread waited 4.6 ms a frame for the GPU thread (1.1 at scale
+2), inside its guest code and other: the GPU thread records the draws on the CPU.
+- The Mac holds 60 alone and close to it in the online schedule at both scales, with 7.5 ms of pacing left: the
+  scale costs nothing here, since #380 the GPU never holds the baton (GPU wait 0.0).
+- The serial part is the same as on the PC: the main context 4.2-4.3 ms and the others 1.0-1.1 ms a frame, added to
+  the render thread's own 4 ms (its context less the pacing). The order above stands.
+- Two copies on one Mac and a real session are not in this table: the real session's 34-38 FPS came before #380.
+
+Not measured yet: two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
+refreshes), the other five games.
+
+## The room in the game's menu [Xbox]
+
+F3 > Online opens or joins a room without the launcher's window. The launcher that started the game keeps the room (its
+`Lobby`, its router request, its codes); the game draws it and sends what the player does.
+
+- **The link** (`host/room_link.h`, the same file in the launcher): the launcher listens on the loopback and gives the game
+  `ARKEYAN_ROOM_LINK="<port> <token>"`; `roomclient` (`host/room_client.h`, one thread) connects and says hello with the
+  version, the token and the game's id. Refused or dropped, the page goes and "Play online" quits to the launcher as
+  before. An online session gets no link: its room is over.
+- **The messages**: the game sends actions (`host`, `join`, `leave`, `ready`, `start`, `newcode`, `router`, `cross`); the
+  launcher sends the whole room each time it changes, toasts, and `open` when the page must show by itself (a room set up
+  again after a session).
+- **The start**: the host's launcher closes its game, reads the save, the figures and the settings again and sends them if they
+  changed, then starts the session; the guest's closes its game on the host's start. So the session has what the
+  player last saved. What the game had not saved is lost, which "I'm ready" says.
+- **The room closes** when the game quits with nothing started.
+
+`ArkeyanRoomLinkTest`: the messages both ways, a refused version, a dropped connection, which rows show.
 
 ## Testing a bad network
 

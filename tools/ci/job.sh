@@ -1,11 +1,11 @@
 #!/bin/sh
-# One check inside the container of tools/ci/run.sh (tools/ci/checks.Dockerfile): format, tidy, linux, sanitizers or
-# windows. The checkout is mounted read only at /repo; format reads it there, the build jobs copy it into their volume
+# One check inside the container of tools/ci/run.sh (tools/ci/checks.Dockerfile): format, tidy, linux, sanitizers, tsan
+# or windows. The checkout is mounted read only at /repo; format reads it there, the build jobs copy it into their volume
 # (/work), so rebuilds are incremental; no game data is copied (private/ stays out). CHANGED lists the changed files
 # (format, tidy); TIDY_ALL=1 checks every file of the compile database and only reports.
 set -eu
 
-job=${1:?usage: job.sh format|tidy|linux|sanitizers|windows}
+job=${1:?usage: job.sh format|tidy|linux|sanitizers|tsan|fuzz|windows}
 # No changed .cpp of ours: tidy has nothing to check, so nothing to build.
 if [ "$job" = tidy ] && [ "${TIDY_ALL:-0}" != 1 ] && ! printf '%s\n' "${CHANGED:-}" | grep -E '\.cpp$' |
     grep -qvE '^(thirdparty|private|ArkeyanRecompLib|build)'; then
@@ -22,13 +22,28 @@ else
 fi
 tests="-DARKEYAN_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++"
 # Left out under amd64 emulation (Rosetta), all run natively by the macos job (2026-11-15): the Toy Box link's timed
-# socket exchanges miss their deadlines.
-emulated='ArkeyanToyboxLinkTest'
+# socket exchanges miss their deadlines; Rosetta's posix_spawn starts a missing program and exits it 127 instead of
+# returning ENOENT (the builder's process test, 2026-12-17).
+emulated='ArkeyanToyboxLinkTest|ArkeyanRoomLinkTest|ArkeyanBuilderProcessTest'
 # The tests run four at a time, the timing checks alone (RUN_SERIAL). A test that fails runs once more, alone, at the
 # end: a timing check can miss its deadline while the other jobs of tools/ci/run.sh load the machine. By name, as
 # --rerun-failed goes by test number and -E numbers the tests otherwise: it ran the wrong tests (ctest 3.28).
-retry="ctest --test-dir /work/build --output-on-failure --no-tests=error -R"
-failed() { printf '^(%s)$' "$(cut -d: -f2 /work/build/Testing/Temporary/LastTestsFailed.log | paste -sd'|' -)"; }
+# rerun [wrapper...] prints first-fail: per failed test with the load, then flaky: (passed alone) or fail: (failed
+# again); tools/ci/run.sh keeps those lines in .scratch/checks/history.tsv.
+failed() { cut -d: -f2 /work/build/Testing/Temporary/LastTestsFailed.log 2>/dev/null; }
+rerun() {
+    first=$(failed)
+    [ -n "$first" ] || return 1
+    load=$(cut -d' ' -f1 /proc/loadavg)
+    printf "first-fail: %s load=$load\n" $first
+    rc=0
+    "$@" ctest --test-dir /work/build --output-on-failure --no-tests=error -R "^($(echo $first | tr ' ' '|'))\$" || rc=$?
+    again=" "; [ $rc -eq 0 ] || again=" $(echo $(failed)) "
+    for t in $first; do
+        case $again in *" $t "*) echo "fail: $t load=$load" ;; *) echo "flaky: $t load=$load" ;; esac
+    done
+    return $rc
+}
 
 case "$job" in
     format)
@@ -66,12 +81,49 @@ PY
     linux)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=ON $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
         ;;
     sanitizers)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
+        ;;
+    fuzz)
+        # Each fuzz target (tests/fuzz/) from its corpus for ARKEYAN_FUZZ_SECONDS; a crash leaves its input in
+        # /work/build/fuzz/ and fails the job: add it to the target's corpus with the fix.
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_FUZZ=ON $tests
+        cmake --build /work/build --parallel 4 --target ArkeyanFuzzers
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -L fuzz
+        ;;
+    tsan)
+        # Rosetta maps itself where ThreadSanitizer's shadow memory must go ("memory layout is incompatible").
+        if grep -q rosetta /proc/self/maps; then # /mnt/rv/[rosetta] or a file in a rosetta folder
+            echo "tsan: skipped under Rosetta"
+            exit 0
+        fi
+        # ThreadSanitizer on the tests that run threads (scheduler, allocators, GPU threads, netplay, USB, saves,
+        # background tasks), in its own volume: it cannot share a build with AddressSanitizer. ArkeyanGuestThreadTest
+        # and ArkeyanAchievementsKernelTest need the translated game code, which the checks never have.
+        threaded='ArkeyanSchedulerTest ArkeyanGuestHeapTest ArkeyanHeapViewTest ArkeyanGxThreadTest ArkeyanRingCursorTest
+            ArkeyanRingRegistersTest ArkeyanGpuBackendTest ArkeyanNetplayTest ArkeyanNetplayProtocolTest
+            ArkeyanNetplaySessionTest ArkeyanNetplaySetupTest ArkeyanNetplayStartupTest ArkeyanPortalUsbTest
+            ArkeyanPortalUsbBackendTest ArkeyanSavesTest ArkeyanBackgroundTaskTest ArkeyanAndroidGuestTest'
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=thread $tests
+        cmake --build /work/build --parallel 4 --target $threaded
+        # A race fails the job, even when a test passes on its second try (a timing check misses its deadline more often
+        # in this slower build: it runs once more, alone, as in the other jobs). Each report goes to /work/tsan.<pid>;
+        # the known races are in tools/ci/tsan.supp, each with its reason. ASLR off (setarch -R, run.sh allows it): with
+        # 32 bits of mmap randomness a mapping can land where ThreadSanitizer's fixed shadow layout expects none. The
+        # image has no llvm-symbolizer: addr2line names the reports' lines.
+        rm -f /work/tsan.*
+        export TSAN_OPTIONS="suppressions=/work/src/tools/ci/tsan.supp log_path=/work/tsan"
+        TSAN_OPTIONS="$TSAN_OPTIONS external_symbolizer_path=$(command -v addr2line)"
+        norandom="setarch $(uname -m) -R"
+        status=0
+        $norandom ctest --test-dir /work/build --output-on-failure --no-tests=error --parallel 4 \
+            -R "^($(echo $threaded | tr ' ' '|')|ArkeyanGxQueueTest)\$" || rerun $norandom || status=1
+        ! ls /work/tsan.* >/dev/null 2>&1 || { cat /work/tsan.*; exit 1; }
+        exit $status
         ;;
     windows)
         # The kit's toolchain, not MSVC, so the tests build what players get (tools/build_windows.sh, kit.txt).
@@ -90,11 +142,11 @@ PY
             -DARKEYAN_MINGW_MARCH=x86-64 -DCMAKE_CROSSCOMPILING_EMULATOR=wine
         cmake --build /work/build --parallel 4
         # Also left out under Wine (2026-11-15), each passing on Windows and run natively by the macos job: file locks
-        # and sharing modes (Collection, VersionResource), and Rosetta refusing the write watch's exception path
-        # ("invalid gdt selector index").
+        # and sharing modes (Collection, VersionResource), and Rosetta refusing the write watch's and the memory guard's
+        # exception path ("invalid gdt selector index"; the Wii U surface test sets up the write watch).
         xvfb-run -a ctest --test-dir /work/build --output-on-failure --parallel 4 \
-            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest)\$" ||
-            xvfb-run -a $retry "$(failed)"
+            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest|ArkeyanMemoryGuardTest|ArkeyanWiiuSurfaceTest)\$" ||
+            rerun xvfb-run -a
         ;;
     *) echo "error: unknown job $job" >&2; exit 2 ;;
 esac

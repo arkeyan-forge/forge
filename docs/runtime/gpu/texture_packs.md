@@ -55,6 +55,10 @@ the game runs exactly as before (nothing is hashed). The pack is read at start-u
 The log says `[texpack] N replacement textures in <folder> (M invalid, K ignored; T ms)` for `textures-hd/`, then for
 `textures/`, and, for every file it can't use,
 why (`[texpack] ignored <file>: ...`). Such a file is skipped and the game's own texture is used.
+Whether a pack is used at all: `[texpack] before <level>: N textures looked up, M replaced` when a level starts (the
+uploads since the previous level) and `[texpack] at exit: ...` (since the last level). An upload counts when the
+texture could take a replacement (2D, one slice, a format a pack holds, not a render target or a texture the game
+rewrites every frame); M is how many of them a file of the index replaced.
 
 ## Formats
 
@@ -85,6 +89,10 @@ on top, and the range keeps it and the file's last level; a texture the game dra
 level of the game texture's size when drawn smaller, never coarser. Before, the guest's range was kept as it was, so a
 doubled texture lost its last level and one without mips shimmered on its top level. The alpha channel of a replacement of a texture that
 has alpha (cut-outs, glows) must be authored the same way.
+
+A GPU without BC textures (some phones: [plume_backends.md](plume_backends.md), "A GPU without BC textures") reads
+neither `textures-hd/` nor `textures/`: decoded, they would take 16 to 32 times the memory of the disc's textures. The
+log says `[texpack] this GPU has no BC textures: ...`; the dump still works.
 
 ## What is not replaced
 

@@ -1,11 +1,18 @@
 #!/bin/sh
-# Install once per clone: git config core.hooksPath tools/git-hooks
-# Before a push: no game data and no personal information in the tree (tools/leak_scan.py), the identity of the pushed
-# commits, then the quick checks (tools/ci/run.sh --quick: the format, the host tests on macOS, on Linux off a Mac).
+# Install once per clone: python3 -I tools/repos.py setup (this repository and the others it holds as submodules)
+# Before a push: no game data and no personal information in the tree (tools/leak_scan.py), no include of a higher
+# repository (tools/ci/check_layers.py), the identity of the pushed commits (mflr0's former address too, for branches
+# begun with it), then the quick checks (tools/ci/run.sh --quick: the format, the host tests on macOS, on Linux off a Mac).
 # Skip one push with git push --no-verify; the full run is tools/ci/run.sh.
-root=$(git rev-parse --show-toplevel)
-python3 -I "$root/tools/leak_scan.py" || exit 1
+# In a submodule, the checks are those of the forge checkout it stands in.
+root=$(git rev-parse --show-superproject-working-tree)
+[ -n "$root" ] || root=$(git rev-parse --show-toplevel)
+python3 -I "$root/tools/leak_scan.py" --root "$root" || exit 1
+python3 -I "$root/tools/ci/check_layers.py" || exit 1
 bad=$(git log --format='%an <%ae>|%cn <%ce>' origin/main..HEAD 2>/dev/null |
-    grep -v -E '^(mflr0 <mflr0@onionmail\.org>|Suolumi <[^>]+>)\|(mflr0 <mflr0@onionmail\.org>|Suolumi <[^>]+>)$')
+    grep -v -E '^(mflr0 <mflr0@(proton\.me|onionmail\.org)>|Suolumi <[^>]+>)\|(mflr0 <mflr0@(proton\.me|onionmail\.org)>|Suolumi <[^>]+>)$')
 [ -z "$bad" ] || { echo "pre-push: commits by another identity: $bad" >&2; exit 1; }
-exec "$root/tools/ci/run.sh" --quick
+# Git's GIT_DIR and friends would point the tests' scratch repositories at this one.
+unset $(git rev-parse --local-env-vars)
+cd "$root" || exit 1
+exec tools/ci/run.sh --quick

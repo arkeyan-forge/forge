@@ -10,7 +10,7 @@
 #
 #   tools/regress/fsr_framegen.sh [<game>...]     (default: every game whose disc is set)
 #   EXE_DIR=<dir> overrides build-<game>/ (build/ for SSA).
-#   ARKEYAN_FSR_QUALITY=native: also checks the scene is at the frame's own scale ("[upscale] fsr3 native" line).
+#   ARKEYAN_FSR_QUALITY=native: also checks the scene is at the output's own size ("[upscale] fsr3 native" line).
 #
 # Every run is isolated (docs/getting-started/testing.md) under private/runs/fsr_framegen-<game>[...], through
 # ../gamelock.sh when it exists; it kills only its own pids. Exit 0: every check of every game passed.
@@ -45,12 +45,14 @@ framegen_checks() {
         ok "$game: frame generation never failed"
     grep -aq '\[guard\]' "$log" && bad "$game: a [guard] line: $(grep -a '\[guard\]' "$log" | head -1)" || ok "$game: no [guard]"
     if [ "${ARKEYAN_FSR_QUALITY:-}" = native ]; then
-        # "[upscale] fsr3 native: the scene at scale 2, upscaled to the frame's scale 2 (...)": both scales the same.
-        local scales
-        scales=$(grep -a '\[upscale\] fsr3 native: the scene at scale' "$log" | head -1 |
-            sed -n "s/.*scene at scale \([0-9]*\), upscaled to the frame's scale \([0-9]*\).*/\1 \2/p")
-        [ -n "$scales" ] && [ "${scales% *}" = "${scales#* }" ] && ok "$game: native, the scene at the frame's scale (${scales% *})" ||
-            bad "$game: native, the scene not at the frame's scale (${scales:-no '[upscale] fsr3 native' line})"
+        # "[upscale] fsr3 native: the scene at scale 2.32, upscaled to the frame's scale 2 (ratio 1.06, ...)": ratio 1
+        # on the scene's nearer axis, so the width ratio is at most a 1000x600 scene's own stretch (1.067).
+        local ratio
+        ratio=$(grep -a '\[upscale\] fsr3 native: the scene at scale' "$log" | head -1 |
+            sed -n 's/.*(ratio \([0-9.]*\),.*/\1/p')
+        [ -n "$ratio" ] && awk -v r="$ratio" 'BEGIN { exit !(r >= 1 && r <= 1.07) }' &&
+            ok "$game: native, the scene at the output's size (ratio $ratio)" ||
+            bad "$game: native, the scene not at the output's size (${ratio:-no '[upscale] fsr3 native' line})"
     fi
     local n pattern='*gen_*.png'
     [ "${route_mode:-0}" = 1 ] && pattern='*.p[pn][mg]' # the route's own shots (its runs set no snapshot prefix)
@@ -91,7 +93,7 @@ play() {
     esac
     local dir=${EXE_DIR:-$root/build-$game}
     [ $game = ssa ] && dir=${EXE_DIR:-$root/build}
-    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     rm -rf "${R:?}"
     mkdir -p "$R/figures" "$R/save" "$R/data" "$R/shots"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null
@@ -116,7 +118,7 @@ live() {
     local game=$1 secs=$2 press=$3 row=$4
     local R=$root/private/runs/fsr_framegen-$game-live iso=${GIANTS_ISO:-} exe
     local dir=${EXE_DIR:-$root/build-$game}
-    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     rm -rf "${R:?}"
     mkdir -p "$R/figures" "$R/save" "$R/data"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null
@@ -180,7 +182,7 @@ for game in "${games[@]}"; do
     case $game in
         ssa) [ -n "${SSA_ISO:-}" ] && play ssa 100 "$ssa_press" ARKEYAN_LEVEL=level_027 ;;
         giants) [ -n "${GIANTS_ISO:-}" ] && { play giants 100 "$(python3 -I "$root/tools/regress/giants_press.py" 100)"
-            live giants 95 "$(python3 -I "$root/tools/regress/giants_press.py" 95)" 7; } ;;
+            live giants 95 "$(python3 -I "$root/tools/regress/giants_press.py" 95)" 10; } ;;
         swapforce) [ -n "${SWAPFORCE_ISO:-}" ] && play swapforce 90 "$swapforce_press" ARKEYAN_PORTAL_PLACE=new:9 ;;
         trapteam) [ -n "${TRAPTEAM_ISO:-}" ] && route trapteam trapteam_chapters TRAPTEAM_ISO ;;
         superchargers) [ -n "${SUPERCHARGERS_ISO:-}" ] && route superchargers superchargers_lobby SUPERCHARGERS_ISO ;;

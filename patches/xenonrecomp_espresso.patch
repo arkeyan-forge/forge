@@ -1,0 +1,291 @@
+diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
+index d93e689..6b9c39b 100644
+--- a/XenonRecomp/recompiler.cpp
++++ b/XenonRecomp/recompiler.cpp
+@@ -91,6 +91,8 @@ bool Recompiler::LoadConfig(const std::string_view& configFilePath)
+     }
+ 
+     image = Image::ParseImage(file.data(), file.size());
++    if (config.imageSize != 0)
++        image.size = config.imageSize;
+     return true;
+ }
+ 
+@@ -407,6 +409,8 @@ bool Recompiler::Recompile(
+ 
+                 if (targetSymbol != image.symbols.end() && targetSymbol->address == address && targetSymbol->type == Symbol_Function)
+                 {
++                    if (config.espresso)
++                        calledFunctions.insert(targetSymbol->name);
+                     if (!contextOnly && config.nonVolatileRegistersAsLocalVariables && (targetSymbol->name.find("__rest") == 0 || targetSymbol->name.find("__save") == 0))
+                     {
+                         // print nothing
+@@ -652,7 +656,10 @@ bool Recompiler::Recompile(
+         {
+             // The 32-bit index: the game's own bounds check (cmplwi) is 32-bit, and an addi on a negative word leaves
+             // the upper half set, which a 64-bit switch turns into an out-of-table load (undefined behaviour: x86 only).
+-            println("\tswitch ({}.u32) {{", r(switchTable->second.r));
++            if (switchTable->second.table != 0)
++                println("\tswitch (({}.u32 - 0x{:X}) >> 2) {{", ctr(), switchTable->second.table);
++            else
++                println("\tswitch ({}.u32) {{", r(switchTable->second.r));
+ 
+             for (size_t i = 0; i < switchTable->second.labels.size(); i++)
+             {
+@@ -1540,6 +1547,8 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_ORC:
+         println("\t{}.u64 = {}.u64 | ~{}.u64;", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
++        if (strchr(insn.opcode->name, '.'))
++            println("\t{}.compare<int32_t>({}.s32, 0, {});", cr(0), r(insn.operands[0]), xer());
+         break;
+ 
+     case PPC_INST_ORI:
+@@ -3169,12 +3178,26 @@ void Recompiler::Recompile(const std::filesystem::path& headerFilePath)
+ 
+     FindContextFunctions();
+ 
++    auto saveFile = [&]()
++        {
++            if (config.espresso && !out.empty())
++            {
++                std::string head = "#include \"ppc_config.h\"\n#include \"ppc_context.h\"\n\n";
++                for (const std::string& name : calledFunctions)
++                    head += fmt::format("PPC_EXTERN_FUNC({});\n", name);
++                out.insert(0, head + "\n");
++                calledFunctions.clear();
++            }
++            SaveCurrentOutData();
++        };
++
+     for (size_t i = 0; i < functions.size(); i++)
+     {
+         if ((i % 256) == 0)
+         {
+-            SaveCurrentOutData();
+-            println("#include \"ppc_recomp_shared.h\"\n");
++            saveFile();
++            if (!config.espresso)
++                println("#include \"ppc_recomp_shared.h\"\n");
+         }
+ 
+         if ((i % 2048) == 0 || (i == (functions.size() - 1)))
+@@ -3183,7 +3206,7 @@ void Recompiler::Recompile(const std::filesystem::path& headerFilePath)
+         Recompile(functions[i]);
+     }
+ 
+-    SaveCurrentOutData();
++    saveFile();
+ }
+ 
+ void Recompiler::SaveCurrentOutData(const std::string_view& name)
+diff --git a/XenonRecomp/recompiler.h b/XenonRecomp/recompiler.h
+index 285f172..5a9c973 100644
+--- a/XenonRecomp/recompiler.h
++++ b/XenonRecomp/recompiler.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <set>
+ #include <unordered_set>
+ 
+ #include "pch.h"
+@@ -76,6 +77,10 @@ struct Recompiler
+     uint32_t gatherRegisters = 0;
+     uint32_t GatherRegisters(const Function& fn);
+ 
++    // The functions the file being written calls: with `espresso` it declares these alone, not the whole program's
++    // (100,000 declarations took longer to read than most files to compile).
++    std::set<std::string> calledFunctions;
++
+     void Recompile(const std::filesystem::path& headerFilePath);
+ 
+     void SaveCurrentOutData(const std::string_view& name = std::string_view());
+diff --git a/XenonRecomp/recompiler_750cl.inl b/XenonRecomp/recompiler_750cl.inl
+index 0564af3..50f7290 100644
+--- a/XenonRecomp/recompiler_750cl.inl
++++ b/XenonRecomp/recompiler_750cl.inl
+@@ -166,12 +166,13 @@
+             println("\t{} = {}.u32 + {};", ea(), r(ra), offset);
+         else
+             println("\t{} = {};", ea(), offset);
++        const auto gqr = config.espresso && i == 0 ? std::string("0") : fmt::format("ctx.gqr[{}]", i);
+         if (load)
+-            println("\tPPCLoadPaired(base, {}, ctx.gqr[{}], {}, {}, {});", ea(), i, w != 0 ? "true" : "false",
++            println("\tPPCLoadPaired(base, {}, {}, {}, {}, {});", ea(), gqr, w != 0 ? "true" : "false",
+                 PS_HALF(d, 0), PS_HALF(d, 1));
+         else
+-            println("\t{}(base, {}, ctx.gqr[{}], {}, {}, {});",
+-                (gatherRegisters >> ra & 1) != 0 ? "PPC_MM_STORE_PAIRED" : "PPCStorePaired", ea(), i,
++            println("\t{}(base, {}, {}, {}, {}, {});",
++                (gatherRegisters >> ra & 1) != 0 ? "PPC_MM_STORE_PAIRED" : "PPCStorePaired", ea(), gqr,
+                 w != 0 ? "true" : "false", PS_HALF(d, 0), PS_HALF(d, 1));
+         if (update)
+             println("\t{}.u32 = {};", r(ra), ea());
+@@ -188,17 +189,18 @@
+         println("{}.u32) & ~31), 0, 32);", r(insn.operands[1]));
+         break;
+ 
+-    // The GQRs, SPRs 912-919; any other SPR is left to the caller (not translated).
++    // The GQRs, SPRs 912-919, and 896-903 where a program reaches them on the Wii U; any other SPR is left to the caller
++    // (not translated).
+     case PPC_INST_MTSPR:
+-        if (!config.pairedSingles || insn.operands[0] < 912 || insn.operands[0] > 919)
++        if (!config.pairedSingles || insn.operands[0] < 896 || insn.operands[0] > 919 || (insn.operands[0] & 8) != 0)
+             return false;
+-        println("\tctx.gqr[{}] = {}.u32;", insn.operands[0] - 912, r(insn.operands[1]));
++        println("\tctx.gqr[{}] = {}.u32;", insn.operands[0] & 7, r(insn.operands[1]));
+         break;
+ 
+     case PPC_INST_MFSPR:
+-        if (!config.pairedSingles || insn.operands[1] < 912 || insn.operands[1] > 919)
++        if (!config.pairedSingles || insn.operands[1] < 896 || insn.operands[1] > 919 || (insn.operands[1] & 8) != 0)
+             return false;
+-        println("\t{}.u64 = ctx.gqr[{}];", r(insn.operands[0]), insn.operands[1] - 912);
++        println("\t{}.u64 = ctx.gqr[{}];", r(insn.operands[0]), insn.operands[1] & 7);
+         break;
+ 
+     // lmw, stmw rT, d(rA): rT to r31, a word each, as the 750CL's compilers save and restore registers.
+@@ -298,4 +300,97 @@
+     case PPC_INST_DCBI:
+         break;
+ 
++    // Forms the Wii U's compiler emits, for any 750CL.
++
++    // A conditional call: the link register is set whether it is taken or not.
++    case PPC_INST_BEQL:
++    case PPC_INST_BNEL:
++    case PPC_INST_BGTL:
++    case PPC_INST_BLEL:
++    case PPC_INST_BLTL:
++    case PPC_INST_BGEL:
++    {
++        if (!config.pairedSingles)
++            return false;
++        const int id = insn.opcode->id;
++        const bool not_ = id == PPC_INST_BNEL || id == PPC_INST_BLEL || id == PPC_INST_BGEL;
++        const char* bit = id == PPC_INST_BEQL || id == PPC_INST_BNEL ? "eq"
++            : id == PPC_INST_BGTL || id == PPC_INST_BLEL             ? "gt"
++                                                                     : "lt";
++        if (!config.skipLr)
++            println("\tctx.lr = 0x{:X};", base + 4);
++        println("\tif ({}{}.{}) {{", not_ ? "!" : "", cr(insn.operands[0]), bit);
++        printFunctionCall(insn.operands[1]);
++        println("\t}}");
++        csrState = CSRState::Unknown; // the call could change it
++        break;
++    }
++
++    // lswi, stswi rT, rA, n: n bytes, four a register from rT on (after r31, r0), a last word's missing bytes zero.
++    case PPC_INST_LSWI:
++    case PPC_INST_STSWI:
++    {
++        if (!config.pairedSingles)
++            return false;
++        const bool load = insn.opcode->id == PPC_INST_LSWI;
++        println("\t{} = {};", ea(), insn.operands[1] != 0 ? r(insn.operands[1]) + ".u32" : std::string("0"));
++        const uint32_t bytes = insn.operands[2];
++        for (uint32_t at = 0; at < bytes; at += 4)
++        {
++            const auto reg = r((insn.operands[0] + at / 4) % 32);
++            if (bytes - at >= 4)
++            {
++                if (load)
++                    println("\t{}.u64 = PPC_LOAD_U32({} + {});", reg, ea(), at);
++                else
++                    println("\tPPC_STORE_U32({} + {}, {}.u32);", ea(), at, reg);
++                continue;
++            }
++            if (load)
++                println("\t{}.u64 = 0;", reg);
++            for (uint32_t i = 0; i < bytes - at; i++)
++                if (load)
++                    println("\t{}.u64 |= uint32_t(PPC_LOAD_U8({} + {})) << {};", reg, ea(), at + i, 24 - i * 8);
++                else
++                    println("\tPPC_STORE_U8({} + {}, uint8_t({}.u32 >> {}));", ea(), at + i, reg, 24 - i * 8);
++        }
++        break;
++    }
++
++    case PPC_INST_LHAUX:
++        if (!config.pairedSingles)
++            return false;
++        println("\t{} = {}.u32 + {}.u32;", ea(), r(insn.operands[1]), r(insn.operands[2]));
++        println("\t{}.s64 = int16_t(PPC_LOAD_U16({}));", r(insn.operands[0]), ea());
++        println("\t{}.u32 = {};", r(insn.operands[1]), ea());
++        break;
++
++    case PPC_INST_STFDUX:
++        if (!config.pairedSingles)
++            return false;
++        printSetFlushMode(false);
++        println("\t{} = {}.u32 + {}.u32;", ea(), r(insn.operands[1]), r(insn.operands[2]));
++        println("\tPPC_STORE_U64({}, {}.u64);", ea(), f(insn.operands[0]));
++        println("\t{}.u32 = {};", r(insn.operands[1]), ea());
++        break;
++
++    case PPC_INST_SUBFME:
++        if (!config.pairedSingles)
++            return false;
++        println("\t{}.u8 = ~{}.u32 != 0 || {}.ca;", temp(), r(insn.operands[1]), xer());
++        println("\t{}.u64 = ~{}.u64 + {}.ca - 1;", r(insn.operands[0]), r(insn.operands[1]), xer());
++        println("\t{}.ca = {}.u8;", xer(), temp());
++        if (strchr(insn.opcode->name, '.'))
++            println("\t{}.compare<int32_t>({}.s32, 0, {});", cr(0), r(insn.operands[0]), xer());
++        break;
++
++    case PPC_INST_TRAP:
++    case PPC_INST_TW:
++        if (!config.espresso)
++            return false;
++        println("#ifdef PPC_TRAP");
++        println("\tPPC_TRAP(0x{:X});", base);
++        println("#endif");
++        break;
++
+ #undef PS_HALF
+diff --git a/XenonRecomp/recompiler_config.cpp b/XenonRecomp/recompiler_config.cpp
+index e6a6f82..a142bdb 100644
+--- a/XenonRecomp/recompiler_config.cpp
++++ b/XenonRecomp/recompiler_config.cpp
+@@ -28,6 +28,8 @@ void RecompilerConfig::Load(const std::string_view& configFilePath)
+         nonVolatileRegistersAsLocalVariables = main["non_volatile_as_local"].value_or(false);
+         pairedSingles = main["paired_singles"].value_or(false);
+         writeGatherPipe = main["write_gather_pipe"].value_or(0u);
++        imageSize = main["image_size"].value_or(0u);
++        espresso = main["espresso"].value_or(false);
+ 
+         restGpr14Address = main["restgprlr_14_address"].value_or(0u);
+         saveGpr14Address = main["savegprlr_14_address"].value_or(0u);
+@@ -91,6 +93,7 @@ void RecompilerConfig::Load(const std::string_view& configFilePath)
+                     auto& table = *entry.as_table();
+                     RecompilerSwitchTable switchTable;
+                     switchTable.r = *table["r"].value<uint32_t>();
++                    switchTable.table = table["table"].value_or(0u);
+                     for (auto& label : *table["labels"].as_array())
+                     {
+                         switchTable.labels.push_back(*label.value<uint32_t>());
+diff --git a/XenonRecomp/recompiler_config.h b/XenonRecomp/recompiler_config.h
+index 21b6117..20e7660 100644
+--- a/XenonRecomp/recompiler_config.h
++++ b/XenonRecomp/recompiler_config.h
+@@ -4,6 +4,8 @@
+ struct RecompilerSwitchTable
+ {
+     uint32_t r;
++    // A jump into a table of branches at this address (the Wii U's compiler): the case is (ctr - table) / 4, r unused.
++    uint32_t table = 0;
+     std::vector<uint32_t> labels;
+ };
+ 
+@@ -45,6 +47,11 @@ struct RecompilerConfig
+     // The write-gather pipe's address (the Wii's 0xCC008000), 0 for none: the stores through a register a function
+     // points at it are translated as PPC_MM_STORE_* (and PPC_MM_STORE_PAIRED), which the host routes to its FIFO.
+     uint32_t writeGatherPipe = 0;
++    // PPC_IMAGE_SIZE, when the function table must not follow the file's own size; 0: it does.
++    uint32_t imageSize = 0;
++    // The Wii U's processor, with paired_singles: GQR0 stays 0 as its system leaves it (plain floats, read as a
++    // constant), and a trap that always fires (an assertion) calls PPC_TRAP(address) where the host defines it.
++    bool espresso = false;
+     uint32_t restGpr14Address = 0;
+     uint32_t saveGpr14Address = 0;
+     uint32_t restFpr14Address = 0;

@@ -2,9 +2,9 @@
 
 > **Purpose:** how are guest threads, dispatcher objects, waits, APCs, critical sections, time and fences implemented? · **Status:** current (2026-11-11) · **Tags:** [Xbox] [Lux] [SSA]
 
-Code: [`thread.{h,cpp}`](../../../runtime/thread.cpp), [`kernel/threads.cpp`](../../../runtime/kernel/threads.cpp),
-[`kernel/sync.cpp`](../../../runtime/kernel/sync.cpp), [`kernel/objects.{h,cpp}`](../../../runtime/kernel/objects.cpp),
-[`kernel/system.cpp`](../../../runtime/kernel/system.cpp), [`kernel/overlapped.cpp`](../../../runtime/kernel/overlapped.cpp).
+Code: [`thread.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/thread.cpp), [`kernel/threads.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/threads.cpp),
+[`kernel/sync.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/sync.cpp), [`kernel/objects.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/objects.cpp),
+[`kernel/system.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/system.cpp), [`kernel/overlapped.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/overlapped.cpp).
 Class: all **[Xbox]** unless marked **[Lux]** (the way the engine uses it) or **[SSA]**.
 
 ## Guest calling convention (XenonRecomp output)
@@ -17,8 +17,8 @@ Class: all **[Xbox]** unless marked **[Lux]** (the way the engine uses it) or **
 - Hooking: generated functions are weak. `PPC_FUNC(sub_82xxxxxx)` overrides one; call the original through
   `PPC_FUNC_IMPL(__imp__sub_X); __imp__sub_X(ctx, base);`. No `midasm_hook` is used anywhere: every hook is a whole-function
   override ([hook inventory](../../tools/toolchain/sigmatch.md)).
-- `r13` is the **PCR** pointer; `r1` the guest stack; `ctx.lr`/`ctx.ctr` hold the link/count registers (the "Indirect
-  call to unrecompiled guest code (ctr=.. lr=..)" message prints them).
+- `r13` is the **PCR** pointer; `r1` the guest stack; `ctx.lr`/`ctx.ctr` hold the link/count registers (the `[guard]`
+  lines print the target and `lr`).
 
 ## Thread model
 
@@ -31,7 +31,7 @@ Class: all **[Xbox]** unless marked **[Lux]** (the way the engine uses it) or **
 | Guest stack | `SystemAlloc(stackSize, 0x1000)`, size from `ExCreateThread` (min 0x4000) or the XEX default (0x40000) |
 | Reuse | `SystemAlloc` never frees (about 1000 stacks filled it): an ending thread gives its PCR, KTHREAD, TLS and stack back (`GiveBackBlocks`, under `g_kernelLock` with the exit), and a new thread of the same stack size takes them, zeroed, once 8 others of that size have ended after them (`QuarantinedBlocks`: a title may still wait on the KTHREAD of a thread that just ended). `ArkeyanGuestThreadTest`: 2000 create/exit cycles at 256 KB |
 | Start | `xapiStartup(start, context)` when given (XAPI's thread entry), else `start(context)`; suspended threads wait on `g_kernelSignal` for `suspendCount == 0` |
-| Host calls into the guest | `CallGuest(ctx, target)` (`indirect_call_guard.cpp`) for every guest address host code calls: thread starts, APCs, the graphics interrupt and audio callbacks. The indirect-call guard's range test: a target outside the code (or misaligned) is logged once (`[guard] host call to 0x... refused`) and not called, r3 = 0; unchecked, the function table read there gave a garbage host pc (SIGBUS) |
+| Host calls into the guest | `CallGuest(ctx, target)` (`indirect_call_guard.cpp`) for every guest address host code calls: thread starts, APCs, the graphics interrupt and audio callbacks. The indirect-call guard's range test: a target outside the code (or misaligned) is logged once (`[guard] host call to 0x... refused`) and not called, r3 = 0 (strict mode: the game stops, [debugging.md](../../porting/debugging.md)); unchecked, the function table read there gave a garbage host pc (SIGBUS) |
 | Exit | normal return, or `ExTerminateThread` -> C++ exception `ThreadExit` caught at the entry; then `exited = true` (the thread object becomes signalled) |
 | Host-driven threads | `StartHostDrivenThread(body, cpu)`: a thread with a guest context that *calls into the guest*: the graphics interrupt thread and the audio driver thread |
 | Main thread | `CreateGuestThread(entryPoint, ...)`; the host's main thread owns the window and input (macOS requires it) |
@@ -102,9 +102,29 @@ The decision is `kernel/yield_backoff.h` (`ArkeyanYieldBackOffTest`, a fake cloc
 above took it for a spin from the 33rd tile on, so each job slept ~350 x 200 us and took **~115 ms instead of ~2.7 ms**:
 the tile classes reached the screen 3 to 7 frames late, and on Windows, where a 200 us sleep lasts about 1 ms or more, far
 later. A gap threshold cannot tell the two apart on every CPU, so the hook that knows the job says so:
-`kernel::WorkingThreadScope` around the call (`engines/lux/light_tiles.cpp`) keeps that thread's yields plain while it
+`kernel::WorkingThreadScope` around the call (`games/spyros-adventure/lux/light_tiles.cpp`) keeps that thread's yields plain while it
 lives. The polling loops keep their back-off. Found with `sample` on the job's thread: 97 % in
 `KeDelayExecutionThread`'s `sleep_for`. Effect on the picture: [plume_backends.md](../gpu/plume_backends.md).
+
+**A spin on a hint gives its processor away** (2026-12-30) [SSA] [V]: XenonRecomp turns `db16cyc`, the console's "I am
+spinning" hint, into `ppc_spin_hint` (`platform/timebase.cpp`). Offline it did nothing: SSA's sound mixing thread
+(`sub_82520638`, which waits so for its worker) burned a fifth of a processor, at a raised priority, and on two hardware
+threads took it from the thread it waited for. Now the hint pauses the processor, and a wait past 20 us yields at each
+turn (`platform/spin_wait.h`, `ArkeyanSpinWaitTest`). Measured in Perilous Pastures, switched on
+and off within one run. On two hardware threads (limit 60, 27 pairs): **the 95th percentile frame falls from 44 to
+38 ms** (paired -10.3 ms, 95 % interval -14.2 to -7.1), 30.7 to 31.8 FPS (paired +1.4, +0.9 to +1.9), the median
+unchanged. An earlier run there, limit 30 and at about 18 FPS (12 pairs), gave more: a quarter less processor time a
+frame. On all cores (22 pairs) nothing moves: +0.2 FPS (-0.9 to +1.4), 95th percentile +0.3 ms (-0.4 to +1.0). No sound
+underrun in any of them. The five later games have a newer XAudio, which waits on an event there: in Swap
+Force the hint comes 34 times a frame and never lasts 20 us. Online nothing
+changes: the scheduler takes the hint, and these 20 us, which are real time, are not counted.
+
+**A timed wait sleeps to its deadline** (2026-12-29) [Xbox] [V]: libc++ on Windows cuts the time left of
+`condition_variable::wait_until` to whole milliseconds, and a wait of 0 ms comes back at once. `WaitForObjects` then
+looped until the deadline: the last millisecond of every timed wait was a busy loop (196 turns a millisecond in
+`ArkeyanTimedWaitTest`), and an Alchemy job worker, which waits 1 ms at a time, kept a whole core busy.
+`kernel::SleepUntil` (`kernel/timed_wait.h`) rounds up instead, on desktop Windows only (macOS and Linux wait to the
+nanosecond; UWP's 15.6 ms tick would make a 1 ms wait 15 times too long). A signal still wakes the thread at once.
 
 ## Time
 
@@ -124,4 +144,5 @@ XenonRecomp emitted **nothing** for `lwsync`, `sync`, `eieio`. The title's spin 
 store a weakly ordered CPU (ARM64) may publish before the critical section's stores, so the next owner read stale free
 lists: rare heap corruption (1 run in 10-94) in the heap coalesce `sub_828A2360`. Fix in `patches/xenonrecomp.patch`:
 `lwsync` -> acquire-release fence, `sync` -> seq-cst fence, `eieio` -> release fence (1773 sites in SSA's `private/ssa/ppc/`).
-`stwcx.`/`ldarx.` are translated as seq-cst CAS. See [toolchain/xenonrecomp.md](../../tools/toolchain/xenonrecomp.md).
+`stwcx.`/`stdcx.` are translated as seq-cst CAS; `lwarx`/`ldarx` as `volatile` loads (a plain one was hoisted out of a
+wait loop: a hang). See [toolchain/xenonrecomp.md](../../tools/toolchain/xenonrecomp.md).

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- extractNativeLibs: the programs must be files in the native library folder, not inside the APK. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.arkeyan.toolchaintest"
+    android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+    <application android:label="Arkeyan toolchain test" android:extractNativeLibs="true" android:debuggable="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

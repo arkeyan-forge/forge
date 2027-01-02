@@ -6,7 +6,7 @@ All six games have been played on macOS. Performance findings: [renderer_threads
 
 ## Build
 ```
-tools/prepare_game.sh "<disc>.iso"          # host tools, xexdump, private/ssa/ppc/, shader cache (AIR+SPIR-V+DXIL), ~3-5 min
+tools/prepare_game.sh "<disc>.iso"          # host tools, xexdump, private/ssa/ppc/, shader cache (Metal text+SPIR-V+DXIL), ~3-5 min
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo [-DARKEYAN_PPC_LIBRARY=<libArkeyanRecompLib.a>]
 ninja -C build ArkeyanRuntime
 ```
@@ -25,8 +25,8 @@ Post-build: ad-hoc `codesign --force --sign - --timestamp=none`, and `"build/Ark
 the bundle's binary** (so scripts keep working).
 
 Ad-hoc signatures change with every rebuild: macOS may ask for folder access again. Distribution builds:
-`-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0` (or 13.0) for `ArkeyanRecompLib` and SDL alike. The player's compiler is Xcode's
-clang plus `metal` (Arkeyan-Builder, [../../tools/arkeyan-builder.md](../../tools/arkeyan-builder.md)).
+`-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0` (or 13.0) for `ArkeyanRecompLib` and SDL alike. A player's Mac needs
+no Xcode: Arkeyan-Builder downloads its compiler ([../../tools/arkeyan-builder.md](../../tools/arkeyan-builder.md#macos-the-compiler)).
 
 ## Launching and choosing the disc
 `"Skylanders Spyro's Adventure" <iso>`; a command-line path is **not saved** (test runs never change the player's choice).

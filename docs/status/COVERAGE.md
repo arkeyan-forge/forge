@@ -180,16 +180,16 @@ The catalogue and the run: [STATUS.md](STATUS.md) (tools/regress/coverage_all.sh
 
 **elemental zones**
 
-- 2015/ezones/airzone/airzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/darkzone/darkzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/deathzone/deathzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/earthzone/earthzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/firezone/firezone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/lifezone/lifezone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/lightzone/lightzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/magiczone/magiczone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/techzone/techzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/waterzone/waterzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/airzone/airzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/darkzone/darkzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/deathzone/deathzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/earthzone/earthzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/firezone/firezone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/lifezone/lifezone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/lightzone/lightzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/magiczone/magiczone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/techzone/techzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
+- 2015/ezones/waterzone/waterzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): the game loads the zone beside the Academy, whose package it needs, and never alone; the drive through its gate is not scripted)
 
 **online**
 

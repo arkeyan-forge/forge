@@ -10,13 +10,13 @@ tools/ci/check_names.py .
 tools/ci/check_names_test.py .
 CHANGELOG.md .
 docs/releases/* .
-games/*/docs/history.md .
-games/giants/docs/research.md GiantsRecomp, SSARecomp
+games/*/*/docs/history.md .
+games/giants/giants/docs/research.md GiantsRecomp, SSARecomp
 docs/porting/prior_art.md .
 * tsapZ/SSARecomp|SSARecomp contributors
 
 # Data folders, logs and work files that installs, the migration and the tests' isolation depend on
-runtime/host/collection/datadir* .
+common/host/collection/datadir* .
 docs/getting-started/platforms/data_folders.md .
 * skylauncher-game(\.prev)?\.log|\.skylauncher-update|SSARecomp(\.prev)?\.log|ssabuild-work|ssabuild-ready\.txt
 * Skylanders,SSARecomp,Skylauncher|Skylanders SSARecomp Skylauncher|`Skylanders`, `SSARecomp`,? (and )?`Skylauncher`

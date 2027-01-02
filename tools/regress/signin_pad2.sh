@@ -13,7 +13,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; seconds=${3:-150}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <game id> <disc image> [seconds]" >&2; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <game id> <disc image> [seconds]" >&2; exit 2; }
 # The presses: A on the second pad every 2 s from the title (Start too in SSA, whose title wants it; Y too in
 # Imaginators, whose licence wants it). The portal: Eruptor, or in SuperChargers its lobby test's Skylander and vehicle.
 place=new:9

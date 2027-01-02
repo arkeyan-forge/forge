@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The SSA story tour ([Lux] [SSA]; games/ssa/docs/history.md, "Story tour"): every story level of the disc, chapter by
+# The SSA story tour ([Lux] [SSA]; games/spyros-adventure/ssa/docs/history.md, "Story tour"): every story level of the disc, chapter by
 # chapter (the 22 chapters, Lair of Kaos' second part level_010b, the 4 adventure packs), in a headless, silent, isolated
 # run that starts a new game and plays there with ARKEYAN_LEVEL (level_027's files are read from the level's): the menus,
 # B through the level's opening cutscene, then from 62 s walking, attacking, jumping and the pause menu

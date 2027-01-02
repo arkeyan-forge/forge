@@ -1,6 +1,6 @@
 # plume (github.com/renderbag/plume, MIT), the render hardware interface under runtime/gpu. Built here instead of with
 # its own CMakeLists so each platform compiles only its backends (Metal on Apple, D3D12 + Vulkan on Windows, Vulkan
-# through SDL3 elsewhere) and so it does not set CMAKE_OSX_DEPLOYMENT_TARGET for the whole project.
+# through SDL3 elsewhere, Vulkan on the window's ANativeWindow on Android) and so it does not set CMAKE_OSX_DEPLOYMENT_TARGET for the whole project.
 set(PLUME_DIR ${CMAKE_CURRENT_LIST_DIR}/plume)
 set(PLUME_VULKAN_INCLUDES
     ${PLUME_DIR}/contrib/volk
@@ -43,6 +43,11 @@ elseif(WIN32)
     if(MINGW)
         target_include_directories(plume PRIVATE ${CMAKE_SOURCE_DIR}/cmake/mingw)
     endif()
+elseif(ANDROID)
+    # plume makes the surface from the ANativeWindow SDL's activity gives (gpu.cpp, GetRenderWindow).
+    add_library(plume STATIC ${PLUME_DIR}/plume_vulkan.cpp)
+    target_include_directories(plume PUBLIC ${PLUME_VULKAN_INCLUDES})
+    target_link_libraries(plume PUBLIC SDL3::Headers android)
 else()
     add_library(plume STATIC ${PLUME_DIR}/plume_vulkan.cpp)
     target_include_directories(plume PUBLIC ${PLUME_VULKAN_INCLUDES})

@@ -49,4 +49,4 @@ Being responsible does not mean being punished for every mistake:
 
 The owner moderates: a message or a contribution that breaks these rules can be edited or removed, and its author warned,
 then blocked from the project. To report a problem, contact the owner privately on the
-[Discord](https://discord.gg/UMQY4SAS3F), rather than in a public thread.
+[Discord](https://discord.gg/ZUvxZyydnp), rather than in a public thread.

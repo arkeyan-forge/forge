@@ -8,7 +8,7 @@ one row per fix, the detail stays in the canonical page it links. Next games: Tr
 (last section).
 
 How to read a row. **Where**: *runtime* = shared host code every game gets for free (check it, do not redo it);
-*engine* = Lux or Alchemy code, expect it in the engine's other games at other addresses; *game* = `games/<id>/`, re-found
+*engine* = Lux or Alchemy code, expect it in the engine's other games at other addresses; *game* = `games/*/<id>/`, re-found
 per game (rule zero: never reuse an address). **Games**: SSA / Giants / Swap Force (SF), ✅ has it, ❌ not done or not
 proved, n/a does not apply. The proof of a row is a run or a test ([parity.md](../porting/game_template/parity.md) rule:
 a row is ✅ only with one). Sources: [problem_catalogue.md](../porting/problem_catalogue.md),
@@ -20,16 +20,16 @@ a row is ✅ only with one). Sources: [problem_catalogue.md](../porting/problem_
 |---|---|---|---|---|
 | Rare crash at the first menus, ARM64 only | real fences for `lwsync/sync/eieio` (D1) | runtime: `patches/xenonrecomp.patch` | `tools/test_all.sh` soaks | ✅ ✅ ✅ |
 | Crash on x64 only (Windows, Wine) | divides by 0 / INT_MIN/-1 as ARM64; jump tables switch on the 32-bit index (Giants faulted at start) | runtime: same patch | Windows kit run under Wine | ✅ ✅ ✅ |
-| "Indirect call to unrecompiled guest code" at a menu | packed leaf functions without `.pdata`: `packed_leaves` pass; function starts cross-checked with `.pdata` [?] | tools: `find_switch_tables.py`, `games/<id>/config` | log has no such line | ✅ ✅ ✅ |
+| "Indirect call to unrecompiled guest code" at a menu | packed leaf functions without `.pdata`: `packed_leaves` pass; function starts cross-checked with `.pdata` [?] | tools: `find_switch_tables.py`, `games/*/<id>/config` | log has no such line | ✅ ✅ ✅ |
 | Long wait after START, empty save names, wrong country, silent music | stubs that "succeed" without writing outputs (D5): XNet offline, real XConfig, `vsprintf`, TIME_FIELDS, XMP answers "title has control" (D9, system version 2.0.17559) | runtime: `kernel/` ([stubs.md](../runtime/xbox360/stubs.md)) | grep `[stub]` on every new screen | ✅ ✅ ✅ |
 | "Save content is damaged" on a new game | a missing save gives `ERROR_PATH_NOT_FOUND` from `XamContentGetCreator`; content probes `flags 0x13 -> 3` are normal (D38) | runtime `kernel/xam_content.cpp` ([xam_content_saves.md](../runtime/xbox360/xam_content_saves.md)) | new game from empty `ARKEYAN_SAVE_DIR` | ✅ ✅ ✅ |
 | Achievement check crashes / hangs | enumerator that enumerates nothing | runtime `kernel/xam_achievements.cpp` | title reaches the menu | ✅ ✅ ✅ |
-| Game stops at the save slots under load | a race in the game's own save tasks (the start clears a byte the worker sets last): hook the poll | game: `games/swapforce/save_tasks.cpp` | zone tour, 195 runs | n/a (not seen) n/a (not seen) ✅ |
+| Game stops at the save slots under load | a race in the game's own save tasks (the start clears a byte the worker sets last): hook the poll | game: `games/swap-force/swapforce/save_tasks.cpp` | zone tour, 195 runs | n/a (not seen) n/a (not seen) ✅ |
 | Quit crashes, report cut short (D28) | `_Exit` at once on quit | runtime `main.cpp` | quit from a run, log complete | ✅ ✅ ✅ |
 | Save lost on a crash or power loss | atomic writes (`.savetmp`, fsync, rename), backups before each overwrite, restore from the launcher | runtime `kernel/files.cpp` ([settings.md](../getting-started/settings.md) "Saves and their backups") | `ArkeyanSavesTest`; `.savetmp` absent after a run | ✅ ✅ ✅ (a kill mid-save proved on none but SSA's tests [?]) |
-| Heap or render crash 1 run in 40 | guards that log and skip (`[heap]`, `[guard]`); ship them on day one, do not hunt more than an hour | engine Lux: `engines/lux/patches.cpp`, `indirect_call_guard.cpp` | log lines | ✅ n/a n/a |
+| Heap or render crash 1 run in 40 | guards that log and skip (`[heap]`, `[guard]`); ship them on day one, do not hunt more than an hour | engine Lux: `games/spyros-adventure/lux/patches.cpp`, `indirect_call_guard.cpp` | log lines | ✅ n/a n/a |
 | Rare start crash after the first movies | buffer cache takes the producer lock (D-class race with the main-thread present) | runtime `gpu/buffer_cache.cpp` | `ArkeyanRecompGpuTest` "producers" | ✅ ✅ ✅ |
-| Data in the wrong folder | the game's own folder name (`GameFolderName`: `SwapForce/`), one data root, window title "name + version" | runtime + `games/<id>/game.txt` | `ArkeyanDatadirTest`, `kit_isolation.sh` | ✅ ✅ ✅ |
+| Data in the wrong folder | the game's own folder name (`GameFolderName`: `SwapForce/`), one data root, window title "name + version" | runtime + `games/*/<id>/game.txt` | `ArkeyanDatadirTest`, `kit_isolation.sh` | ✅ ✅ ✅ |
 
 ## 2. Rendering and resolution scale
 Day-1 renderer bugs are in the catalogue ([problem_catalogue.md](../porting/problem_catalogue.md), "GPU"); this table is
@@ -48,7 +48,7 @@ what is left once the scene draws.
 | Light passes break at scale 2 | rebuild the shader cache after any XenosRecomp patch change | `tools/shaders/build_cache.sh`, Arkeyan-Builder | cache rebuilt, shot | ✅ ✅ ✅ |
 | Blurry textures, green lava | anisotropy only for textures with mipmaps | runtime `SamplerFor` | SF lava shot | ✅ ✅ ✅ |
 | Decals depth-fight the surface under them: patches shimmer from frame to frame (Swap Force's lava canyon and crystal tunnel) | the polygon offset (`PA_SU_POLY_OFFSET_*`) as the pipeline's depth bias, times the resolution scale | runtime `d3d/render.cpp` (`PrepareDraw`) | `ARKEYAN_DUMP_FRAME`: `[dump]` lines with `sumode` bits 11-13; `analyze.py shimmer` on consecutive frames (harness) | ✅ ✅ ✅ (SSA's `level_027` and Giants' harness runs never ask for it; SF's tutorial and `brn2` do) |
-| Stretched 3D (SF draws 1040x620 and stretches) | full-resolution scene by default, `original_resolution=1` keeps the console's | game `games/swapforce/ultrawide.cpp`, adapter `fullScene` | log `[settings]`; shot | n/a n/a ✅ |
+| Stretched 3D (SF draws 1040x620 and stretches) | full-resolution scene by default, `original_resolution=1` keeps the console's | game `games/swap-force/swapforce/ultrawide.cpp`, adapter `fullScene` | log `[settings]`; shot | n/a n/a ✅ |
 | Frontend broken in two tiles | `ExpandTiledTargets` for predicated tiling | game adapter | title shot | n/a ✅ n/a ([?] SF) |
 | An Alchemy shader never translates | the game builds shaders itself: hook `D3DVertexShader_Init` / `D3DPixelShader_Init`; extract from the IGA with Arkeyan-Builder; run-time shaders (Bink 2) dumped with `ARKEYAN_DUMP_SHADERS` | game + `tools/arkeyan-builder/igz_shaders.cpp` | cache count equals the disc's (SSA 1122, Giants 4443, SF 1074 containers) | ✅ ✅ ✅ |
 | 1D-texture pixel shader draws nothing | 1D fetch in XenosRecomp | runtime patch | Giants menu shot | n/a ✅ n/a |
@@ -76,7 +76,7 @@ Inventory with numbers: [renderer_threads.md](../runtime/gpu/renderer_threads.md
 
 | Symptom | Fix | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
-| Hitch at each new level or figure (a pipeline built at draw time, 20-67 ms on cold Metal) | pipeline list built by 4 threads during the intro movies, per-player `pipelines.bin`, and a **baseline** built into the executable from a tour, waited for at the loading open | runtime `gpu/draw.cpp`; trigger in `kernel/files.cpp` per game; `games/<id>/pipelines/baseline.zst`, `tools/pipelines/tour*.sh` ([pipeline_cache.md](../runtime/gpu/pipeline_cache.md)) | draw-time builds per level (log `[gpu] loading ...`): target 0-7 | 1570 / 2363 / 738 |
+| Hitch at each new level or figure (a pipeline built at draw time, 20-67 ms on cold Metal) | pipeline list built by 4 threads during the intro movies, per-player `pipelines.bin`, and a **baseline** built into the executable from a tour, waited for at the loading open | runtime `gpu/draw.cpp`; trigger in `kernel/files.cpp` per game; `games/*/<id>/pipelines/baseline.zst`, `tools/pipelines/tour*.sh` ([pipeline_cache.md](../runtime/gpu/pipeline_cache.md)) | draw-time builds per level (log `[gpu] loading ...`): target 0-7 | 1570 / 2363 / 738 |
 | Baseline misses a figure no tour used | tour with several figures (one of each kind the game sells), `TOUR_FIGURE`, `merge_lists.py`; re-run `cmake` after adding the file | tools | a figure no tour used builds 1-6 per level | ✅ ✅ ✅ (SF: 11 of 16 swappers untoured) |
 | Level load 3-9 s | **host decompression**: Lux zlib `inflate` (`inflate.cpp`, miniz on Windows), Alchemy LZMA decoder loop (`engines/alchemy/lzma.cpp`). Find the decoder on day 1 (error strings, sigmatch) | engine | `tools/perf/load_times.py` | 3.4 -> 0.4 s / 1.7-2.3 -> 1.0-1.2 s / 5.6-8.7 -> 4.9-5.3 s |
 | Render thread saturated | GPU thread (record and submit), texture threads (up to 4), chunked submission, bind framebuffer / root signature only on change, buffer cache keyed by the **range read** (not address+size, D18), constants deduplicated, sampler slots hashed, `PhysicalToGuest` per-thread cache | runtime `gpu/` | `[perf]` lines, `ARKEYAN_FRAME_TIMES` + `tools/perf/frames.py` | ✅ ✅ ✅ |
@@ -85,7 +85,7 @@ Inventory with numbers: [renderer_threads.md](../runtime/gpu/renderer_threads.md
 | GPU wait at present 25 % of the thread | **one frame in flight**: Present waits for the frame before; full waits only for texture release, readbacks, resize, shutdown. Two in flight was tried and dropped (freed buffers the GPU still read) | runtime `gpu/` | wait 8-12 -> 3-5 ms | ✅ ✅ ✅ |
 | 30 -> 21 fps nobody noticed | inherited shadows walked per register; walk dirty groups only. Keep a frame-time number in every merge | runtime `d3d/ring.cpp` | `tools/perf/level_run.sh` before and after | ✅ n/a n/a |
 | Kernel wake storms (27 % in `NtReleaseSemaphore`) | one condition variable per waiting thread; `sched_yield` back-off after 32 yields | runtime `kernel/` | `tools/perf/thread_cpu.py` | ✅ ✅ ✅ |
-| Render thread spins on its last swap | turn the spin into a wait (13.8 -> 9.5 ms of CPU at 30 fps); Trap Team's line inlines it: a mid-instruction hook (`engines/alchemy/swap_wait.cpp`, named in the game's config; find it by `lwz r9,16976(r11)` in a loop) | game `games/swapforce/swap_wait.cpp` | `tools/perf/swapforce_run.sh` | n/a (no such spin) n/a (not seen) ✅ |
+| Render thread spins on its last swap | turn the spin into a wait (13.8 -> 9.5 ms of CPU at 30 fps); Trap Team's line inlines it: a mid-instruction hook (`engines/alchemy/swap_wait.cpp`, named in the game's config; find it by `lwz r9,16976(r11)` in a loop) | game `games/swap-force/swapforce/swap_wait.cpp` | `tools/perf/swapforce_run.sh` | n/a (no such spin) n/a (not seen) ✅ |
 | Slower after a "regression" that was not one | `sample` inside the window, machine load; `giants_run.sh` prints the load. Compare under the same load | tools | `tools/perf/giants_run.sh` | - |
 | Slow first install | incremental second shader pass, parallel compression, game updates redo only what changed (hashes) | Arkeyan-Builder, XenosRecomp | kit install time | ✅ ✅ ✅ |
 
@@ -99,8 +99,8 @@ The engines step by **measured** time, so 60 needs no game patch if the vblank s
 | Frames 25-41 ms apart with 9 ms of work | the interrupt thread asks for real-time scheduling (macOS); a late frame is shown at once | runtime `kernel/video.cpp`, `PlatformSetThreadTimingCritical` | `ARKEYAN_VBLANK_LOG=1`: p99 33 ms | ✅ ✅ ✅ |
 | The 60 FPS option does nothing | the game's interval: SSA and SF ask for 2 (limit 60 lifts it to 1); Giants presents at every blank (limit 30 shows every second frame); **SF paces itself by the interval it reads from its device**, so the runtime writes 1 there before each swap | game flags: `presentsAtEveryBlank`, `presentIntervalPacesGame` | `fps_limit=60` run: 60.0 fps and the game's clock at 1.00 game second per wall second | ✅ ✅ ✅ (SF 52-56 fps, its own work) |
 | Machine too slow for 60: uneven 40-50 fps, "epileptic" lava and crystals | **steady-30 fallback**: at 60, when 3 of the last 30 frames miss their blank, frames are shown every 2 blanks; 60 returns after 10 s that fit (doubling on a quick relapse); a Toy Box toast says "30 FPS: 60 not held" once per run | runtime `HalfRate` in `kernel/video.cpp`, `ToyboxNotice` | median gap 33.3 ms std < 4 ms on a loaded Mac; message once | ✅ ✅ ✅ |
-| Long fall respawns the player at 60 (stuck-falling check counts distance per frame) | scale the distance threshold by 30/fps | game `games/swapforce/fall_check.cpp` | scripted long fall at 60 and 120: **not made yet** | ❌ [?] ❌ [?] 🔧 (hook runs, `[fall]` line) |
-| A pickup flying to a fast player is never collected at 60 (each frame reaches `radius + speed x dt`) | raise the collect radius for the call by `speed x (1/30 - dt)` | game `games/swapforce/collect_catch.cpp` | Woodlands Speedstacle's first medal at 60, played | ❌ [?] ❌ [?] ✅ |
+| Long fall respawns the player at 60 (stuck-falling check counts distance per frame) | scale the distance threshold by 30/fps | game `games/swap-force/swapforce/fall_check.cpp` | scripted long fall at 60 and 120: **not made yet** | ❌ [?] ❌ [?] 🔧 (hook runs, `[fall]` line) |
+| A pickup flying to a fast player is never collected at 60 (each frame reaches `radius + speed x dt`) | raise the collect radius for the call by `speed x (1/30 - dt)` | game `games/swap-force/swapforce/collect_catch.cpp` | Woodlands Speedstacle's first medal at 60, played | ❌ [?] ❌ [?] ✅ |
 | Counted-frames code at 60: knockback, projectile range/lifetime, jump apex, raft acceleration, camera speed, spinning props | audit with a same-input comparison 30 vs 60 (apex, push distance) and scale what differs | game | the step-dependence list of the Cemu notes [?] | ❌ ❌ ❌ |
 | Audio bank-load throttle runs twice as often, movies present each frame twice at 60 | harmless | - | - | ✅ ✅ ✅ |
 | Wall-clock timeouts (attract, menus) | already frame-rate independent | - | - | ✅ ✅ ✅ |
@@ -125,7 +125,7 @@ The engines step by **measured** time, so 60 needs no game patch if the vblank s
 | A voice never decodes (a game stops presenting at ~58 s) | every context of a voice is kicked and cleared (the writers store one register word per context) | runtime `kernel/xma.cpp` | SF tutorial past 60 s | ✅ ✅ ✅ |
 | Loops at level music | audit with `ARKEYAN_XMA_TRACE=1` (wraps, silent samples, tail leaks on context reuse) | runtime | SSA: ~128 silent samples at the wrap, inaudible | ✅ ❌ ❌ |
 | Title music at -96 dB | XMP title control + system version (see 1) | runtime | audio dump level | ✅ ✅ ✅ |
-| Choppy, metallic sound (Alchemy: one XAudio2 voice loops a 1024-sample 5.1 buffer, play cursor `SamplesPlayed mod 1024`) | driver cadence fix | runtime + [boot.md](../../games/giants/docs/boot.md) | audio dump | n/a ✅ ✅ [?] |
+| Choppy, metallic sound (Alchemy: one XAudio2 voice loops a 1024-sample 5.1 buffer, play cursor `SamplesPlayed mod 1024`) | driver cadence fix | runtime + [boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md) | audio dump | n/a ✅ ✅ [?] |
 | Voice language separate from the text | hook the language (SSA Wwise language, Giants pack loaded before the text's, SF sound-package suffix), 10 / 12 / 2 languages by disc | game `language.cpp` | files read, audio dump | ✅ ✅ ✅ |
 
 ## 8. Input
@@ -161,7 +161,7 @@ Model: [toybox_ux.md](../runtime/host/toybox_ux.md). The owner's rule: short lab
 | Item | Fix / rule | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
 | A figure's identity | one dump = one physical figure; the dump carries the progress of every game; foreign games keep their areas byte-identical | runtime `host/figures/` ([figures.md](../runtime/host/figures.md)) | cross-game round trips in `ArkeyanFigureTest` | ✅ ✅ ✅ |
-| Catalogue from the game's own tables | toy types, variants, upgrade bits, names and prices from the disc (`toydata.pak` for SF, Giants' `Init_Setup.bld`), later-game variants from public lists | `resources/collection/catalogue.json`, new-game step 11 | catalogue rows agree with the game | ✅ ✅ ✅ |
+| Catalogue from the game's own tables | toy types, variants, upgrade bits, names and prices from the disc (`toydata.pak` for SF, Giants' `Init_Setup.bld`), later-game variants from public lists | `common/resources/collection/catalogue.json`, new-game step 11 | catalogue rows agree with the game | ✅ ✅ ✅ |
 | Level, XP, gold written and read back | a level play script proves XP and gold; checksums valid; title refuses a wrong CRC | tools + `figures` | `tools/regress/ssa_level_play.sh` | ✅ ❌ ❌ |
 | Created, edited, deleted, trash, backups | shared collection library | runtime `host/collection*` | `ArkeyanCollectionTest` | ✅ ✅ ✅ |
 | Portraits and artwork from the disc | see 14 | - | - | ✅ ✅ ✅ |
@@ -184,7 +184,7 @@ Model: [toybox_ux.md](../runtime/host/toybox_ux.md). The owner's rule: short lab
 ## 13. Icons and art from the disc
 | Item | Fix | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
-| Logo, background, portraits, artworks | per-game manifest (names only, no game data) read by one versioned IGA/IGZ reader; cached in the data folder | `games/<id>/art.json`, `runtime/host/art/` ([game_art.md](../runtime/host/game_art.md)) | `ArkeyanArtTest` with the disc | ✅ ✅ ✅ |
+| Logo, background, portraits, artworks | per-game manifest (names only, no game data) read by one versioned IGA/IGZ reader; cached in the data folder | `games/*/<id>/art.json`, `runtime/host/art/` ([game_art.md](../runtime/host/game_art.md)) | `ArkeyanArtTest` with the disc | ✅ ✅ ✅ |
 | Alchemy pictures are upside down; Giants' logo is a sprite sheet | `compose` steps coded once ("sprite_sheet_logo"); SF's logo from its lossless 32-bit picture | art reader | logo shot | n/a ✅ ✅ |
 | The game's icon | the disc's title logo fitted in a transparent square, made once by Arkeyan-Builder; macOS bundle, Windows exe (`ico.h`, windres), Linux window icon | Arkeyan-Builder | install, look at the icon | ✅ ✅ ✅ |
 | The Toy Box and launcher pictures | a swapper's halves joined; portraits first from the game, else another game's | collection | `[toybox] N portraits` | ✅ ✅ ✅ |
@@ -200,7 +200,7 @@ Model: [toybox_ux.md](../runtime/host/toybox_ux.md). The owner's rule: short lab
 ## 15. Launcher side, per game
 | Item | Where | SSA / Giants / SF |
 |---|---|---|
-| Disc check by `default.xex` SHA-256 (+ other regions, e.g. the European SF disc) | `games/<id>/info.cpp`, `game.txt`; Arkeyan-Builder picks the game from the disc | ✅ ✅ ✅ |
+| Disc check by `default.xex` SHA-256 (+ other regions, e.g. the European SF disc) | `games/*/<id>/info.cpp`, `game.txt`; Arkeyan-Builder picks the game from the disc | ✅ ✅ ✅ |
 | Game version in `game.txt`, UPDATE button, `<!-- games: ... -->` line of the release notes | kit | ✅ ✅ ✅ |
 | Kit: `KIT_GAMES`, Windows `-mno-sse4a`, Linux container, per-game movie pass keys (`movie_portal`, `movie_press`, `movie_shaders`), headless run isolated | `tools/make_kit.sh`, Arkeyan-Builder | ✅ ✅ ✅ (a real PC: ❌ ❌ ❌) |
 | The game's main menu theme on its launcher page | `art.json` "music" + `Arkeyan-Builder --menu-music` decoding the player's disc (never shipped; [game_music.md](../runtime/host/game_music.md)) | ✅ ✅ ✅ (Trap Team too; disc decoding checked, listening confirmation pending) |
@@ -235,7 +235,7 @@ minigames, jump height, selfie camera: use it as the test list).
 - Never reuse an address. A hook the game lacks is compiled out; new XDK builds change D3D signatures (Giants: 21076).
 - Stale state: per-shader state from the shader header, inherited state after command buffers, never from a shadow
   (pitfalls 2). Ask for a real-360 screenshot before debugging colours (violet sky was correct).
-- Rebuild every prebuilt when `ppc/` changes; rebuild the shader cache after any XenosRecomp change, on the Mac for AIR.
+- Rebuild every prebuilt when `ppc/` changes; rebuild the shader cache after any XenosRecomp change.
 - A test that boots is not a game that plays: tours start levels alone (no base mesh for challenges, no mode for arenas).
 - The vblank must stay 60 Hz (scene and shader time count vblanks).
 - A change that costs frame time goes unseen for a day: record a frame-time number in every merge.

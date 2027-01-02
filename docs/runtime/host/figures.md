@@ -10,15 +10,15 @@ identity, prompt watcher): [portal.md](portal.md). What the title's driver expec
 
 | File | What |
 |---|---|
-| `runtime/host/figures/figure_crypto.*` | MD5 (RFC 1321), AES-128 (FIPS-197), the CRC-48 of the sector keys. Written from the specifications. |
-| `runtime/host/figures/figure_tag.*` | Decrypt/encrypt a tag, read/write the progress area, levels, nicknames. |
-| `runtime/host/figures/figure_catalog.*` | Every toy the title accepts: toy type, name, the title's internal name, element, kind; built from the shared catalogue (`resources/collection/catalogue.json`, [collection.md](collection.md)). |
-| `runtime/host/figures/figure_data.*` | The 1 KB tag type, its checksum, a blank figure. |
+| `common/host/figures/figure_crypto.*` | MD5 (RFC 1321), AES-128 (FIPS-197), the CRC-48 of the sector keys. Written from the specifications. |
+| `common/host/figures/figure_tag.*` | Decrypt/encrypt a tag, read/write the progress area, levels, nicknames. |
+| `common/host/figures/figure_catalog.*` | Every toy the title accepts: toy type, name, the title's internal name, element, kind; built from the shared catalogue (`common/resources/collection/catalogue.json`, [collection.md](collection.md)). |
+| `common/host/figures/figure_data.*` | The 1 KB tag type, its checksum, a blank figure. |
 | `runtime/host/collection/*` | The collection shared by every game and the launcher: catalogue, folder, locks, backups, migration, icons ([collection.md](collection.md), [collection_api.md](collection_api.md)). |
 | `runtime/host/art/*` | Each game's pictures from the disc: inflate and the `strm` archive's UI image records (`lux_images`), Giants' IGA/IGZ (`alchemy_archive`), Xenos texture decoding, the PNG cache (`game_art`). Shared with Arkeyan Launcher: [game_art.md](game_art.md). Was `figures/figure_portraits.*`. |
 | `runtime/host/figures/figure_test.cpp` | `ArkeyanFigureTest [<dump>...]`: crypto, areas, the cross-game round trips ("Data rules" below); `--make <dump> <type>[:<variant>] [xp= gold= hat= ssahat= sfhat= schat= sfxp= upgrades=<hex> wowpow=]` (`hat=` Giants' slot, `sfhat=` Swap Force's, `schat=` a hat of 260-280) writes a figure for a run, `--edit <dump> - [the same fields]` changes them on an existing dump, `--same-extra <before> <after>` checks a game's write kept the extra areas, `--roundtrip <before> <after>` checks nothing outside the first pair changed (the portraits are `ArkeyanArtTest`'s), `--roundtrip-later <before> <after>` checks a Giants or Swap Force run kept the identity and both pairs valid while writing the extra areas |
-| `runtime/host/toybox.*`, `runtime/host/toybox/{model,draw}.*` | The in-game menu (View + Y or F6; hold View or Tab = the wheel), Dear ImGui draw lists rasterised on the CPU into a 1280x720 overlay. |
-| `runtime/host/portal.cpp` | Portal choice (`PortalInit`), place, remove and swap in a slot, `PortalSeen` (the traffic as the title sees it), slot queries for the menu, hotkeys **F7** (next figure of the folder) and **F8** (every figure off). |
+| `runtime/host/toybox.*`, `runtime/host/toybox/{model,draw}.*` | The in-game menu (View + Y or F6; hold View or Tab = the wheel), Dear ImGui draw lists rasterised on the CPU into a 1280x720 overlay. Built as the library `ArkeyanToybox`, with the host pieces it uses (commands, mouse, settings, pad maps, profiles, presence, `imgui_software`), so that any host links it. What it needs of the host is in `host/toybox_host.h`: every host gives the portal's functions (`host/portal.h`, `LoadFigure`), `ToyboxGameId` and the collection, pictures and disc (`ArkeyanHostFiles`); online play, the F3 menu, the game's adapter, the movies and the upscaler have offline defaults in `ArkeyanToyboxHost` (`host/toybox_host/*.cpp`: no session, no F3 page), which the Xbox host does not link (it defines them all; its few answers: `host/toybox_host_xbox.cpp`). `ArkeyanToyboxLibraryTest` links it without the Xbox runtime; the Wii host links it with those defaults ([ios.md](../wii/ios.md)), the Android and 3DS hosts too, each with the few `gpu/gpu.h` functions it calls drawn its own way ([services.md](../3ds/services.md#the-window)). |
+| `consoles/xbox360/host/portal.cpp` | Portal choice (`PortalInit`), place, remove and swap in a slot, `PortalSeen` (the traffic as the title sees it, `host/portal_traffic.h`, shared with the Wii host), slot queries for the menu, hotkeys **F7** (next figure of the folder) and **F8** (every figure off). |
 | `runtime/gpu/gpu.cpp` `SetOverlay` | One extra blended draw in `gpu::Present` (`OverlayPS` in `present.metal`/`.hlsl`). |
 
 Public sources: Dolphin's and RPCS3's Skylanders code were read (GPL, not copied) for the block layout and the
@@ -95,7 +95,7 @@ upgraded in one is upgraded in the others. Giants and later add four bits in the
 | 6-8 | the chosen path's three upgrades (both paths use these bits: bit 1 says which) | 1700, 2200, 3000 |
 | 9 | the Soul Gem's ability | 4000 |
 | a swapper half | packed from bit 2: three basic upgrades 2-4 [V], the chosen path's two 5-6 [V], the Soul Gem 7 [?] | 300, 800, 1000; 1500, 2000; 3500 |
-| 10-11 | Giants: a 2-bit field (limit 3), continued in the extra area (+0x06 bits 6-8); the game clears both on a figure's first use [V]; a collection count in public descriptions [?]. **Not the Wow Pow**: that one is the extra area's +0x06 bit 0 (below) | |
+| 10-11 | a 2-bit field (limit 3). Spyro's Adventure: how many other Skylanders of the figure's element the save knows, written when an owned figure arrives, and turned into a bonus [V] (below). Giants: continued in the extra area (+0x06 bits 6-8); the game clears both on a figure's first use [V]; a collection count in public descriptions [?]. **Not the Wow Pow**: that one is the extra area's +0x06 bit 0 (below) | |
 | 12-15 | not used | |
 | extra +0x06 bit 0 | the Wow Pow (a repose figure's; Giants [V], Swap Force [V]); a Sensei's Sky-Chi power (Imaginators [?]) | 5000 |
 | extra +0x06 bits 1-3 | the path not chosen's three upgrades, which SuperChargers and Imaginators keep when the player changes path ("Change path" in their upgrade tree) [?] | |
@@ -121,6 +121,14 @@ How it was found:
   Upgrades) and in Spyro's Adventure (Back > Skylander Info > Powers); with `0x027F` SSA lists the four basic upgrades,
   **Stun Charge** (the second path's first upgrade) and Spyro's Earth Pound (the Soul Gem); a Series 2 Spyro with
   `0x067F` in Giants shows the second path's upgrade and the Soul Gem bought. Screenshots: `private/proof/` (local).
+- **Bits 10-11 in Spyro's Adventure** [V] (2026-12-22): the game keeps the field in one word with its own order
+  (`sub_82759E28`: bits 0-7 the eight upgrades, 7 the Soul Gem's, 8-9 the path chosen, 1 or 2, and bits 10-11 moved to
+  11-12). `sub_82765BD0` writes 11-12 when an owned figure arrives (`sub_8276DFD8`) and `sub_82765260` applies the
+  bonus. The purchase (`sub_8274B040`) compares the whole word with `0x1FF` or `0x2FF` to award "Gotta buy them all"
+  (achievement 28), so a figure with another Skylander of its element in the save never got it, on a console either.
+  `games/spyros-adventure/ssa/upgrades_achievement.cpp` looks at bits 0-9 alone (`games/spyros-adventure/ssa/upgrades.h`, `ArkeyanSsaUpgradesTest`), at a
+  purchase and when a figure arrives: one that is already complete counts too (the Toy Box's and the Collection's
+  included) if the save owns it.
 - **The Wow Pow** [V] (Giants, Series 2 figures, 5000 gold): **the extra area's +0x06 bit 0** (its word 1 bit 16 in
   `Init_Setup.bld`'s numbering), not the upgrade field. Proven by buying it (2026-10-27, isolated run, a Series 2 Spyro
   `16:1801` at level 15 with 60000 gold and every other upgrade, `ARKEYAN_LEVEL=level_hub_2_stage_1`, `ARKEYAN_PRESS=` A every 4 s from 8 to 44 s, `lup:50:2` (Auric's
@@ -166,7 +174,7 @@ lists them, with its own texts, from its own data.
   Shapes: 4/3/3/1 (+ one Wow Pow a repose year), a swapper half 3/2/2/1 (prices 300, 800, 1000, 1500, 2000, 3500), an
   Imaginators Sensei 4/3/3/2 (the Soul Gem's group holds the Sky-Chi power, price 0). The toy type of each archive:
   Swap Force's `toydata.pak` (`_characterName`, `_partName`), the later games' `ToyData/*_ToyData.igz` (the model name),
-  written once into each manifest (`games/<id>/art.json`, `"upgrades"`, `"archives"`). Swap Force's deflated entries
+  written once into each manifest (`games/*/<id>/art.json`, `"upgrades"`, `"archives"`). Swap Force's deflated entries
   start their chunks at the archive's 0x800 alignment (`alchemy_archive.cpp`).
 - **Runs** (2026-11-29, isolated, emulated portal, the kit-built game, Pause > Skylander > Upgrades):
   - **Swap Force, a Series 2 Bash** (`ArkeyanFigureTest --make <dump> 4:1801 xp=33000 upgrades=0257 wowpow=1`): the
@@ -185,8 +193,7 @@ lists them, with its own texts, from its own data.
     locked whatever the extra bits, so whether the game keeps them there was not seen (its "Change path" was not tried) [?].
 - **SuperChargers' vehicles**: their garage upgrades are the field's two gauges ("SuperChargers' vehicles" below); the
   game names no level, the lists say "Level 1" to "Level 5".
-- **Not mapped**: Imaginators' creation crystals (their skills are per class, `CYOS_Class_*`, and their figure keeps
-  them in its own area, "Imaginators' creation crystals" below [?]).
+- **Imaginators' creation crystals**: their own field and numbering ("Imaginators' creation crystals", "Upgrades" below).
 
 - **Heroic challenges** (0x56): not in these tables. SSA's titles are in `text/<language>/challenge_level_NNN.lxb`
   (one file per challenge), Giants' in `global.bld`'s `Challenge_Titles`; which bit is which challenge is not checked
@@ -298,7 +305,7 @@ across every game [V] (neither title wrote them in any run). Its progress is spl
 |---|---|---|---|
 | first pair (A, B) | 8-16, 36-44 | Spyro's Adventure and every later game | experience up to 33000 (level 10), gold, play time, upgrades, `ssaHat`, owner, nickname, dates, hero points, challenges; `0x16` bit 0 = "count the extra area" |
 | extra pair (A, B) | 17-21, 45-49 | Giants and later; **never Spyro's Adventure** | Giants' experience (levels 11-15), the hat slots of 2012, 2013-2014 and 2015, the Wow Pow (+0x06 bit 0); Swap Force's experience (101000, level 20) [V] |
-| block 6 (plain sector 1) | 6 | Swap Force [SwapForce] [V] (never SSA or Giants), SuperChargers, Imaginators | the toy's **owner**: `01` and four bytes, the same on both halves of a swapper written together [?] ([history.md](../../../games/swapforce/docs/history.md), "Figures of each type"; "Owner" below) |
+| block 6 (plain sector 1) | 6 | Swap Force [SwapForce] [V] (never SSA or Giants), SuperChargers, Imaginators | the toy's **owner**: `01` and four bytes, the same on both halves of a swapper written together [?] ([history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Figures of each type"; "Owner" below) |
 | later games' areas | traps mapped below; vehicles and crystals not mapped | Trap Team, SuperChargers, Imaginators | [V] trap layout; [?] game acceptance, vehicles, crystals |
 
 **How a later game keeps an older game's data.** Each area pair is two copies with a sequence number: a writer reads
@@ -327,7 +334,7 @@ the sequence + 1 and fresh checksums (three CRC-16 per first area, one per extra
 - **Swap Force, 2026-10-27** [SwapForce]: it plays SSA, Giants and its own figures (cores, LightCores, swappers as two
   tags, magic items) and writes the first and extra pairs like Giants, plus block 6; `ArkeyanFigureTest` reads every
   figure it wrote as valid. Each half of a swapper is a figure of its own with its own progress
-  ([history.md](../../../games/swapforce/docs/history.md), "Figures and the portal").
+  ([history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Figures and the portal").
 - Not seen yet: SSA writing gold or experience it earned in play on such a figure (the runs did not earn any; the same
   write path as the first-use write, [?]).
 
@@ -405,7 +412,7 @@ It validates count, unique nonzero IDs and the selected/record-0 alias, rejects 
 inactive copy first, then the former active copy, with sequences from the tag plus 1 and 2. The tag's actual
 sequence takes precedence over the caller's snapshot. The API produces a complete offline image.
 
-[V] **A capture in play** (2026-11-02, Sheep Creep into an empty Life Trap; [boot.md](../../../games/trapteam/docs/boot.md#the-first-capture-2026-11-02-v)):
+[V] **A capture in play** (2026-11-02, Sheep Creep into an empty Life Trap; [boot.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md#the-first-capture-2026-11-02-v)):
 the game wrote copy A only, sequence 2 over copy B's 1, data blocks in order and the header block (8) last: count 1,
 `figures::TrapVillainOffset` (packed `0x10`, physical `0x090`) = 20, and packed `0x132` changed from `0x01` to `0xA3`
 (meaning unknown [?]; the codec keeps the newest copy's byte). `ReadTrapStats` reads it as written; `TestTrapCapture`
@@ -443,7 +450,8 @@ make every trap type and every villain (each in a trap of its element) this way 
 [V] `SelectTrapVillain(stats, id)` makes a villain the selected one as the game does (its record to slot 0, the displaced one
 to the slot it left, the other records kept; an unknown villain takes a free slot, or replaces slot 0 when all six are used).
 `FigureStats::villainEvolved` is the read-only view of slot 0's flag. A catalogue villain's ID minus `VillainResourceBase`
-(1000) is its storage ID. `collection::SetTrapVillain(path, id, evolved)` edits a dump (refused while the dump is in use).
+(1000) is its storage ID. `collection::SetTrapVillain(path, id, evolved)` edits a dump (refused while the dump is in use);
+id 0 empties the trap: its data blocks zeroed, as on a new one.
 
 ### Acceptance in the game (2026-10-31) [V]
 
@@ -472,8 +480,8 @@ Crusher to the end of the rift tunnel ride, then the same with that Crypt Crushe
 - **The character layout** [V]: the first pair (8-16, 36-44) and the extra pair (17-21, 45-49), the same checksums and sequences;
   the library reads and writes a vehicle as a character (`ReadStats`, `WriteStats`). Block 6 gets Swap Force's `01` and four bytes.
 - **First use** (181 s, when the game reads the vehicle): owner, platform `02`, the dates, `0x14 = 1`, `0x16` bit 0, and **0x4E =
-  0x33** (past the nickname's place) in the first area [V] (its meaning [?]); the extra area with **+0x03 = 9** and **+0x06 = 9** [V] (meaning
-  [?]). The play time (0x05) grows while it is driven. Fiesta, a SuperCharger, got the same first-area writes, no extra fields.
+  0x33** (past the nickname's place) in the first area [V]; the extra area with **+0x03 = 9** and **+0x06 = 9** [V]: the
+  mods fitted and owned ("The mods" below). The play time (0x05) grows while it is driven. Fiesta, a SuperCharger, got the same first-area writes, no extra fields.
 - **Gearbits: the extra area's +0x08** [V]: 0 after the first use, then 4, 13, 42, 109, 150 during the ride; with 500 written by our
   tools the game went on from it (518, 524, 539, 576, 630, 670) and the HUD showed **576** at 300 s, the value it wrote at 320 s.
   That is where a character keeps Swap Force's experience: `figures::Gearbits` / `SetGearbits` name it for a vehicle
@@ -486,13 +494,23 @@ Crusher to the end of the rift tunnel ride, then the same with that Crypt Crushe
   in the game's pause menu (My Team, the left stick to the vehicle, Upgrades: two gauges of five), and the game's own write of the
   tag (play time, dates, sequence 9) keeps `0x0023`. `figures::VehicleShieldLevel` / `VehicleWeaponLevel`; the Toy Box card says
   "Shield 2 · Weapon 1" (`collection::LevelText`), the sheet "Gearbits: N · shield 2/5 · weapon 1/5 · driven <time>" (run `scT2`: the Vehicle 1 list shows "Crypt Crusher, Shield 2 ·
-  Weapon 1"; `ArkeyanCollectionTest`). The
+  Weapon 1"; `ArkeyanCollectionTest`). Edit, in the Toy Box and Arkeyan Launcher, changes the two gauges and the gearbits of a
+  vehicle the game used (`collection::EditsVehicle`), and its mods. The
   owner's 90 SuperChargers dumps are all blank (`ArkeyanFigureTest`): nothing on them to read.
+- **The mods** [V] (2026-12-18: a real Hot Streak read, Sea Shadow copies edited one byte at a time and read back by the
+  game, the garage checked): four of each kind, Performance, Specialty and Horn. **Owned**, a bit per mod: the extra area's
+  +0x03 (Performance; the first use's 9 is mods 1 and 4), +0x06's low half (Specialty; Giants' Wow Pow bit and the other
+  path's three for a character) and the first area's 0x14 low half (Horns; the first use's 1). **Fitted**, the mod's index
+  from 0: 0x4E's low half (Performance), its high half (Specialty; the first use's 0x33 fits mod 4 of both) and 0x4F
+  (Horn). A fitted mod not owned is put back to 0 by the game. `figures::VehicleModsOwned` / `VehicleModFitted`;
+  `FigureStats::vehicleMods` reads 0x4E-0x4F and `WriteStats` writes them for a vehicle only (for a character they are the
+  nickname's last unit). Their names are the collectible trackers' titles (`VehicleMod_<name>_Primary01`,
+  `..._VehicleMods_<name>_Horn01`), their pictures materials of the vehicle's `<archive>_blueprints` file.
 - **Where the game changes them**: the garage of the Academy. The pause menu's My Team shows the vehicle (Blueprint: the mods
   owned per category, Upgrades: the two gauges, Ownership, Reset) but buys nothing there (its only hint is Back; A and a held A
   change no byte, `ArkeyanFigureTest --diff`). A save just after the intro (quest "Talk to Flynn") was used; the garage was not reached,
   so a purchase by the game itself is not seen [?]. The garage is the Academy's Upgrade Vehicle Station, opened by the story after
-  Chapter 1, for a SuperCharger only ([toybox.md](../../../games/superchargers/docs/toybox.md#the-garage-2026-11-05-found-on-the-disc-not-reached-in-a-run)).
+  Chapter 1, for a SuperCharger only ([toybox.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md#the-garage-2026-11-05-found-on-the-disc-not-reached-in-a-run)).
 - **Not mapped** [?]: the mods (performance, specialty, cosmetic, horn: the Blueprint's four lists; owned per vehicle or per save
   not known), the vehicle's level (the HUD's "1"), 0x80+2 (a counter both figures advance at each write), +0x03 and +0x06.
 - **Research tool**: `ArkeyanFigureTest --diff <before> <after>` lists every decrypted byte two tags differ in (trailers left out).
@@ -516,14 +534,16 @@ Spellslamzer (3460-3463). The Kaos Trophy (3503) needs none: Kaos comes with it.
 - **The game's own way** to set it, Boss Pursuit (a won race captures its villain), was not run [?].
 - **What a captured villain does**: it is chosen at the driver select and races with its own vehicle, which the trophy
   brings too (run `race8`: Wolfgang on Sub Woofer, Cloud Factory, 60 s with the accelerator held, no fault). The same
-  villain or vehicle as a toy of its own is no use: [toybox.md](../../../games/superchargers/docs/toybox.md#racing-villains-issue-165).
+  villain or vehicle as a toy of its own is no use: [toybox.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md#racing-villains-issue-165).
 
 ## Owner (block 6) [Alchemy] [SwapForce] [SuperChargers] [Imaginators] (2026-11-11, Arkeyan Launcher issue #28)
 
 **What it is** [V]. A game that registers a toy writes its player's owner in block 6 (plain): a kind byte, then the id,
 least significant byte first: kind `01` a 4-byte id the game made for an offline profile, kind `80` the Xbox Live account's
 8-byte XUID (SuperChargers' writer `sub_82D81920`; another platform's kinds [?]). Imaginators writes kind `06` and its
-4-byte id (run `imgown`: `[portal] slot 0's toy: owner kind 06, id 00000000E7780C73`). Trap Team has no owner (no such field in
+4-byte id (run `imgown`: `[portal] slot 0's toy: owner kind 06, id 00000000E7780C73`); on Wii U it reads the id back from the
+slot's save and makes one only when there is none (`SetOfflineOwnerId__9CSaveLoadFv`), so that edition needs no fix: the same id in
+six starts from one save [V]. Trap Team has no owner (no such field in
 its code). SuperChargers' tag states (`ePTS_OwnerIdLoad`, `OwnerIdReady`, `WriteOwnerId`) read it after the header: an
 empty one gets the player's owner (`W` of block 6, then a `Q` to check it), another owner is left as it is.
 `host/figures/tag_owner.h` decodes it; every portal kind logs it when the game reads it and it changed:
@@ -576,17 +596,17 @@ read like a trap's (`Catalogue::Read`, `Describe`).
 - the owner's blank signed crystal: the game's creator opens ("CRÉER : MARTELEUR DE L'AIR").
 
 **The owner's decision** (2026-11-04): **the port accepts unsigned toys.** The signature is checked by the portal library's
-verifier `sub_831FD948(work, data, 96, key)` (`GAME_HOOK_Portal_TagSignatureVerify`, games/imaginators): `data` is blocks 2, 4, 34
+verifier `sub_831FD948(work, data, 96, key)` (`GAME_HOOK_Portal_TagSignatureVerify`, games/imaginators/imaginators): `data` is blocks 2, 4, 34
 and 62, then 0 and 1, the key picked by byte 63; 0 means verified. It has two callers: the tag check when a toy arrives
 (`sub_831F27C0(result, tag image)`: for a toy of 2016, variant 0x5000 and up, bit 0x40000000 of result+8 "signature required",
 0x80000000 "verified") and the check before a write (`sub_831F4238`); hooking only the first left an unsigned blank crystal looping
 in the creator's opening (the second check refused every write). Found in a diagnostic build whose loads report the crystal's
 signature words (`docs/porting/debugging.md`, the store watch's twin): `sub_831FC850` (a hash) read blocks 2 and 4, under the
-verifier, under `sub_831F27C0`. The hook (`games/imaginators/tag_signature.cpp`) answers "verified" only when **blocks 2 and 4 are
+verifier, under `sub_831F27C0`. The hook (`games/imaginators/imaginators/tag_signature.cpp`) answers "verified" only when **blocks 2 and 4 are
 all zero** (made here) and runs the game's own check otherwise: a signature that is there but wrong stays refused
 (`IMGTagSignatureTest`). The library keeps blocks 34 and 62 of a 600-699 toy raw (never encrypted), so a tag made here holds
-zeros there too. Such a crystal is **virtual**: its card says "Virtual · Ninja · Level 14", its sheet "Virtual: a real game would
-refuse this crystal" (`collection::VirtualToyText`, en, fr, de, it, es, nl). A 2016 toy also needs its own sector-0 trailer
+zeros there too. Every 600-699 toy's sheet (crystals and Senseis) has a signature row, "Signature: factory" or, for one made
+here, "Signature: none (a real game would refuse it)" (`collection::SignatureText`, en, fr); the card does not show it. A 2016 toy also needs its own sector-0 trailer
 (access `FF 07 80 69`, last byte `0x51`, the key the game checks with; every retail dump of the owner's has it): without it the
 game skips the check and refuses the toy, so `WriteSectorKeys` writes it for a variant of 0x5000 and up **or a toy type of 600-699**.
 The type matters: the catalogue has no plain crystal (its variants are all shapes), so the launcher's Collection and the Toy Box make
@@ -594,7 +614,7 @@ the plain one with variant 0, which before 2026-11-05 got no such trailer and wa
 0.9.0 launcher). An older virtual toy is mended by `figures::MendVirtualToy` (its sector keys rewritten, nothing else; never a signed
 toy): `collection::WriteCrystal` on a save, and the portal when the toy is placed (the game sees it mended, the file is when the game
 first writes it; log `[portal] ...: the 2016 sector keys of a virtual toy set`). Proved in the game (2026-11-05): a virtual blank crystal opens the creator, a virtual crystal with a
-creation plays it at its level, the owner's signed ones are unchanged ([toybox.md](../../../games/imaginators/docs/toybox.md)).
+creation plays it at its level, the owner's signed ones are unchanged ([toybox.md](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/toybox.md)).
 
 **Layout** [V]. The trap's pair of 21 data blocks (A from block 8, B from 36, packed without the trailers; the sequence picks the
 newer), the trap's three CRC-16 except that **0x0A covers 16 blocks** (packed 0x40-0x13F): the 21st block is the signature's.
@@ -605,10 +625,11 @@ newer), the trap's three CRC-16 except that **0x0A covers 16 blocks** (packed 0x
 | 0x03, 16 bits | gold | [V] |
 | 0x05, 32 bits | play time, seconds | [V] |
 | 0x09 | sequence (A and B adjacent, modulo 256) | [V] |
+| 0x10, 24 bits | bits 0-13 the creation's upgrades (below), 14-18 a count of elements collected, 19-22 an accolade rank (the game's own; kept) | [V] the game's reader `sub_82D5D0B0` and writer `sub_82D5D448` |
 | 0x0A, 0x0C, 0x0E | checksums | [V] the 54 made crystals |
 | 0x20-0x3F | the creation's name, 8-bit, upper case as the game writes it, zero ended (17 characters seen) | [V] |
 | 0x40, 0x50 | last placed, created (the first area's date format) | [V] |
-| 0x60-0x6F | 6 bytes that vary per crystal (upgrades bought? Sensei training?) | [?] kept |
+| 0x60-0x6F | 6 bytes that vary per crystal | [?] kept |
 | 0x70 | `30`, then zeros, in every made crystal | [?] kept; `CreateCrystal` writes it |
 | 0x78, LE32 | `0x458D186A`: the hash of the disc's recipe format (`CCYOSRecipeFormat`) | [V] every made crystal; none on a blank one |
 | 0x7C-0xC0 | **the creation**: 74 parameters, 547 bits, least significant bit first (below) | [V] |
@@ -625,6 +646,15 @@ value is the id minus its minimum; all ones is "none" (Air Ninja has no torso pa
 colour's are their settings' own, the others the bit length of their count of values. Proof: all 54 made crystals decode with every
 value in its range or "none", nothing set after bit 547, and rewrite byte for byte. The ids name parts on the disc (the class
 archives `cyos_class_*.pak`, `materials:/CYOS/...`); their display names are not mapped [?].
+
+**Upgrades** [V] (static analysis; not yet seen in a run). Each class's character data holds the same upgrade tree
+(`CSkillsUpgradeComponentData`, ten classes read from the disc): the elemental attack's four (1000 gold each), the
+primary attack's two (700), the specialist attack's four (2000) and a fifth with no price, the Soul Gem (4000). Every
+`CSkillUpgrade` has `_toyAbilityFlagBit` -1: the game numbers them as it loads the tree (`sub_82A36548`), from bit 2 for a
+Skylander (the paths sharing their bits) and from **bit 0 for a creation** (`sub_82DF1A10`: the toy is a crystal), one
+bit each in tree order: elemental 0-3, primary 4-5, specialist 6-10, Soul Gem 11 (`EToyAbilityFlagBits`' `LastCyosUpgrade`
+is 11). The skills' names on the disc are placeholders ("Elemental Attack Upgrade 00"), so the editors name them by group.
+`figures::CrystalUpgradeGroups`, `CrystalStats::upgrades`.
 
 **Levels** [V]. Every class's character data (`archives/cyos_class_<class>.pak`, `CYOS_Class_<Class>_CharacterData.igz`, its
 `CCharacterProgressionComponentData`'s `igIntIntHashTable`) holds level -> experience for **80 levels**: 1-20 the older games' table
@@ -672,7 +702,7 @@ its page, Details, Edit: shots `private/runs/imgP2/t_f.png`, `t_h.png`).
 ## Toys the title recognises
 
 From the title's portal code: `sub_82643DA0` accepts 0-32 and the legendaries 404, 416, 419, 430; `sub_82643BE8`
-accepts the magic items 200-207, the adventure packs 300-304 and 505, 514, 519, 526 (Giants-era sidekicks). The order
+accepts the magic items 200-207, the adventure packs 300-304 and 505, 514, 519, 526 (its four sidekicks). The order
 of 0-32 matches the internal character names built by `sub_829BC850` (AirDragon = Whirlwind ... Cynder) with Dark
 Spyro (28, `DarkSpyro`) in its place; the `toy_<name>_hud` images name the legendaries `LegendaryRockDragon`,
 `LegendarySpyro`, `LegendaryGoldenCheat`, `LegendaryPandoranGuard`. [V] Display names are the retail names.
@@ -724,7 +754,7 @@ still works; the game asks `XamInputGetState` for users 0, 2, 3 all the time and
 flags (always 1). With one player, two figures on the portal are "too many Skylanders" (`102_PortalError_TooManyMinions`): the second
 figure goes on the portal only after the game asks for it. A real second pad is untried.
 
-**The catalogue** (`resources/collection/catalogue.json`: 284 toys, 6 games) gives each game the toys it accepts
+**The catalogue** (`common/resources/collection/catalogue.json`: 284 toys, 6 games) gives each game the toys it accepts
 (`accepts_games` per game, `accepts` per toy) and its seats (Giants: `p1`, `p2`, `item`); `figures::Catalog(game)` and
 `FindToy(type, game)` (`figure_catalog.h`) read it. Trap Team's traps, Imaginators' creation crystals (above) and SuperChargers'
 vehicles have their own layouts; the variants of SuperChargers' and Imaginators' toys, the crystals' shapes, Imaginators' Mystery
@@ -743,7 +773,7 @@ written at its first use in `level_027` and `level_001` (sequence 2 to 3), nothi
 **Not proved** (an item's effect never showed): an item's effect. **XP and gold earned in a level: proved later the same night**
 (2026-10-28) [V]: with the hero spawned by `ARKEYAN_NEXT_LEVEL` (the hero tour), scripted walking and attacking earned gold in 11
 levels and XP in 3 (`level_024`: XP 0 -> 12, gold 0 -> 64), written to the figure with only the first pair changed. Per
-level: [100.md](../../../games/ssa/docs/100.md).
+level: [100.md](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/100.md).
 
 ## Every SSA toy, type by type (2026-10-27) [SSA] [V]
 
@@ -884,7 +914,7 @@ back (toy type, variant, name, kind) and checks what Giants' rule above makes of
 ## Portraits
 
 Each game's toy pictures come from its own disc and are cached as PNG in `<data>/<Game>/portraits/` (`ARKEYAN_PORTRAITS`
-overrides it; `PortraitFolder` in `runtime/host/art/game_art.cpp`): **78 files for SSA** (the 37 `toy_<name>_hud`
+overrides it; `PortraitFolder` in `common/host/art/game_art.cpp`): **78 files for SSA** (the 37 `toy_<name>_hud`
 128x128 DXT5 images and the 37 `<name>_vs` 512 px ones from `uigameimage.str`, plus 4 magic-item pictures of 64 px:
 `potion`, `crossed_swords`, `shield`, `speed_boots`), **123 for Giants**. Toys without a picture get their family's picture from the disc (the three
 128 px family icons `elementiconmagicitem`, `elementiconlocation`, `elementiconpet`), else a drawn icon
@@ -910,7 +940,8 @@ pairs where they are used.
 | Reset, delete | hold Enter | hold A |
 
   Mouse: click to focus, double click (or a second click) to act, right click for options, wheel to scroll.
-  While the Toy Box or the wheel is open the title gets no input from the pad (`ToyboxFilterGamepad`); buttons held
+  While the Toy Box or the wheel is open the title gets no input from the pad of the player who opened it
+  (`ToyboxFilterGamepad`; the other player plays on: [toybox_ux.md](toybox_ux.md), "Two players"); buttons held
   when it closes are held back until released. View is held back while it may become the wheel and given back to the
   title as a tap when released before 0.25 s.
 - Figure folder: the shared collection ([collection.md](collection.md)): `ARKEYAN_COLLECTION`, `ARKEYAN_FIGURES`, else
@@ -921,8 +952,8 @@ pairs where they are used.
   lines) in the save folder (`ARKEYAN_SAVE_DIR`, else the pref path; `LocalState` on the Xbox), read back at start; empty
   the first time. `ARKEYAN_PORTAL_PLACE` (tests, the launcher's `[portal] place`) replaces it with exactly its figures. No
   folder is ever placed whole. A real portal skips all of it.
-- A Swap Force swapper is one card: both halves go on the portal (two slots) and come off together, "Change the
-  bottom" / "Change the top" on its Figure page ([toybox_ux.md](toybox_ux.md#swappers-one-card-two-tags-swapforce-built-2026-10-27),
+- A Swap Force swapper is one card: both halves go on the portal (two slots) and come off together, Swap halves
+  on its Figure page ([toybox_ux.md](toybox_ux.md#swappers-one-card-two-tags-swapforce-built-2026-10-27),
   [collection.md](collection.md#swappers-two-dumps-one-card-swapforce-2026-10-27)).
 - Clear the portal (seat options, with a confirmation): every figure off, the same code as F8 (`PortalRemoveAllFigures`).
 - Rendering: Dear ImGui draw lists (no ImGui windows or widgets; navigation is the menu's own) rasterised on the CPU
@@ -934,8 +965,8 @@ pairs where they are used.
   a tiny opaque texture. A redraw costs a few ms; nothing runs while the menu is closed.
 - Unattended checks: `ARKEYAN_TOYBOX_SCRIPT="F6:30,Right:31,Return:32,type=Ace:33,shot:34"` (key names as
   `SDL_GetKeyFromName` knows them, pressed and released; `shift+<key>`; `down=<key>` / `up=<key>`; `type=<text>`;
-  `pad=back+lright*0.8` holds pad buttons as the Toy Box sees the pad (`*` seconds, else 0.15); `click=x/y`,
-  `rclick=x/y` in canvas pixels; `hold=<scancode name>*0.5` holds a key for the game's input and logs what the game gets
+  `pad=back+lright*0.8` holds pad buttons as the Toy Box sees the first gamepad (`*` seconds, else 0.15; `pad2=`: the
+  other player's); `click=x/y`, `rclick=x/y` in canvas pixels; `hold=<scancode name>*0.5` holds a key for the game's input and logs what the game gets
   from it ([gamemenu.md](gamemenu.md), "Commands"); `shot` or `shot=<name>` = PNG of the last presented frame to
   `<ARKEYAN_TOYBOX_SHOTS>_<n or name>.png`; times in seconds since launch). `ARKEYAN_TOYBOX_SCRIPT_FILE=<file>`: lines
   appended to the file while the game runs are the same items without a time, run at once, or `+<s> <item>` that many
@@ -958,7 +989,7 @@ pairs where they are used.
 - `tools/regress/swapper_toybox.sh` (Swap Force; `SWAPFORCE_ISO`, `build-swapforce/`, ~2 min, run by `tools/test_all.sh`):
   one linked swapper and a loose bottom in a scratch collection; the Toy Box at the portal prompt puts the swapper card on
   P1 (log: `P1: Blast Zone on slot 0 and slot 1 (bottom)`, both archives open, `the game took Blast Zone`), takes it off
-  (`taken off`), puts it on again, then the Figure page's "Change the bottom" swaps the bottom (`Halves changed`, the new
+  (`taken off`), puts it on again, takes it off, then the Figure page's Swap halves swaps the bottom (`Halves changed`, the new
   pair on P1, `collection.json` links checked). Screens of the Toy Box in `private/runs/swapper_toybox/shots_*.png`. With `SWAPPER_ART_DATA=<data folder where
   ArkeyanArtTest or the launcher already read the disc>` the run also checks that the card is drawn as its two halves stacked (the game
   itself only reads the portraits). `search_toybox.sh` takes the same variable.

@@ -2,7 +2,7 @@
 
 > **Purpose:** where the player's data root lives on each OS, how the older folders (before 0.3.1, and `Skylanders` before 0.10.0) were laid out, and how `MigrateOnce()` moves them · **Status:** current (2026-11-30) · **Tags:** none (host platform)
 
-Code: [`runtime/host/collection/datadir.{h,cpp}`](../../../runtime/host/collection/datadir.cpp) (shared with Arkeyan-Builder
+Code: [`common/host/collection/datadir.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/host/collection/datadir.cpp) (shared with Arkeyan-Builder
 and, through `tools/sync_launcher.sh`, with the launcher); test `ArkeyanDatadirTest`. The layout inside the root (what
 each file and folder is, and which variable replaces which) is canonical in
 [../settings.md](../settings.md#where-everything-is-one-folder-arkeyan). One root since 0.3.1 (2026-10-25), named
@@ -67,7 +67,7 @@ Rules (tested by `ArkeyanDatadirTest` on fake trees only):
 **Never runs in a test run**: skipped when `ARKEYAN_DATA`, `ARKEYAN_LAUNCHER_DATA`, `ARKEYAN_SAVE_DIR`, `ARKEYAN_SETTINGS`,
 `ARKEYAN_LAUNCHER_INI` or `ARKEYAN_COLLECTION` is set (the old folders would be the player's own).
 
-**Removing it all**: Arkeyan Launcher's Settings > Launcher > "Uninstall everything" removes the built games, the game-data copies, `kit/`, `toolchains/`, `logs/`, the
+**Removing it all**: Arkeyan Launcher's Settings > General > "Uninstall everything" removes the built games, the game-data copies, `kit/`, `toolchains/`, `logs/`, the
 caches, `launcher.ini`, the shortcuts and the launcher itself, and the saves and the collection only when its box is ticked; it never touches a disc image,
 the older-layout folders above, or anything outside these folders ([../../release/launcher/install_flow.md](../../release/launcher/install_flow.md)).
 

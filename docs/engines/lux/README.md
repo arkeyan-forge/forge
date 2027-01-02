@@ -29,9 +29,9 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 - **Portal and figures**: xam ordinals `0x4A1/0x4A2`, protocol version >= `0x011F` ([portal_title_side.md](portal_title_side.md)); tags are AES-128-ECB blocks with an MD5-derived key containing `" Copyright (C) 2010 Activision. All Rights Reserved. "` ([figures.md](../../runtime/host/figures.md)).
 
 ## Where the code is
-- [`engines/lux/`](../../../engines/lux/README.md): the class-**b** engine hooks (NGL guards, the heap free, the movie
+- [`games/spyros-adventure/lux/`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/README.md): the class-**b** engine hooks (NGL guards, the heap free, the movie
   player, light tiles, ultrawide targets), built when `ARKEYAN_GAME=ssa`.
-- [`games/ssa/`](../../../games/ssa/README.md): SSA's addresses (`addresses.h`), adapter, languages, portal prompt.
+- [`games/spyros-adventure/ssa/`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/README.md): SSA's addresses (`addresses.h`), adapter, languages, portal prompt.
 - The hook classes (Xbox, XDK, engine, game): [../../architecture/hooks.md](../../architecture/hooks.md).
 
 ## How to test it
@@ -46,7 +46,7 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 - A level frame = Z-prepass -> shadow maps -> G-buffer -> SSAO -> light pre-pass (omni, **sun tiles classified by a CPU job reading the depth resolve in guest memory**, **ambient cube rendered face by face**) -> main colour -> bloom/LUT -> UI ([level_frame_lightprepass.md](level_frame_lightprepass.md)).
 - Clears are draws inside ClearF's worker; depth-only passes have no pixel shader; Bink shaders are built at run time; depth is reversed.
 - The statically linked zlib is slow when recompiled: replace it with the host's on day one ([zlib.md](zlib.md)).
-- **Heap**: a rare free-list corruption guard (`sub_828A25F8`); the indirect-call guard logs and skips bad targets ([stubs.md](../../runtime/xbox360/stubs.md)); particles and billboards are the suspected victim ([ngl_renderer.md](ngl_renderer.md)).
+- **Heap**: a rare free-list corruption guard (`sub_828A25F8`); the indirect-call guard logs and skips bad targets ([stubs.md](../../runtime/xbox360/stubs.md)); a particle Action deleted while the frame sent before still draws it waits for that frame ([ngl_renderer.md](ngl_renderer.md)).
 - Every trap of the SSA port, numbered: [gotchas.md](../../porting/gotchas.md) (D1-D44); every rendering bug: [render_bugs.md](../../runtime/gpu/render_bugs.md).
 
 ## Pages
@@ -62,8 +62,11 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 | [wwise_audio.md](wwise_audio.md) | Wwise init, banks, the XMP mute trap, XMA, languages of voices |
 | [frame_pacing.md](frame_pacing.md) | The variable step (`mftb`), vblank-counted time, 30 vs 60 fps |
 | [dialogue_skip.md](dialogue_skip.md) | Spoken lines in cinematics: the text box, the cinematic's clock, B skipping a line |
+| [level_complete.md](level_complete.md) | How a level ends (`lux::LevelTrigger`), and the test switch that ends one the game's way |
+| [complete_save.md](complete_save.md) | The 100% save: every story level recorded from the hub, the slot's save, its achievements off |
 | [languages.md](languages.md) | `sku.lxb`, the language table, text/voice/movie split, hooks |
 | [portal_title_side.md](portal_title_side.md) | The title's portal driver and the protocol it expects |
+| [players.md](players.md) | How a player's character is found, where SSA stops at two players |
 | [ssa_addresses.md](ssa_addresses.md) | Every engine function and data address SSA depends on, with its role |
 | [engine_notes.md](engine_notes.md) | The archive: the 2026-10-23 knowledge base (cited as "engine_notes §n"), with a table section -> current page |
 | [../../runtime/gpu/render_bugs.md](../../runtime/gpu/render_bugs.md) | Rendering bugs and their fixes |

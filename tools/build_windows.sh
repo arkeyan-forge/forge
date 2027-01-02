@@ -15,9 +15,9 @@
 # your own use, never share it. The disc image is not in it.
 set -eu
 
-LLVM_MINGW_VERSION=20260922
+. "$(dirname "$0")/pins.env"
 LLVM_MINGW_ASSET=llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal
-LLVM_MINGW_SHA256=52e5f5a7b131021d0c39a37a38fa380a1da7885cd04bd61afd0cd4ecfb8bc1f3
+LLVM_MINGW_SHA256=$LLVM_MINGW_SHA256_MACOS
 
 usage() { echo "usage: $0 <game disc .iso> [--shader-dump <dir>]" >&2; exit 1; }
 [ $# -ge 1 ] || usage
@@ -37,7 +37,7 @@ jobs=${JOBS:-4}
 game=${GAME:-ssa}
 build=$root/build-win64
 cd "$root"
-runtime=$(sed -n 's/^runtime=//p' "games/$game/game.txt")
+runtime=$(sed -n 's/^runtime=//p' "$(tools/game_dir.sh $game)/game.txt")
 
 if [ "$game" = ssa ]; then
     # shellcheck disable=SC2086 # prepare_args is two words or none

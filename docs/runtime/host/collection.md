@@ -23,12 +23,12 @@ Five rules, so that a new game is data (catalogue rows, an art manifest), not ne
    (`hats`, numbers named in every language the games give by the top-level `hat_names`, figures.md "Hats") and pictures (`names`, `images`, `portraits`, `artworks`). Its SSA, Giants and Swap Force toys and variants
    follow the games' own tables ([below](#the-games-own-toy-tables)).
 4. **The art** comes from the player's discs through one versioned reader per engine and a manifest per game
-   (`games/<id>/art.json`, [game_art.md](game_art.md)); a toy's picture falls back to another owned game's.
+   (`games/*/<id>/art.json`, [game_art.md](game_art.md)); a toy's picture falls back to another owned game's.
 5. **Co-op** (below): a Toy Box per player, each with its own seat(s), emulated and real figures side by side.
 
 What changed with it: the library keeps every hat slot as it is (`ssaHat`, `giantsHat`... figures.md, "Hats") and
 keeps Swap Force's experience (101000 = level 20, the game's own table: [figures.md](figures.md)); edits follow the game's cap (`SetExperienceFor`); the art readers are tables of versions
-and per-game manifests; Giants' hat picker; the four Giants sidekicks. What was already right: one dump per figure,
+and per-game manifests; Giants' hat picker; the four sidekicks from Spyro's Adventure. What was already right: one dump per figure,
 the per-game `accepts`, the extra areas written only when needed, variants as figures (LightCore creation was already
 in both Add a figure screens).
 
@@ -87,12 +87,25 @@ Collection/
   014 Gill Grunt.sky          the dumps (.sky, .bin, .dmp): 1 KB MIFARE images, the source of truth for the stats
   014 Gill Grunt.sky.lock     while a game has the figure on its portal
   collection.json             what the dumps cannot hold (below)
+  last_edit                   written when the player changes a figure's progress (below)
   catalogue.json              optional: toys added to or corrected in the built-in catalogue
   backups/014 Gill Grunt.sky/2026-10-24T101500Z.sky
   originals/16-1a2b3c4d.sky   a real toy's image the first time it was read (toy type, serial); never removed
 ```
 
-`collection.json` (written to a temporary file and renamed over, re-read just before each change):
+Every write of a dump or of `collection.json` goes to a temporary file, synced, then renamed over the old one as a save
+is (`savebackup::ReplaceFile`: on Windows it waits up to 5 seconds for a file another program holds open). A write that
+fails (a full disk, a folder it may not write in, a file held for good) returns false, leaves the old file whole and no
+temporary; a writer killed mid-write leaves the old file or the new one, whole. [V] (`ArkeyanCollectionTest`
+`TestFailedWrites`, `TestKilledWriter`)
+
+`last_edit`: only its time counts (`LastProgressEdit`). The library's edits (`WriteStats`, `WriteCrystal`, `ReplaceDump`,
+`Restore`, `ResetToNew`, the gold bank) write it when they change a figure's level, experience, gold, hero points,
+challenges or upgrades, in the game's Toy Box as in the launcher's; a name, a hat and what a game writes as it plays
+(`WriteRealCopy`, the portal) do not. A running game sees an edit made by another program with it
+([xam.md](../xbox360/xam.md#recomplauncher)).
+
+`collection.json` (re-read just before each change):
 
 ```json
 {
@@ -106,9 +119,9 @@ Collection/
 ```
 
 - Since the new Toy Box ([toybox_ux.md](toybox_ux.md)): per figure `origin` ("created", "imported", "portal") and `games`
-  (`{"ssa": {"last_used": ..., "uses": 3}}`); top level `trash` (`{"<stamp> <file>": {file, deleted, reason,
+  (`{"ssa": {"last_used": ..., "uses": 3}}`, set each time a figure is put on the portal, offline or online); top level `trash` (`{"<stamp> <file>": {file, deleted, reason,
   metadata}}`, the dumps in `trash/`, kept 30 days), `views` (`{"ssa": {"game": {group, order, show, fold_foreign},
-  "wheel": {"p1": [{file, pinned} x 8]}}}`), `sorts` (`{"game": "element", "launcher": "game"}`: each app's sort,
+  "wheel": {"p1": [{file, pinned} x 8]}, "wheel_2", "wheel_3": the same for pages 2 and 3, "wheel_page": {"p1": 0}}}`), `sorts` (`{"game": "element", "launcher": "game"}`: each app's sort,
   `GetSort`/`SetSort`, absent until changed) and `tidy_done`.
 - The stats (experience, level, gold, play time, nickname, hat, upgrades, hero points...) are **only** in the dump
   (`docs/runtime/host/figures.md`). Nothing in `collection.json` repeats them.
@@ -118,6 +131,13 @@ Collection/
   its metadata (the stats stay, they are in the dump).
 - `partner` (Swap Force halves): the file name of the other half of a swapper, see "Swappers" below.
 - `real` (a real toy's copy): `{type, serial, base, behind}`, see "Copies of real toys" below.
+- `bank` (`{"gold": 600}`): the gold bank (`BankGold`, `DepositGold`, `WithdrawGold`), gold moved from one figure
+  to another of the collection; missing or not a number reads 0. It lives only here, not on the toys: a lost
+  `collection.json` loses the balance (a corrupt one is kept as `.bad-<stamp>`), and a portable pack's import leaves the
+  local balance alone. Only toys with progress, not in use by a game; an amount out of range is refused, not clamped (at
+  most the figure's gold in, at most the bank's and up to 65000 on the figure out). A deposit credits the bank before it
+  writes the dump, a withdrawal writes the dump before it debits the bank, and either takes its first write back if the
+  second fails: a failed write never loses gold. [V] (`ArkeyanCollectionTest` `TestGoldBank`)
 
 ## Copies of real toys
 
@@ -127,6 +147,8 @@ The entry keeps the image both sides held at the last sync (`base`, hexadecimal)
 confirmed (`behind`, a 64-bit mask as hexadecimal). `SyncRealCopy` compares toy, copy and base block by block (block 0 and
 the sector trailers aside): a block that differs is the toy's change when the copy still holds the base, the copy's when
 the toy does (or never confirmed it), both when neither does.
+- `RealCopyUnchanged`: the copy still holds the base and nothing is `behind` (or there is no copy yet), so the toy's
+  blocks win; only who the toy is (blocks 0 and 1) is needed. The mixed portal then plays the toy before it is read whole.
 - First placement: a new dump `<name> (portal).sky` (origin `portal`), and `originals/<type>-<serial>.sky`, which nothing
   prunes, deletes or replaces.
 - Only the toy changed: the copy takes its image, backed up first. Only the copy changed: the toy's image is backed up and
@@ -140,6 +162,41 @@ the toy does (or never confirmed it), both when neither does.
   neither has a partner; a mixed swapper (another swapper's bottom) keeps the halves' own cards.
 - `FigureOf(tag)` reads a toy's image as a card would (level, progress, last placed): the Toy Box's question shows the
   toy's side with it.
+
+## Shared collection (issue #690)
+
+An option, off by default: the launcher's Settings > Collection "Share the collection", `[collection] share` in
+`launcher.ini` (or `ARKEYAN_SHARE_COLLECTION`; the game reads it, `host/shared_collection.h`). When it is on, each time
+a slot comes into play (loaded, or a new game's) and again at each hub entry or level start (below), every figure of the collection played in any game (`Figure::uses`, written by `Touch`) that
+the game knows is added to that slot's own collection, as if it had come on the portal there. It only adds, never
+removes; it changes no figure file and no owner id; it is off while online. Real toys count once the player keeps their
+copies (above). When figures were added the game shows "Collection: N figures added from your other games"
+(`sharedcollection::Report`); nothing writes a save file from outside: the game's own save keeps them.
+
+| Game | When | What is marked | Saved |
+|---|---|---|---|
+| Spyro's Adventure (`games/spyros-adventure/lux/complete_save.cpp`) | each hub entry (at a read's end the progress is still replaced) | the progress's seen table, each Skylander by name (the catalogue's `names`) | at the game's next save (it saves on entering the hub) |
+| Giants (`games/giants/giants/complete_save.cpp`) | the first level after the title (a new game's tutorial, a loaded slot's level) | the slot's `collection - toys`: the figure's load hint 'save offset' plus its subtype (`giants::FigureSubtype`) | at the game's next save |
+| Swap Force (`engines/alchemy/shared_toys.cpp`) | the slot's load end (`SaveSlot_Loaded`) and each zone but the menu's (`zone.cpp`): its toys are the options', for every slot | the toy trackers' `_collected`, and every pair of a shared top and bottom in `_playedCombinationsBitMask` and `_recentPlayedCombinations` (bit: top's index × 16 + bottom's, `alchemy::CombinationBit`) | at once, the options file (where its toys live), as the script's Nightmare unlock saves it |
+| Trap Team (`games/trap-team/trapteam/complete_save.cpp`, `shared_toys.h`) | each level start but the title's | the header's `collection - toys`, `- items`, `- swapper tops`, `- traps`: the subtype's bit and the toy's first ('any') bit; a trap by its sculpt; a Skylander new to the slot (its Spyro's Adventure alternates count as one) also raises its element's count and the slot's figure count | at the game's next save |
+| SuperChargers (`engines/alchemy/shared_toys.cpp`) | each zone but the menu's, once it has settled (its `Collectibles_Load` runs at start, before any save is read; the game shows a marked tracker at once) | the toy trackers, through `Tracker_SetCollected` | at once (`Save_Request`) |
+| Imaginators (same) | each zone a slot enters but the menu's (`chests.cpp`'s zone hook) | the toy trackers, through `Tracker_SetCollected` | at the game's next save |
+
+The three tracker games read the trackers by their reflection names (`_collectiblesByType`, `_toyData` and its
+`_toyId`, `_variantIdentifier`, `_collected`), and each figure takes the tracker the game's own pick gives it
+(`toy_trackers.h`, `ArkeyanToyTrackersTest`): the toy type (a swapper half under its other type only when the game has
+no tracker of its own), the exact variant first, else the plain one (deco -1, year 4 in SuperChargers, 5 in
+Imaginators; Swap Force has none). Giants and Trap Team pick the subtype from the variant word (deco id, LightCore,
+full alt, repose, year) as their scripts' "Get Toy Save Index" / "Get Tag Save Index" do; the rules were checked against
+the bits the game itself sets for a dozen figures (normal, Series 2, LightCore, Legendary, Polar Whirlwind, Eon's
+Elite, a swapper, traps), and in Giants for 19 more figures of later games: Giants counts a variant only where its toy
+data lists the toy ('display as lightcore', 'sky1 characters with repose', 'subtype lookup - legendary'), any other
+deco is a special edition (a Springtime or a later LightCore too).
+
+Checked (2026-12-30, macOS, offscreen, scratch saves): in each game a load with the option on adds the figures and
+shows the notice, and a second load adds none (the game kept them); in Swap Force, Giants and Trap Team the marks are the
+ones the game makes itself for the same figures, and Trap Team's element and figure counts after three added Skylanders
+are the game's own after it collected the same three.
 
 ## Swappers: two dumps, one card [SwapForce] (2026-10-27)
 
@@ -162,21 +219,26 @@ file name) on **both** halves in `collection.json`.
 - `Pair(a, b)` links a top and a bottom (either order; their earlier partners are left unlinked), `Unpair(path)` cuts a
   link, `ChangeHalf(keep, replacement)` is "Change the bottom / the top": the card of `keep` takes `replacement` as its
   other half. If `replacement` belonged to another swapper, that swapper takes the old half, so no card disappears.
-  `CreateSwapper(top, bottom)` makes a whole new swapper (both dumps, origin `"created"`, linked); `MatchingHalf(type)` is
-  the other half of the same swapper (2003 gives 1003).
+  `CreateSwapper(top, bottom)` makes a whole new swapper (both dumps, origin `"created"`, linked; a version given for the
+  top alone, as the Toy Box's Add does, gives the bottom of the same version when the catalogue lists one, else the
+  standard bottom); `MatchingHalf(type)` is the other half of the same swapper (2003 gives 1003).
 - Every one of them is refused while a game uses any of the dumps involved (including a partner).
 - **Cards.** `Cards(list)` is what a shelf shows: one `Card` per figure, a linked pair once. `Card::first` is the figure
   itself or the swapper's **top** (it stands for the card: picture, label, favourite, last use, level), `Card::second` the
   bottom (null for any other figure). `CardName` is the top's label if the player gave one, else the swapper's name when
   both halves are the same swapper (`Wash Buckler`), else the mixed swapper's name as the game gives it (`SwapperName`:
-  `Nitro Magna Charge` over `Boom Jet` is `Nitro Magna Jet`); `CardLevelText` is the top's
+  `Nitro Magna Charge` over `Boom Jet` is `Nitro Magna Jet`); a made creation crystal without a label reads by its
+  creation's name first (`CreationName`: `Zapper (Air Angel Crystal)`), in the Toy Box and the launcher, and its name
+  sort and character key follow it; its picture is the game's HUD portrait of the creation once the game made one
+  (`CreationPicturePath`: `creations/<serial>-<time>.png` in the collection, a new name each time it is remade, so a
+  cache keyed by the path sees the change; `SaveCreationPicture`); `CardLevelText` is the top's
   `LevelText` (a figure with a category title has it first: `Giant · Level 15`, `Trap Master · Level 20`,
   `Swapper · ...`, `SuperCharger`, `Sensei`, `Mini`: `CategoryTitle`); `Card::Busy()` is true when either half is in use; `Card::Halves()` is what goes on the portal and what
   Delete and Export apply to. `Group()` shows a linked pair once (as its top: the bottom's index is left out of the
   sections), and `List()` with a filter keeps both halves of a pair when either passes (a search for "Fire Kraken"
   finds the swapper whether it matched the top or the bottom).
 - The **card's label, favourite and "last used"** are the top's. The picture is the top's (the disc has portraits for
-  tops only: [games/swapforce/docs/art.md](../../../games/swapforce/docs/art.md)); a bottom has the toy's own picture.
+  tops only: [games/swap-force/swapforce/docs/art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md)); a bottom has the toy's own picture.
   "Edit stats", "Reset" and "Back up" of a swapper's sheet act on the top.
 
 ## Locks
@@ -213,7 +275,7 @@ folder migration), `LocalState\figures` on the Xbox. At start the emulated porta
 
 ## The catalogue (data)
 
-`resources/collection/catalogue.json`, built into the executables (`cmake/embed_file.cmake`); a `catalogue.json` in
+`common/resources/collection/catalogue.json`, built into the executables (`common/cmake/embed_file.cmake`); a `catalogue.json` in
 the collection folder adds toys or replaces them by toy type, and games by id. Format:
 
 ```json
@@ -263,11 +325,14 @@ the collection folder adds toys or replaces them by toy type, and games by id. F
   SSA keeps its exact set: types 0-32, the legendaries 404/416/419/430, the sidekicks
   505/514/519/526, items 200-207 and packs 300-304 (`docs/runtime/host/figures.md`, from the title's portal code). The later games
   accept every older toy [? true for the characters; not every older magic item or adventure pack works in later
-  games; to be refined when those games run]. `names` are the title's internal names (its portrait images),
-  `images` other UI images that show a toy. `portraits` (Giants, Swap Force) names the game's picture of a toy (`"<type>"`) or of
+  games; to be refined when those games run]. Battlegrounds has a list too, from the toys its own data names [V]: the
+  characters of the first three games and the Treasure Chest (201), no sidekick, no other item; its second seat,
+  `partner`, is player 1's second Skylander. Lost Islands' list is its own table's [V]: the characters of the first
+  four games and the sidekicks, no item. `names` are the title's internal names (its portrait images),
+  `images` other UI images that show a toy. `portraits` (Giants, Swap Force, the later games, Racing) names the game's picture of a toy (`"<type>"`) or of
   one of its variants (`"<type>:<variant id>"`): a file of `<data>/<Game>/portraits/` ([game_art.md](game_art.md)).
-  `artworks` (Giants, Swap Force) names its large pictures the same way: files of `<data>/<Game>/portraits/artworks/`
-  (Giants: the versus screen's character art, about 1000x960; Swap Force: the face-off portraits, 640x320).
+  `artworks` (Giants) names its large pictures the same way: files of `<data>/<Game>/portraits/artworks/`
+  (the versus screen's character art, about 1000x960). Swap Force has none: its face-off portraits are cut at the waist.
   `halves` (Swap Force) names a swapper half's swap-screen picture (a top above its waist, a bottom's legs, on transparency;
   keys as `portraits`, tops 2000-2015, bottoms 1000-1015; files of the same `artworks/` folder) for the stacked picture of a
   swapper ([game_art.md](game_art.md), "The rule for a toy's picture").
@@ -314,8 +379,8 @@ readable with `ArkeyanFigureTest <dump>`).
 
 | Game | Toys | Variants | Source |
 |---|---|---|---|
-| Spyro's Adventure | 50: 33 characters (Dark Spyro included), 4 Legendary, 8 magic items, 5 adventure packs | 90 on its toys: 24 Series 2 and 4 LightCore, Polar Whirlwind, Royal Double Trouble and 3 Legendary decos, all as Giants defines them [V]; the later releases and chase figures from public lists (below) | the title's code [V]; the Giants disc [V]; public lists [?] |
-| Giants | 26: 16 characters (8 Giants), 8 sidekicks (505/514/519/526 accepted by SSA too; Giants' own 540-543: Barkley, Thumpling, Mini-Jini, Eye-Small), 2 magic items; 52 hats | 66: 4 LightCore, 3 Legendary, Granite, Jade, Molten, Punch, Scarlet, Gnarly, Golden Dragonfire Cannon [V]; the later releases, chase and event figures and the plain retail ids from public lists (below) | the Giants disc [V]; public lists [?]; hat names [?] |
+| Spyro's Adventure | 54: 33 characters (Dark Spyro included), 4 Legendary, 4 sidekicks (505 Terrabite, 514 Gill Runt, 519 Trigger Snappy, 526 Whisper Elf), 8 magic items, 5 adventure packs | 93 on its toys: 24 Series 2 and 4 LightCore, Polar Whirlwind, Royal Double Trouble and 3 Legendary decos, all as Giants defines them [V]; the later releases and chase figures from public lists (below) | the title's code [V]; the Giants disc [V]; public lists [?] |
+| Giants | 22: 16 characters (8 Giants), 4 sidekicks (540-543: Barkley, Thumpling, Mini-Jini, Eye-Small), 2 magic items; 52 hats | 63: 4 LightCore, 3 Legendary, Granite, Jade, Molten, Punch, Scarlet, Gnarly, Golden Dragonfire Cannon [V]; the later releases, chase and event figures and the plain retail ids from public lists (below) | the Giants disc [V]; public lists [?]; hat names [?] |
 | Swap Force (catalogue id `swapforce`) | 57: 16 swappers (top 2000-2015 and bottom 1000-1015: 32 toys), 16 core, 5 magic items, 2 adventure packs and 2 battle arenas | 88: 30 its data defines (5 LightCore, 6 Legendary, 5 Dark, 13 other alternate decos, VVind-Up), Hog Wild Fryno (`0x3801`, Trap Team re-release), and 57 plain retail ids (`base`: `0x2000`, the two arenas `0x2206`) [V] | the Swap Force disc [V] |
 | Trap Team | 63: 18 Trap Masters, 18 core, 8 minis, 11 trap types, 4 items, 4 adventure packs | 76: the trap shapes (its own table) and 15 alternate decos (its table's names, SuperChargers' and Imaginators' ids) [V] | the Trap Team, SuperChargers and Imaginators discs [V]; public lists |
 | SuperChargers | 71: 20 SuperChargers, 20 vehicles, 4 racing trophies (3500 Sky, 3501 Land, 3502 Sea, 3503 Kaos), 13 racing villains and their 14 vehicles (its table) | 42: 8 Instant from its table; Dark, Legendary, Power Blue, Nitro, holiday, chase and E3 decos | the owner's dumps (types, variant ids, names) [V]; the disc's 469 badges name every one |
@@ -356,8 +421,8 @@ sheet says "In <game>: plays as ..." when the game does not tell the variant apa
 
 | Game | Toys it reads | Variants it tells apart (the rest play as the plain toy) | Source |
 |---|---|---|---|
-| Spyro's Adventure | 50: 33 characters (Dark Spyro), 4 Legendary, 8 items, 5 adventure packs | **none**: the toy type only, every Series 2, LightCore or Polar figure plays as its character [V] | the title's code [V] |
-| Giants | 76 (the disc's 77 minus a debug toy): all of the above, 16 characters (8 Giants), 8 sidekicks, 2 items | the 49 its tables define: Series 2 (the repose bit, 24 toys), LightCore (8 toys), 15 alternate decos and Legendaries. Any other id: a **later repose** (bit 11: Series 3, Eon's Elite 0x3810, Volcanic) shows as **Series 2** when the toy has one; a LightCore bit on a toy not in its list, or a chase figure, plays plain [V rule; the Eon's Elite and chase ids are from public lists, not seen on a figure: [?]] | Giants disc `Init_Setup.bld` [V], [figures.md](figures.md#the-variant-id-what-each-game-reads-ssa-giants) |
+| Spyro's Adventure | 54: 33 characters (Dark Spyro), 4 Legendary, 4 sidekicks, 8 items, 5 adventure packs | **none**: the toy type only, every Series 2, LightCore or Polar figure plays as its character [V] | the title's code [V] |
+| Giants | 76 (the disc's 77 minus a debug toy): all of the above, 16 characters (8 Giants), 4 sidekicks, 2 items | the 49 its tables define: Series 2 (the repose bit, 24 toys), LightCore (8 toys), 15 alternate decos and Legendaries. Any other id: a **later repose** (bit 11: Series 3, Eon's Elite 0x3810, Volcanic) shows as **Series 2** when the toy has one; a LightCore bit on a toy not in its list, or a chase figure, plays plain [V rule; the Eon's Elite and chase ids are from public lists, not seen on a figure: [?]] | Giants disc `Init_Setup.bld` [V], [figures.md](figures.md#the-variant-id-what-each-game-reads-ssa-giants) |
 | Swap Force | 133 (the disc's 136 minus three debug templates): SSA's and Giants' toys, 16 swappers (top and bottom), 16 cores, items 3200-3204, adventures 3300-3303 | the 2013 decorations its `CVariantIdentifier` list defines (the same flags, year codes 0-2); a later year plays as above [V list, V rule applied the same way [?]] | Swap Force disc `toydata.pak` [V] |
 | Trap Team, SuperChargers, Imaginators | the older toys and their own (`accepts_games`); whether older magic items and adventure packs work is not checked [?] | every variant of the older years, taken as known [?] | public lists [?] |
 
@@ -442,7 +507,7 @@ Plus three debug toys, `Shapeshifter_Leg_Template` 1999, `_Body_Template` 2999 a
 ("Template Legacy"), kept out of the catalogue. Toy types and decos are written as the title's enum names
 (`kTfbSpyroTag_ToyType_Character_Zook`, `kTfbSpyroTag_DecoID_Repose2`); the numbers are only in the executable: an
 `igMetaEnum` table (the enum's name, then u32 pointers to its member names, then, 8-aligned, their s32 values), which
-the tool reads from the loaded image `tools/xexdump` writes (`private/swapforce/image.bin`). `kTfbSpyroTag_ToyType`
+the tool reads from the loaded image `tools/recompilers/xexdump` writes (`private/swapforce/image.bin`). `kTfbSpyroTag_ToyType`
 has 159 members (0-32 and 100-115 characters, 200-209 items, 300-304 adventures, 404-430 Legendaries, 505-543 sidekicks,
 `Shapeshifter_Legs_*` 1000-1015, `Shapeshifter_Body_*` 2000-2015, `Character_2013` 3000-3015, items 3200-3204,
 `Expansion_2013` 3300-3303); the disc defines a toy for every named one. `kTfbSpyroTag_DecoID`: Normal 0, Repose1 1,
@@ -515,7 +580,7 @@ Its intro then wants a land vehicle: Toaster Bomber (sky) gets "Incorrect VEHICL
 **The racing villains and their vehicles** (issue #165, 2026-11-25): the game plays them only in Racing, from a trophy
 that captured them (the first area's 0x14, [figures.md](figures.md#superchargers-trophies-alchemy-superchargers-2026-11-25-issue-165));
 alone, a villain is not playable and a villain's vehicle crashes SuperChargers in the Academy (issue #135's crash, seen
-on a Mac too) [V] ([toybox.md](../../../games/superchargers/docs/toybox.md#racing-villains-issue-165)). So they are no
+on a Mac too) [V] ([toybox.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md#racing-villains-issue-165)). So they are no
 toys (`Toy::FromTrophy`): no seat, no Add a figure, no shelf; a racing trophy gets a row per villain, captured or not.
 
 **Spyro's Adventure [Lux] [SSA]: no table in data.** Its accepted toy types are code ([figures.md](figures.md#toys-the-title-recognises));
@@ -549,7 +614,8 @@ What each upgrade of a figure is, with the game's own names: `collection::Upgrad
 (`host/collection/upgrades.h`, shared with Arkeyan Launcher) returns the toy's list `{ bit, path, price, name,
 description, year }` group by group in the game's order (`UpgradePath`: Basic, First, Second, SoulGem, WowPow; a
 vehicle's Shield and Weapon), the paths' names and descriptions, the groups' own names when the disc has them
-(`groupNames`: Swap Force and later, "Basic Upgrades", "Soul Gem"), `fromDisc`, `keepsOtherPath` (SuperChargers,
+(`groupNames`: Swap Force and later, "Basic Upgrades", "Soul Gem"; a name with no space, such as a Swap Force swapper
+half's "BasicUpgrades", gets one between a lowercase and an uppercase letter), `fromDisc`, `keepsOtherPath` (SuperChargers,
 Imaginators) and `vehicle`. With the figure's `variant` the list holds only the Wow Pow of its year, none for a figure
 that is not a repose. Where the figure keeps each one: [figures.md](figures.md#upgrades-lux-alchemy).
 - **The editors' bits**: one 16-bit value, `EditorBits(table, stats)`: the upgrade field's bits 0-9, then the extra
@@ -558,11 +624,31 @@ that is not a repose. Where the figure keeps each one: [figures.md](figures.md#u
   them back and keeps the field's bits 10-15 (Giants' collection count) and the extra byte's others. A vehicle's are its
   field as it is.
 - **Where the texts come from**: `art::Extract` (part `art::Upgrades`, in `art::All`; `host/art/game_text.cpp`) reads
-  them from the player's disc as the game's manifest says (`games/<id>/art.json`, `"upgrades"`) and writes
-  `<data>/<Game>/upgrades.json` once (game text: never shared; delete it to read the disc again). Arkeyan Launcher does it
+  them from the player's disc as the game's manifest says (`games/*/<id>/art.json`, `"upgrades"`) and writes
+  `<data>/<Game>/upgrades.json` once by each `art::UpgradesVersion` (its `"version"`; game text: never shared; delete it to
+  read the disc again). Arkeyan Launcher does it
   while it checks the disc; the in-game Toy Box reads the file if it is there. Every language the disc has, by its
   two-letter code; a missing text falls back to English, then to the disc's first language (a French and Dutch disc in
   an English launcher shows French).
+- **Their pictures** (Swap Force, SuperChargers, Imaginators; 2026-12-18): a skill's `_previewImage` names a material
+  of another file, kept as the upgrade's `"icon"`, `"<file>.<material>"` (`collection::Upgrade::icon`). Swap Force's text
+  writes it as a reference; SuperChargers' and Imaginators' IGZ keep it at the skill's word 9, `0x80000000 |` an index
+  among the EXNM pairs whose first word has the top bit. Part `art::UpgradeIcons` writes each picture as
+  `<portraits>/upgrades/<icon>.png` in lower case, found by `collection::UpgradeIconPath` (game_art.md, `UpgradeIcons`).
+  Giants and Trap Team (2026-12-18): the toy's defining call also has `unlock images`, sprites in the upgrades' order,
+  each pointing to an `AnimatableTextureDataInfo` named by the texture's source path; kept as
+  `"<archive>.<texture>"` (`"000_airdragon.airdragon_up1"`), the texture an entry of `character/<archive>.arc`. SSA:
+  the manifest's `"pictures"` names each toy's character stream and texture prefix (`"fireelf:firearcher"`), the
+  textures `<prefix>_up1` ... `_up8` in the upgrades' order; kept as `"<stream>.<texture>"`. Which game's picture: `collection::UpgradePicturePaths`
+  follows the toys' picture rule (`PortraitPath`: the card's chosen game, the default choice, the original game, then
+  the others), each upgrade from the first game whose upgrades of the toy have a picture in the same place (group, bit,
+  Wow Pow year), whatever game the texts come from: Eruptor (SSA) shows Swap Force's.
+- **Creation crystals' pictures** (Imaginators): the manifest's `"crystals"` names each battle class's archive; its tree
+  lists the elemental attack's 4, the primary's 2, the specialist's 5 and the Soul Gem in the order of the crystal's
+  bits (figures::CrystalUpgradeGroups; each group's order taken as the bits' [?]). `upgrades.json`'s
+  `"crystal_classes"` keeps the 12 icons by class (the elemental ones and the specialist's fifth, an unlock, have none),
+  `"crystal_elements"` the elemental attack's 4 by element (`CYOS_ElementalPowersUpgrade_<Element>_0<n>Upgrade`);
+  `collection::CrystalUpgradeIcon(class, element, bit)`.
 - **The readers, by game** (the manifest's `"reader"`): SSA's `global.str` records; Giants' and Trap Team's character
   archives, the defining macro's string sets (`"macros"`; Trap Team's prices are Giants' [?]); Swap Force's character
   data as text (`"igx"`); SuperChargers' and Imaginators' as IGZ with `.lng` texts (`"igz"`, `"keeps_other_path"`). The
@@ -613,10 +699,13 @@ match the card (both halves of a swapper): a name word (label, nickname, name, v
 game, a toy type or a version in English or French, "level N" / "niveau N" / "lvl N" / "lv N", with accents and case
 folded (`Fold`) and one typo tolerated in a word of 5 letters or more. `Shelf(list, Sort, game, first)` is `Group`'s shelf in the
 player's sort: Game (the default, `first`'s section ahead), Element and Category cut it into titled sections, each in
-the Recent order (favourites, then what the game took, then element); Recent, Name, Level and Favorites are one shelf.
+the Recent order (favourites, then what the game took, then element); Recent, Name, Level, Favorites and Custom are one shelf.
+Custom follows each figure's `"order"` in collection.json (`Figure::order`, from 1; none: last, in the Recent order);
+`MoveBefore(file, before, game)` numbers every card of the Custom shelf as shown, then puts `file` before `before`
+(empty: last). The place follows Rename and goes with Delete; a swapper's is its top's.
 `SortLabel(sort, french)` and `FigureCount(n, french)` hold the words both apps show. What each app puts
 around them (the field, Sort and filter, the tags): [toybox_ux.md](toybox_ux.md) "Search, filters and sort". Unit test:
-`ArkeyanCollectionTest` (`TestSearch`, `TestShelfSections`). [V]
+`ArkeyanCollectionTest` (`TestSearch`, `TestShelfSections`, `TestCustomOrder`). [V]
 
 ## Toy Box (in the game)
 

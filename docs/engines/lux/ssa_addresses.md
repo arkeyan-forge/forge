@@ -4,7 +4,7 @@
 
 **Every address here is SSA's** (`default.xex` sha256 `e195f513...`). Use them as *clues*, never as values for another game: re-find each one with the method in [binary_layout.md](binary_layout.md) or `tools/sigmatch` ([../toolchain/sigmatch.md](../../tools/toolchain/sigmatch.md)).
 Status: `[V]` verified (static analysis, runtime log/capture, test or measured run), `[?]` lead. D3D functions and the device layout are in [../gpu/d3d9ltcg_device.md](../../runtime/gpu/d3d9ltcg_device.md); the hooks (what we override) in [../toolchain/sigmatch.md](../../tools/toolchain/sigmatch.md).
-Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config/SSA_symbols.txt`; the second table adds rows found in the code and the port notes.
+Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/spyros-adventure/ssa/config/SSA_symbols.txt`; the second table adds rows found in the code and the port notes.
 
 | Address | Name / role | Status |
 |---|---|---|
@@ -25,7 +25,7 @@ Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config
 | 0x82631098 | nglSceneTraverse (patched: skip when 0x82BB4F4C == 0) | [V] |
 | 0x822895E0 | nglRenderListSubmit (patched: skip null list) | [V] |
 | 0x8262D690 | nglPresent | [V] |
-| 0x82677DE0 | Ui_ReadPads: the UI copies the pads' buttons into its manager, once a frame (hooked: the menu pointer, `games/ssa/menus.cpp`) | [V] |
+| 0x82677DE0 | Ui_ReadPads: the UI copies the pads' buttons into its manager, once a frame (hooked: the menu pointer, `games/spyros-adventure/ssa/menus.cpp`) | [V] |
 | 0x82C590B0 | the UI manager (`sub_8220CB68`): its nine menus at +368; a page's focus logic `sub_8267FEC0` | [V] |
 | 0x8262D540 | nglResolveTiles | [V] |
 | 0x82631EA8 | sets present interval 2 | [V] |
@@ -61,6 +61,8 @@ Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config
 | 0x828538E8 / 0x828539F8 | SaveSlot / LoadSlot | [V] |
 | 0x82853BC0 / CD0 / DE8 | global save exists / save / load | [V] |
 | 0x8264D488 | task switch (saves) | [V] |
+| 0x827650D0 | a level's stats for Chapter Select and the loading screen (progress, level CRC-32; hooked, [boot_saves.md](boot_saves.md#a-levels-record-and-its-stars-ssa)) | [V] |
+| 0x82764D68 / 0x82769990 | a level's record found / every record's totals filled from the level table | [V] |
 | 0x82846398 | waits for WideLoad events (count may be 0) | [V] |
 | 0x82615A68 | looks up xam 0x4A1/0x4A2 | [V] |
 | 0x8264ABB8 / 0x826488C0 | portal thread / poll | [V] |
@@ -127,3 +129,6 @@ Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config
 | 0x826854A8 | first **packed leaf** found missing (ctr of the "Indirect call to unrecompiled guest code" at the slot menu; 27 such in all) | [V] |
 | 0x82A1E308 | XAPI file function table pointer (NtQueryDirectoryFile slot never read) | [V] |
 | 0x82B94E98 | present parameters (D3DPRESENT_PARAMETERS) | [V] |
+| 0x8283FF28 | physics step (dt f1): every body, once a frame; 0 when paused | [V] |
+| 0x826EC180 / 0x826EC840 | edge guard of a character's movement component: a move with no allowed ground below is undone ([players.md](players.md)) | [V] |
+| 0x82146E08 | body r3: set its velocity from the vector r4 | [V] |

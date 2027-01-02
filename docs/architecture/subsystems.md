@@ -5,7 +5,7 @@
 One section per subsystem of `runtime/` (paths below are relative to it unless they start with `engines/` or `games/`).
 **Class**: [Xbox] generic, [Lux]/[SSA] marked. Each section links to the page that holds the detail; this page is the
 *map with the invariants in one place*. Guest addresses never appear in `runtime/`: hooks read them from
-`games/<id>/addresses.h` ([hooks.md](hooks.md)).
+`games/*/<id>/addresses.h` ([hooks.md](hooks.md)).
 
 ## kernel (`kernel/*.cpp`)
 - **Role**: the xboxkrnl imports ([xbox360/kernel_exports.md](../runtime/xbox360/kernel_exports.md)). **Files/functions**: `objects.{h,cpp}` (`KernelObject`, `Event/Semaphore/Mutant`, `LookupDispatcher`, `WaitForObjects`, `g_kernelLock`/`g_kernelSignal`), `sync.cpp` (critical sections, spin locks, events, waits), `threads.cpp` (`ExCreateThread`, `Yield()`, TLS, `RtlRaiseException`), `memory.cpp`, `system.cpp` (`StartTimeStampBundle`), `files.cpp` (Nt file API, content roots, `ARKEYAN_LEVEL`), `overlapped.cpp`, `stubs.cpp`, `rtl_time.cpp`, `strings.cpp`, `printf.cpp` (`vsprintf`, `_snprintf`; their formatting, shared with the portal log, in `guest_format.{h,cpp}`).
@@ -19,7 +19,7 @@ One section per subsystem of `runtime/` (paths below are relative to it unless t
 - **Gotchas**: the language comes through XConfig *country* for nl/sv/no/da/fi; save names need `vsprintf`; XMA lock order (engine 1 critical section first).
 
 ## d3d (`d3d/*`)
-- **Role**: replace the game's D3D9LTCG emission functions and rebuild each operation from the device state ([gpu/README.md](../runtime/gpu/README.md)). **Files**: `render.cpp` (`PrepareDraw`, `BuildDraw`, `IssueDraw`, `Resolve`, `Clear`; 6 hooks: draws, BeginVertices, clear, resolve, swap), `device.{h,cpp}` (offsets, `RegisterOffset`, `RegisterGroups`), `ring.{h,cpp}` (`ScanRing`, `GpuRegister`, `GpuFloatConstants`, `SendInheritedShadows`), `command_buffers.{h,cpp}` (`RecordDraw`, replay), `null_gpu.cpp` (fences, callbacks), `shaders.{h,cpp}` (`Describe`, `GuestShader`), `xenos.{h,cpp}` (formats, tiling, enums), `bink_display.cpp` (the `BinkDoFrame`, `BinkOpen`, `BinkClose` hooks; the Lux movie player's `Movie_Update` is in `engines/lux/movie.cpp`), `ultrawide.{h,cpp}`, `capture.{h,cpp}`.
+- **Role**: replace the game's D3D9LTCG emission functions and rebuild each operation from the device state ([gpu/README.md](../runtime/gpu/README.md)). **Files**: `render.cpp` (`PrepareDraw`, `BuildDraw`, `IssueDraw`, `Resolve`, `Clear`; 6 hooks: draws, BeginVertices, clear, resolve, swap), `device.{h,cpp}` (offsets, `RegisterOffset`, `RegisterGroups`), `ring.{h,cpp}` (`ScanRing`, `GpuRegister`, `GpuFloatConstants`, `SendInheritedShadows`), `command_buffers.{h,cpp}` (`RecordDraw`, replay), `null_gpu.cpp` (fences, callbacks), `shaders.{h,cpp}` (`Describe`, `GuestShader`), `xenos.{h,cpp}` (formats, tiling, enums), `bink_display.cpp` (the `BinkDoFrame`, `BinkOpen`, `BinkClose` hooks; the Lux movie player's `Movie_Update` is in `games/spyros-adventure/lux/movie.cpp`), `ultrawide.{h,cpp}`, `capture.{h,cpp}`.
 - **Invariants**: scan the ring **after** the guest's draw call; hash a shader container **before** `Create*Shader`; param_gen from the pixel shader header; BeginVertices draws are snapshotted at the call; replay restores the device bytes it overwrote; resolve parameters come from the call arguments.
 - **Gotchas**: [gpu/render_bugs.md](../runtime/gpu/render_bugs.md), [gpu/ring_mirror.md](../runtime/gpu/ring_mirror.md); the addresses and XDK constants come from each game's `addresses.h` (`namespace game`).
 
@@ -33,7 +33,7 @@ One section per subsystem of `runtime/` (paths below are relative to it unless t
 - **input** (`input.{h,cpp}`): `SetHostGamepad`, `GetGamepad(packetNumber)`, `LoadInputScript` (`ARKEYAN_PRESS`); [xbox360/input.md](../runtime/xbox360/input.md).
 - **audio** (`audio.cpp`, `audio_xaudio2.cpp`): `HostAudioInit/Submit/Active/QueuedFrames`; 5.1 -> stereo downmix.
 - **settings** (`settings.{h,cpp}`, `settings_test.cpp`): `ParseSettings(config, gameSection, getenv, argc, argv, ...)`: command line > env > ini > defaults; `DescribeSettings` -> the `[settings]` line; `g_keyActions[22]`. Unknown option -> exit 2.
-- **log** (`log.{h,cpp}`): `LogInit/LogHeader`: stderr becomes the log file (written directly per print; raw OS reads for the terminal copy because the C runtime's `_read` stops at the first EOF on Windows); previous log kept as `.prev.log`; `ARKEYAN_LOG` overrides.
+- **log** (`log.{h,cpp}`, `log_text.{h,cpp}`, `log_problem.h`): `LogInit/LogHeader/LogGameFile/LogEnd`, called by the six hosts: stderr is the raw log file, written directly per print; one thread reads it back and writes the clear log (`logtext::Clearer`); `logtext::Report` makes the text a player sends, the same in the launcher; previous log kept as `.prev.log`; `ARKEYAN_LOG` overrides.
 - **glyphs** (`glyphs.{h,cpp}`): hash table of the title's glyph textures; `Replace(hash, w, h, levels, texture, contentHash)` in `TextureFor`; signed-distance drawing with Bungee (`glyph_draw.{h,cpp}`, tied to no host: the Wii host's `wii/glyphs` shares it); `auto` follows the last device.
 - **Invariants**: settings apply at startup only (no live change); the scale is fixed for the session; `SetFrameRateLimit` before the title starts.
 
@@ -53,6 +53,7 @@ One section per subsystem of `runtime/` (paths below are relative to it unless t
 
 ## toybox (`host/toybox.cpp`, `host/toybox/{model,draw}.cpp`, `imgui_software.cpp`)
 - **Role**: the in-game figure manager ([figures.md](../runtime/host/figures.md#toy-box-menu), [toybox_ux.md](../runtime/host/toybox_ux.md)). `model` = state and logic (`Screen`, `Command`, seats, `Grid`, dialogs, name entry, Manage), `draw` = look only, `toybox.cpp` = input and frame (`ToyboxFilterGamepad`, `ToyboxHandleEvent`, `ToyboxUpdate`, script), `imgui_software` = CPU rasteriser.
+- **Library**: `ArkeyanToybox` (with the host pieces it uses), linked by every host; the host's side is `host/toybox_host.h` (the portal, `ToyboxGameId`; offline defaults for the rest in `ArkeyanToyboxHost`, which the Xbox host does not link) ([figures.md](../runtime/host/figures.md#code)).
 - **Invariants**: everything runs on the host main thread; the title gets no pad input while open; redraw only on change; a figure swap is lift + place in the same slot; sticks/triggers use dead zones when releasing the menu.
 
 ## platform (`platform/*`)
@@ -65,7 +66,7 @@ CoreApplication entry (`main.cpp`: Activated event, swap chain + black frame bef
 How a game finds what it reads, and what it says when opened on its own
 ([runtime_launcher.md](../runtime/host/runtime_launcher.md)); the player-facing launcher is **Arkeyan Launcher** (separate
 repo, [launcher/README.md](../release/launcher/README.md)). This code holds the disc verification and the
-settings file; the disc table is each game's `games/<id>/info.cpp`. `CheckGameSource`, `ReadTitleMetadata`, `LoadLauncherConfig/SaveLauncherConfig`, `ResolveGameSource`, `ResolveLanguages`.
+settings file; the disc table is each game's `games/*/<id>/info.cpp`. `CheckGameSource`, `ReadTitleMetadata`, `LoadLauncherConfig/SaveLauncherConfig`, `ResolveGameSource`, `ResolveLanguages`.
 
 ## apu, loader, language, inflate, engine and game hooks
-`apu/` XMA context + FFmpeg wrapper ([xbox360/audio_xma_xaudio.md](../runtime/xbox360/audio_xma_xaudio.md)); `loader.cpp` ([xbox360/loader_xex.md](../runtime/xbox360/loader_xex.md)); `inflate.cpp` ([lux/zlib.md](../engines/lux/zlib.md)); `games/ssa/language.cpp` (SSA's voice language hooks, [lux/languages.md](../engines/lux/languages.md)); `engines/lux/patches.cpp` (NGL guards, heap free guard, [lux/ngl_renderer.md](../engines/lux/ngl_renderer.md)), `engines/lux/movie.cpp`, `engines/lux/light_tiles.cpp`, `engines/{lux,alchemy}/ultrawide.cpp`. Every hook's address comes from `games/<id>/addresses.h`.
+`apu/` XMA context + FFmpeg wrapper ([xbox360/audio_xma_xaudio.md](../runtime/xbox360/audio_xma_xaudio.md)); `loader.cpp` ([xbox360/loader_xex.md](../runtime/xbox360/loader_xex.md)); `inflate.cpp` ([lux/zlib.md](../engines/lux/zlib.md)); `games/spyros-adventure/ssa/language.cpp` (SSA's voice language hooks, [lux/languages.md](../engines/lux/languages.md)); `games/spyros-adventure/lux/patches.cpp` (NGL guards, heap free guard, [lux/ngl_renderer.md](../engines/lux/ngl_renderer.md)), `games/spyros-adventure/lux/movie.cpp`, `games/spyros-adventure/lux/light_tiles.cpp`, `engines/alchemy/ultrawide.cpp` and `games/spyros-adventure/lux/ultrawide.cpp`. Every hook's address comes from `games/*/<id>/addresses.h`.

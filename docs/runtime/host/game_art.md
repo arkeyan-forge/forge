@@ -1,6 +1,6 @@
 # Each game's pictures from the player's disc: the provider and the rule
 
-> **Purpose:** how are each game's logo, background, title icon, toy portraits and toy artworks read from the player's disc and cached? · **Status:** current (2026-10-28) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [SuperChargers]
+> **Purpose:** how are each game's logo, background, title icon, toy portraits and toy artworks read from the player's disc and cached? · **Status:** current (2026-12-23) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [SuperChargers] [Android]
 
 The game's own logo, background, title icon and toy portraits, read from the player's disc and cached in the game's
 data folder, for the in-game Toy Box and for Arkeyan Launcher (game page, sidebar, Home, collection). One flow for every
@@ -12,12 +12,14 @@ player's machine, decoded from their own disc. [Xbox] for the texture decoding, 
 
 | File | What |
 |---|---|
-| `xenos_texture.{h,cpp}` | [Xbox] Xenos texture bytes to RGBA: DXT1, DXT3, DXT5, A8R8G8B8, 8-bit; tiled (Xenia's `Tiled2D`, BSD) or linear (256-byte rows); 8-in-16 / 8-in-32 byte order; `FlipVertically`. No runtime dependency. |
+| `xenos_texture.{h,cpp}` | [Xbox] Xenos texture bytes to RGBA: DXT1, DXT3, DXT5, A8R8G8B8, 8-bit; tiled (Xenia's `Tiled2D`, BSD) or linear (256-byte rows); 8-in-16 / 8-in-32 byte order; `FlipVertically`. [3DS] `DecodeCtrTexture`: the 3DS GPU's 14 formats by number (ETC1 and ETC1A4 through `etc1.h`), 8x8 tiles in Morton order. No runtime dependency. |
 | `lux_images.{h,cpp}` | [Lux] the `strm` files (zlib) and their APKF texture packages, read by the GPU fetch constant each package carries (was `host/figures/figure_portraits.cpp`); `ForEachPackage` gives every texture package of any stream, a level's too, undecoded (Arkeyan-Builder's HD textures, [hd_textures.md](../../tools/hd_textures.md)). |
-| `alchemy_archive.{h,cpp}` | [Alchemy] **one versioned reader**: IGA archives (entries, name table, chunked LZMA; also used by Arkeyan-Builder for Giants' shaders) and IGZ files (object tables, `igImage2`, format hashes), each version a row of a table (below). Formats: [games/giants/docs/art.md](../../../games/giants/docs/art.md). |
-| `pkz.{h,cpp}` | [Wii] a texture of a Goliath `.pkz` package by name (`PkzPicture`): its size and format from the package's index, CMPR colour and an I8 alpha through the GX decoder `wii/gx_texture.h`. |
+| `alchemy_archive.{h,cpp}` | [Alchemy] **one versioned reader**: IGA archives (entries, name table, chunked LZMA; also used by Arkeyan-Builder for Giants' shaders) and IGZ files (object tables, `igImage2`, format hashes), each version a row of a table (below). Formats: [games/giants/giants/docs/art.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/art.md). |
+| `unity_assets.{h,cpp}` | [Unity] a Unity 4 game's Android data (Cloud Patrol): the zip (stored or deflated members), the serialized files (format 9, either byte order, `.splitN` parts joined), a texture by name (RGBA4444, ARGB4444, RGB24, RGBA32, ETC1, PVRTC 4bpp) and a sound clip by name. `ArkeyanUnityAssetsTest`: synthetic files; with `CLOUDPATROL_OBB`, the game's own. |
+| `pkz.{h,cpp}` | [Wii] a texture of a Goliath `.pkz` package by name (`PkzPicture`): its size and format from the package's index, CMPR colour and an I8 alpha through the GX decoder `wii/gx_texture.h`. [3DS] Racing 3DS's packages: stored in zlib pieces (magic `B0B1BEBA`, 0x8000-byte pieces, each a stream cut with no last block, a table of each piece's unpacked end), then the same chunks little-endian (a chunk's size at +8), the description `{u16 width, u16 height, u8 levels, u8 format}`, the pixels in the 3DS GPU's layout, rows bottom first. |
+| `ctr_disc.h` | [3DS] `art::ReadFrom(const disc::CtrTitle&)`: a 3DS dump's RomFS by path from its root, any case, and its ExeFS icon as `exefs/icon`, as the readers read a disc. |
 | `game_art.{h,cpp}` | The provider: `art::Extract(game, disc, titleIconPng, parts)`, `art::ReadLogo` (the logo alone, uncached: Arkeyan-Builder's icon), `art::WriteScenes` (the scenes into a given folder, uncached: a Wii game's, for the launcher), the cache folders, and the interpreter of the per-game manifests. |
-| `games/<id>/art.json` | **The manifest**: where the game keeps its logo, background and portraits (names only, no game data), built in (`cmake/join_json.cmake` + `embed_file.cmake`; Arkeyan Launcher gets them as resources/games/(id)/art.json). |
+| `games/*/<id>/art.json` | **The manifest**: where the game keeps its logo, background and portraits (names only, no game data), built in (`common/cmake/join_json.cmake` + `embed_file.cmake`; Arkeyan Launcher gets them as resources/games/(id)/art.json). |
 | `art_test.cpp` | `ArkeyanArtTest`: every reader on synthetic fixtures; with `SSA_ISO` / `GIANTS_ISO`, the whole extraction of each disc. |
 
 A malformed disc fails cleanly, never ends the launcher: file sizes from the disc's directory are checked (512 MB at most)
@@ -28,7 +30,7 @@ streams and a disc claiming 1 TB files.
 
 The game's main menu theme comes from the same disc at the same moment, decoded by the kit's Arkeyan-Builder: [game_music.md](game_music.md).
 
-`tools/sync_launcher.sh` copies the four pairs to Arkeyan Launcher's `src/shared/art/`, and the manifests, and `host/dir_list.h`
+`tools/sync_launcher.sh` copies the readers to Arkeyan Launcher's `src/shared/art/`, and the manifests, and `host/dir_list.h`
 (`ListDirectory(folder, error)`: the entries of one folder, never throwing: a range-for over `directory_iterator(path, error)` checks
 the error only when the iterator is built, and `operator++` throws when a later read fails, a folder the system refuses to list or
 one that vanishes mid-walk; that crashed Arkeyan Launcher 0.4.1 at start on macOS). Walks of shared code use it, or `increment(error)`.
@@ -37,14 +39,19 @@ one that vanishes mid-walk; that crashed Arkeyan Launcher 0.4.1 at start on macO
 
 | Format | Version | Games | Status |
 |---|---|---|---|
+| IGA | 4 | Spyro's Adventure, Wii; the four 3DS Alchemy games | [V] every archive of its disc and of the Spyro's Adventure, Giants, Swap Force and Trap Team 3DS dumps (2026-12-25): little-endian, v8 with a header 4 bytes shorter (0x30), 12-byte entries `{offset, size, mode}`, name table at 0x18 / size 0x1C, chunks 0x800-aligned with **big-endian** u16 sizes, every compressed one LZMA whatever the mode says (**1** on the Wii) |
 | IGA | 8 | Giants | [V] every archive of its disc: header 0x34, entry count at 0x0C, name table at 0x1C (u32) / size 0x20, entries `{offset, size, mode}`, mode `0xFFFFFFFF` stored, top 4 bits 2 = chunked LZMA |
-| IGA | 10 | Swap Force | [V] every archive of its disc: **big-endian** (magic reads `\x1aAGI`), header 0x38, name table at 0x2C / size 0x30, 16-byte entries `{?, offset, size, mode}`, chunks 0x800-aligned, their u16 sizes still little-endian ([its art.md](../../../games/swapforce/docs/art.md#formats-alchemy-swapforce-v)); replaced the little-endian v10 row of public descriptions on 2026-10-27 |
+| IGA | 10 | Swap Force | [V] every archive of its disc: **big-endian** (magic reads `\x1aAGI`), header 0x38, name table at 0x2C / size 0x30, 16-byte entries `{?, offset, size, mode}`, chunks 0x800-aligned, their u16 sizes still little-endian ([its art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md#formats-alchemy-swapforce-v)); replaced the little-endian v10 row of public descriptions on 2026-10-27 |
+| IGA | 10 | Battlegrounds | [V] its Android data file and the archives in it: **little-endian**, v11's header and entries, chunks 0x20-aligned |
 | IGA | 11 | Trap Team | [V] all 1916 archives (.arc and .bld) of its disc open, and all 48132 entries unpack to their size (2026-10-30; each starts `IGZ\x01` or `FSB5`): **little-endian**, header 0x38, table size at 8 (20 bytes per entry, more when it holds the chunk table), name table at 0x28 (u64) / size 0x30, 16-byte entries `{offset, ?, size, mode}`, chunks 0x100-aligned, mode `0xFFFFFFFF` stored or `0x2000000n` chunked LZMA as in v8. The second word is no size or offset we use (multiples of 0x100, or `0xFFFFFF00`) [?]; the mode's low bits, the header words at 0x10 and 0x14 and the table of u16 chunk offsets after the entries (bit 15 set, in 0x100 units) are not used [?]; only LZMA is decoded, which is all the disc has |
 | IGA | 11 | SuperChargers | [V] its archives open (2026-11-04: `shaders_xenon.pak` 105 entries, the UI and collection archives): **big-endian** (magic `\x1aAGI`), header 0x38, the name table's 64-bit position **high word first** at 0x28, size at 0x30, Swap Force's 16-byte entries `{?, offset, size, mode}`, chunks 0x800-aligned; entry names are build paths with `/` (`IgaArchive::Find` takes either separator) |
 | IGA | 11 | Imaginators | [V] 4959 of its 4995 `.pak` archives open (2026-11-05), and 130157 of 130158 IGZ entries unpack: SuperChargers' layout, but most entries (the level textures among them) have the mode's top 4 bits **1 = raw deflate**: chunks `[u16 n][n bytes of deflate]` giving 0x8000 bytes each, the next chunk at a multiple of 16 after the last, though sometimes one or two 16-byte steps later; the reader takes the first of those whose deflate gives the next chunk's size exactly (the rule behind the extra steps is not known [?]). `lux::InflateRaw` decodes them |
+| IGZ | 5 | Spyro's Adventure, Wii | [V] every archive of its disc: v6 with a shorter `igImage2`, a memory handle's kind in its top 8 bits |
 | IGZ | 6 | Giants | [V] sections `{offset, size, alignment, id}`, section 0 with its own header, numbered fixups (0 types, 2 external ids, 5 objects, 0xA handles), pointer pool in the top 8 bits |
-| IGZ | 7 | Swap Force | [V] every picture ArkeyanArtTest reads from its disc (2026-10-27): sections at **0x14** `{?, offset, size, alignment}`, tagged fixups `{tag, count, length, data start}` with the tags **stored byte-swapped** (`TMET` reads `TEMT`), pool in the top 5 bits, memory handles in `TMHN` `{kind<<24 \| size, pool<<27 \| offset}`, `igImage2` as v6 (width/height +0x30, format +0x3C, handle +0x48) but its name (+0x08) an index in the strings (`TSTR`); a material names its texture in `TDEP` ([its art.md](../../../games/swapforce/docs/art.md#formats-alchemy-swapforce-v)) |
-| IGZ | 8 | Trap Team | [V] its pictures and shaders (2026-10-30): the layout of v7 (sections at 0x14, tags stored byte-swapped, `TMHN` handles, `igImage2` as v6) with one difference: **every name in the types and strings records is padded to 2 bytes**; a file may have no `TSTR` at all: a picture's name is then empty and the archive entry's source path names it (`level.bld` has none) (a reader that steps `length + 1` reads an empty name between two, and every class index is off by one). All 61 streamed trap pictures, the 288 toy portraits and the 92 villain pictures decode ([its art.md](../../../games/trapteam/docs/art.md)); the objects of the big `level.bld` entries (7374 in the collection screen) decode with the right class names, their pictures carry no name [?] |
+| IGZ | 5 | the 3DS Alchemy games | [V] Giants 3DS's 1413 IGZ files, about 9100 pictures (2026-12-25): the Wii's v5 but **little-endian** and with v6's `igImage2` (the byte order tells the two apart), a memory handle's size in its low 24 bits (v6: 28); the pictures in the 3DS GPU's formats, by hash: `749219C2` ETC1, `EFA06A13` ETC1A4, `50FB8068` RGB8, `B75CBA0D` RGBA8, `A207E0D6` RGBA4 (from each picture's bytes per texel and mip levels), rows bottom first as the GPU reads them, so the right way up, unlike the consoles' |
+| IGZ | 7 | Swap Force | [V] every picture ArkeyanArtTest reads from its disc (2026-10-27): sections at **0x14** `{?, offset, size, alignment}`, tagged fixups `{tag, count, length, data start}` with the tags **stored byte-swapped** (`TMET` reads `TEMT`), pool in the top 5 bits, memory handles in `TMHN` `{kind<<24 \| size, pool<<27 \| offset}`, `igImage2` as v6 (width/height +0x30, format +0x3C, handle +0x48) but its name (+0x08) an index in the strings (`TSTR`); a material names its texture in `TDEP` ([its art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md#formats-alchemy-swapforce-v)) |
+| IGZ | 7 | Battlegrounds | [V] **little-endian** (magic `\x01ZGI`), Swap Force's layout; a picture's width is the low half of its size word; plain rows: `47257313` R8G8B8A8, `1C628066` R8G8B8, `A2095DF0` ETC1 |
+| IGZ | 8 | Trap Team | [V] its pictures and shaders (2026-10-30): the layout of v7 (sections at 0x14, tags stored byte-swapped, `TMHN` handles, `igImage2` as v6) with one difference: **every name in the types and strings records is padded to 2 bytes**; a file may have no `TSTR` at all: a picture's name is then empty and the archive entry's source path names it (`level.bld` has none) (a reader that steps `length + 1` reads an empty name between two, and every class index is off by one). All 61 streamed trap pictures, the 288 toy portraits and the 92 villain pictures decode ([its art.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/art.md)); the objects of the big `level.bld` entries (7374 in the collection screen) decode with the right class names, their pictures carry no name [?] |
 | IGZ | 9 | SuperChargers | [V] its shaders and pictures (2026-11-04): Trap Team's v8 layout (sections at 0x14, tags stored byte-swapped, `TMHN`, types padded to 2 bytes) with three changes: a packed object distance is the distance itself (v6-v8: minus 4), igImage2's size, format and handle are 4 bytes later (+0x34, +0x40, +0x4C), the dependencies' strings are not padded. The public descriptions' v9 (tags not swapped, sections at 0x10, `RHND`) is not what this disc holds |
 
 `IgaVersions()` / `IgzVersions()` list them with `verified`; `Version()` / `Verified()` tell which one a file is; a
@@ -62,15 +69,16 @@ open one archive of that game's disc and compare.
   "portraits": { "archive": "misc/UI_Collection_Champions.bld", "entry": "level.bld", "folder": "/collections/sky2/portraits/" },
   "artworks": { "archive": "misc/PvP_MainControl.arc", "folder": "/ui_pvp_sprites/" } }
 ```
-Swap Force's ([games/swapforce/art.json](../../../games/swapforce/art.json)) reads its portraits and artworks through
+Swap Force's ([games/swap-force/swapforce/art.json](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/art.json)) reads its portraits and artworks through
 material instances instead (`"materials": [{archive, folder, ending}]`, below).
 - A picture is `{stream, picture}` [Lux] (a `strm` file of UI images, the picture's name) or `{archive, entry, picture}`
   [Alchemy: the IGA file, a fragment of the IGZ entry's name, the end of the picture's source path; no `picture`: the
   entry's first]. `compose` names a composition step coded once ("sprite_sheet_logo": Giants' logo sheet, below);
-  `plate` is the second picture it uses.
+  `plate` is the second picture it uses. `size` is `[width, height]`: what the picture is drawn at, when its texture has
+  other proportions (Lost Islands keeps a square logo and draws it twice as wide).
 - Portraits: [Lux] `stream`, `pictures` (patterns, `{name}` = the catalogue's internal `names`, lower case) and
-  `images: true` (the catalogue's `images`); [Alchemy] every square picture of the entry under `folder`, named as on
-  the disc, done when every catalogue `portraits` file is there; or [Alchemy] (IGZ v7) `materials`: a list of
+  `images: true` (the catalogue's `images`); [Alchemy] every square picture of the entry under `folder`, its subfolders
+  included, named as on the disc, done when every catalogue `portraits` file is there; or [Alchemy] (IGZ v7) `materials`: a list of
   `{archive, folder, ending}`, every entry of `archive` whose name starts with `folder` (and ends with `ending`) is a
   material instance that names its texture (`TDEP`: `textures:/<name>.igz`, the entry `textures\<name>.igz` of the
   same archive); the texture's picture is written as `<material>.png` (Swap Force: `collection_zook_normal.png`, the
@@ -83,9 +91,12 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   Team `{costs: {archive, set}, macros, languages, archives: {"<toy type>": "character/<model>.bld"}}`, Swap Force and
   later `{reader: "igx" | "igz", keeps_other_path, archives: {"<toy type>": "archives/<model>.pak"}}`.
   [collection.md](collection.md#upgrades).
+- `awards` (names, for the achievements of a Wii U game): `{archive, entry, languages, titles}`, `titles` the start of the
+  text keys that name them, `Accolade_Title_(01)_Captain`: the number plus one is the achievement's, the rest its
+  English name when the disc has none (SSA Wii U). SuperChargers' Wii U edition names its awards' data instead.
 - Artworks [Alchemy]: every entry of `archive` under `folder` is one picture (a streamed texture: its own IGZ),
   written as `<portraits>/artworks/<name>.png`, `<name>` from the entry's path (`ui_pvp_sprites/eruptorseries2.png/0x....igz`);
-  or `materials` as for the portraits (Swap Force's face-off portraits and the swappers' halves); done when every
+  or `materials` as for the portraits (the swappers' halves of Swap Force, whose catalogue has `halves` alone); done when every
   catalogue `artworks` and `halves` file is there (so a cache made before the halves is completed at the next disc check).
 - `icons` (2026-11-20): the cards' corner icons, `{"<key>": picture}` with a picture as for the logo (`{stream, picture}`
   [Lux]; `{archive, entry, picture}` [Alchemy], `picture` the end of the source path, else the entry's first). Keys:
@@ -129,6 +140,21 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   SuperChargers' 266 (`archives/collectibletrackericons.pak`), the same material names; Giants and Trap Team keep theirs in
   unnamed `.bld` pictures and Imaginators' disc has 3: those games show the other discs' icons, else the names alone.
   Arkeyan-Builder reads them when it builds a game (with the cards' icons), the Toy Box when it first opens.
+- `UpgradeIcons` (2026-12-18): the upgrades' pictures `upgrades.json` names (`"icon"`, and the creation
+  crystals' `"crystal_classes"` and `"crystal_elements"`: collection.md "Upgrades"), after part `Upgrades`. The material
+  file `<file>.igz` is an entry of `archives/<file>.pak` (Swap Force's `eruptor_abilityupgrades.pak`), else of the
+  archive named after the longest start of its name cut at a `_` (Imaginators' shared
+  `archives/cyos_primarypowersupgrade.pak`), its texture another (`MaterialTextures`): the root list and the name list hold the
+  materials in the same order and each material's texture object follows it in the file. v7 (Swap Force): an
+  `igTextureAttr2` whose word 15 indexes the EXID pairs, the second word the engine's name hash (FNV-1a of the lower-case
+  name) of a `textures:/` dependency; v9 (SuperChargers, Imaginators): an `igGraphicsTexture` whose word 4 indexes the
+  EXNM pairs with the top bit, the first word the texture's name. Landscape pictures, about 1.4:1 (Swap Force 368x256,
+  the later games 248x172). 996, 1769 and 2251 pictures (Imaginators' 110 crystal ones included); a few materials are
+  missing on the discs (Hex's Upgrade4, Prism Break's first skills...): those upgrades keep their text alone. Giants and
+  Trap Team: the pose `<texture>` of `character/<archive>.arc` (512x360), 612 and 1378 pictures. SSA [Lux]: the
+  texture of `models/characters/minionsmonsters/<stream>.str` (`"picture_stream"`), found by its package since a
+  character stream nests its records as a level's does (256x256), 352 pictures. A `read` file (`version=`) marks the
+  folder done.
 - Dashboard art (2026-11-05): every disc has at its root `nxeart`, an STFS package (`art/stfs.h`) holding the dashboard's
   1920x1080 backdrop `nxebg.jpg` and its tile `nxeslot.jpg`. A picture `{package, file}` reads one of them (JPEG or PNG, stb);
   `scenes` groups take `{package, names}` too. SuperChargers' clouds and Imaginators' night sky come from there (both discs) [V].
@@ -137,12 +163,38 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   package and the texture; a scene group `{pkz, names}` the textures of one package. Racing's logo is
   `ICON_GameTitle_DA` in `FrontScreen.pkz` (512x256, CMPR then an I8 alpha: transparent around it); its scenes are its
   21 races' loading screens, `MENU_LoadingRace_<race>_D` in `Common.pkz` (640x480, the Wii's own size), and it has no
-  background (`games/racing/art.json`) [V]. Arkeyan Launcher (0.10.0) reads them from the RVZ itself at the disc
+  background (`games/racing/racing/art.json`) [V]. Arkeyan Launcher (0.10.0) reads them from the RVZ itself at the disc
   check; the builder's `--logo` and `--scenes` remain ([arkeyan-builder.md](../../tools/arkeyan-builder.md)), and its
   icon is fitted from that logo, as an Xbox game's.
   Not used: the channel banner (`opening.bnr`, the logo on a sky) and the front screen's own backdrop.
+  Portraits (2026-12-09): `"portraits": {"pkz"}`, the textures the catalogue's `portraits` names for the game, read in
+  one pass (`art::PkzPictures`) and written under their disc names. Racing's `FrontScreen.pkz` holds 647
+  `ICON_Portrait_<name>[_<deco>][_Large]_DA` (64 or 128 px, `_Large` 256 or 512 px; vehicles `Vehicle_<model>`, 64 px);
+  the catalogue maps 342 to a toy or variant, the `_Large` one when there is one. A vehicle model the name does not
+  settle is the element's other SuperChargers vehicle (two per element). The SuperChargers have code names (`InkGirl` Splat, `Nitro` Spitfire,
+  `Peacock` Stormblade); those and a few decos were matched on the pictures. Dark Spyro is `Spyro_Large_DArk_Large_DA`. Figures Racing has no picture of keep their
+  name alone in the Toy Box [V].
 - More compositions: `light_on_black` (a logo drawn opaque on black made transparent, `art::LightOnBlack`) and `feather`
-  (a picture fading out from an ellipse to its edges, `art::Feather`: Imaginators' dashboard tile over its own sky).
+  (a picture fading out from an ellipse to its edges, `art::Feather`: Imaginators' dashboard tile over its own sky);
+  `without_glow` (`art::WithoutGlow`: Battlegrounds' logo without the white glow painted around it); `title_cut`
+  (`art::TitleCut`: Imaginators' title screen logo cut along its letters and their 3D sides, with an even white outline in
+  place of the burst of light); `opaque` (a picture whose alpha is not a mask: Imaginators on Wii U); `without_backdrop` (`art::WithoutBackdrop`: a 3DS title model's logo on a flat white or
+  black backdrop, the backdrop joined to the edges made transparent).
+- A `scenes` group with `archive` and `entry` [Alchemy] takes its `names` as pictures of that entry (the ends of their
+  source paths), as a logo is read; a group's `crop` cuts each of its scenes (Trap Team 3DS: one loading screen per
+  archive, 320x240 in a 512x256 texture).
+- `crop`: `[x, y, width, height]` of the picture as decoded (a 3DS loading screen's 400x240 top screen in its 512x256
+  texture).
+- Portraits `"by_type": true` [3DS] (`TypedPortraits`): each plain toy's portrait written as `<type>.png`, whatever
+  the disc names it (a toy is found by its display name, a game's internal name or its plain portrait's name, letters
+  and digits only): `pkz` (Racing), `archives` (Swap Force, Trap Team: `character/<type>_<name>.bld`, the shortest name
+  of a type, its shortest picture under `folder`) or `archive` + `entry` (Spyro's Adventure, Giants: the toy's name
+  between `folder` and `ending`). Square textures, cut to what they show; a swapper's half is a 256x128 strip (tops in
+  `character/2xxx_*.bld`, bottoms in `half_archives`, `section/1xxx_*.bld`), put uncut where it sits in the 256x256
+  square, the bottom 40 rows higher than half-way (its strip starts with an empty margin of 16 to 29 rows the top
+  covers), so that any top and bottom join (`JoinHalves`). A whole swapper's picture (Racing's) is no half: dropped.
+- `title_icon` [3DS]: the SMDH file whose large icon (48x48, RGB565 at 0x24C0) is written as `title_icon.png`
+  (`"exefs/icon"`: the dump's own, `ctr_disc.h`); the launcher shows it on the game's card.
 - `levels` (`art::LevelNames`, `art::Parts::LevelNames`): where a game's level names are, written to
   `<data>/<Game>/levels.json`. Only Arkeyan Launcher's `art.json` files have this part yet; the code is the same in both.
 - [V] the manifests give the same 210 files as the per-game code they replaced, byte for byte (both discs, 2026-10-26). The disc is read through
@@ -155,13 +207,27 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
 |---|---|---|---|
 | SSA [Lux] | `uiimage.str`: `skylanderslogo` (1024x512, DXT5) | `uiimage.str`: `fullscreen_000` (512x512, the painted Skylands sky) | `uigameimage.str`: `toy_<name>_hud.png` (128 px), `<name>_vs.png` (512 px) of the catalogue's `names`, its `images` (items, 64 px) and `kind_pictures` (3 family icons, 128 px): 81 files |
 | Giants [Alchemy] | composed from `level/Title.bld`'s sprite sheet: arch, word, 8 medallions, TM, on a rebuilt dark blue plate (1033x541) | `permanent/global.arc`: `ui_levelfullscreen/mainmenu.png` (1600x960) | `misc/UI_Collection_Champions.bld`: `<name>.png` (256 px, the collection screen's): 123 files; artworks: `misc/PvP_MainControl.arc`: `artworks/<name>.png` (the versus screen's, about 1000x960, not square): 99 files |
-| Swap Force [Alchemy] | `archives/defaultloadscreen.pak`: `juicestandard_title_00` (872x400, 32-bit lossless: the full title logo, `ui\Loading\Title.tga`; the DXT5 copy `_10` and every other logo on the disc are the same size) | `archives/juicedomain_frontend.pak`: `juicestandard_mainmenu_background_10` (1280x720, the main menu's sky) | `archives/toycollectionimages.pak`: the collection icons `collection_<toy>_<deco>.png` (192 px) and the UFO Hat's icon (`collectibleicons.pak`, 160 px): 209 files; artworks: `archives/faceoffportraitsimages.pak`: `artworks/<toy>[<deco>]_fullscreen_materials.png` (the face-off portraits, 640x320, not square): 179 files; plus the swappers' halves (`characterillustrations.pak`: `artworks/<toy>{body,top,legs}_wii_material.png`, 256, 512 or 1024 px frames, on transparency: 51 files) |
+| Swap Force [Alchemy] | `archives/defaultloadscreen.pak`: `juicestandard_title_00` (872x400, 32-bit lossless: the full title logo, `ui\Loading\Title.tga`; the DXT5 copy `_10` and every other logo on the disc are the same size) | `archives/juicedomain_frontend.pak`: `juicestandard_mainmenu_background_10` (1280x720, the main menu's sky) | `archives/toycollectionimages.pak`: the collection icons `collection_<toy>_<deco>.png` (192 px) and the UFO Hat's icon (`collectibleicons.pak`, 160 px): 209 files; artworks: the swappers' halves alone (`characterillustrations.pak`: `artworks/<toy>{body,top,legs}_wii_material.png`, 256, 512 or 1024 px frames, on transparency: 51 files) |
 
 | Trap Team [Alchemy] | `permanent/global.arc`: `ui_sky4/titlelogo/titlelogo_001.png` (683x341, DXT5, on transparency: the title logo) | the same archive: `ui_sky4/screens/loadingscreen/textures/levelload_313.png` (1280x720, the title's loading picture) | `misc/UI_Collection_Champions.arc` (288 toys of the four games, 128 px, `<type>_<variant>_<name>.png`: the variant id a figure carries), `misc/ui_collection_traps.arc` (60 traps, `<type>_<variant>.png`), `misc/ui_villainvault_stream.arc` (46 villains, `<id>_villaincaptured.png` and `<id>_villainescaped.png`, 171 px): 441 files (345 toys and traps, 92 villains, the trap screen's two backgrounds), no artworks |
 
+| The 3DS games (`ssa_3ds`, `giants_3ds`, `swapforce_3ds`, `trapteam_3ds` [Alchemy], `racing_3ds` [Goliath]) | the title model's texture, its backdrop removed (`level/Title.bld`: `skylanders_logo_fc`, `skylanders2_logo_fc`, `skylanders3_logo`; Trap Team's `skylanders4_logofull` in `permanent/bootstrap.bld` has its own alpha; Racing's `ICON_GameTitle_DA` in `Data/FrontScreen.pkz`) | `permanent/bootstrap.bld`'s top-screen loading sky, cropped to 400x240 (none for Racing) | by toy type (above): Spyro's Adventure 32 (`level/_3ds_HUB.bld`, the character viewer's `skylander_<name>_have`), Giants 44 (`level/_3ds_HUB_02.bld`), Swap Force 68 and Trap Team 120 (`portrait_<name>` of each `character/` archive), Racing 167 (`ICON_Portrait_*`, the Wii catalogue's names); `title_icon.png` from the dump's SMDH; scenes: Trap Team's 38 level loading screens (`loading_screen/LoadingScreens_*.bld`, the two showing a character left out), Racing's 21 race loading screens (`Data/Common.pkz`, `MENU_LoadingRace_*_D[3DS]`) |
+
 Each: `title_icon.png` is the dashboard icon of `default.xex` (its XDBF resource), written when the caller passes it
 (Arkeyan Launcher does; the game doesn't need it). Details and formats: [figures.md](figures.md) (SSA's UI image records),
-[games/giants/docs/art.md](../../../games/giants/docs/art.md) (Giants), [games/swapforce/docs/art.md](../../../games/swapforce/docs/art.md) (Swap Force).
+[games/giants/giants/docs/art.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/art.md) (Giants), [games/swap-force/swapforce/docs/art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md) (Swap Force).
+
+## Unity: Cloud Patrol
+A manifest part with `"unity"` names a serialized file in the game's OBB and `"picture"` a texture (class 28) in it:
+- Logo: `assets/bin/Data/714689294234e448f8a78cd61409f04c`, `SkylandersLogo_Green_Med`: 1024x1024 PVRTC 4bpp, stored
+  square and drawn at 2:1 (`"size": [1024, 512]`), the shape the game shows it in.
+- Background: `assets/bin/Data/sharedassets76.assets`, `Sky-Cloudy` (1024x512).
+- The title theme is in the same file: [game_music.md](game_music.md).
+
+A texture's fields after its name: width, height, complete size, format, flags, 8 ints (image count, dimension,
+sampler, lightmap format, colour space), the data size, the data; rows bottom first. PVRTC 4bpp: 8-byte blocks in
+Morton order (y bits on the even positions), modulation word then colour word, colours blended between the four nearest
+block centres. [V] both pictures decode equal (within 1) to an independent decoder's, checked by eye (2026-12-23).
 
 ## The cache
 
@@ -171,6 +237,7 @@ Each: `title_icon.png` is the dashboard icon of `default.xex` (its XDBF resource
 <data>/<Game>/portraits/artworks/  the large ones (Giants), named as on the disc
 <data>/<Game>/portraits/icons/     the cards' element and type icons, <key>.png
 <data>/<Game>/portraits/hats/      the hats' icons, <material>.png (catalogue "hat_icons")
+<data>/<Game>/portraits/upgrades/  the upgrades' pictures, <file>.<material>.png in lower case (upgrades.json "icon")
 ```
 - `<data>` is the shared data folder (`datadir.h`, `ARKEYAN_DATA` for tests); `ARKEYAN_PORTRAITS` overrides the
   portraits folder (tests).
@@ -203,7 +270,10 @@ first, the rule before 2026-11-18) or one game. In that order:
 0. **the player's own picture** of the card, when they chose one, before everything;
 1. **the card's chosen game**, its variant picture then its plain one (the player asked for that game's picture);
 2. **the variant's own picture**, in the order above;
-3. **else the plain toy's picture**, in the same order;
+3. **else the plain toy's picture**, in the same order, and after every game's, a 3DS game's portrait of the plain toy
+   (`<data>/<Game>/portraits/<type>.png`, the games of the catalogue's `typed_portraits` in that order, the newest
+   first: Spyro's Adventure's and Giants' are small cards with their backdrop, the later games' cut-outs; a 3DS game
+   is no catalogue game, so it never wins over a console game's picture; a 3DS half is joined like a console one);
 4. **else the toy family's picture**, in the same order (`collection::GameKindPicturePath`, catalogue
    `games[].kind_pictures`): SSA's potion for magic items, compass for adventure packs and paw for minis;
 5. **else the generated icon**, through `collection::GeneratedIcon` or Arkeyan Launcher's `figures::GenerateIcon`.
@@ -226,6 +296,9 @@ on either half is not joined: the top's picture with the bottom small in a corne
 **The best picture** (`collection::BestPicturePath`) uses the same selector as `PortraitPath`: within each game it
 prefers artwork to a portrait. `PortraitPath` prefers a portrait (SSA's larger versus portrait when `large`), with artwork
 as a fallback. The game order takes precedence over size: a later game's plain artwork never beats an earlier game's plain portrait.
+Trap Team's and Swap Force's portraits are rounded squares, the other games' discs: `collection::RoundTile` cuts a
+picture that fills its visible box (90 % of it opaque; a disc fills 79 %) to the disc inside that box, and leaves a disc
+or a cut-out figure as it is, so a card shows every game's portrait round, as the Toy Box does.
 Both icon sizes therefore choose the same game and version. This changes lookup only: existing PNG names, extraction
 and `CacheVersion` stay unchanged; no re-extraction is needed. Missing art can be added by the normal disc check.
 
@@ -308,21 +381,21 @@ integration still need a manual run on each system. Wayland compositor icon matc
 runtime's application id and desktop registration; a loose desktop entry alone may not supply the taskbar icon.
 
 ## Adding a game
-A manifest `games/<id>/art.json` (where the pictures are), the toys' picture names in the catalogue (`portraits`, or
+A manifest `games/*/<id>/art.json` (where the pictures are), the toys' picture names in the catalogue (`portraits`, or
 `names`/`images`), a `TestDisc` line in `art_test.cpp`; then `tools/sync_launcher.sh`. No code, unless its archives
 are of a version the tables mark [?] and turn out different (fix the row), or its logo needs a new composition step.
 
 ## Verify
 - `ArkeyanArtTest` (in `tools/test_all.sh`, both builds): 128 checks without a disc (every format version's fixture, IGZ
   v7's names, dependencies and linear DXT5, the manifests); with `SSA_ISO` 144, `GIANTS_ISO` 158, `SWAPFORCE_ISO` 138, all three 184;
-  with the discs, logos, backgrounds, title icons, 78, 123 and 209 portraits, Giants' 99 and Swap Force's 230 artworks (179 face-off portraits and 51 swapper halves), the joined pictures of all 16 swappers, every toy the catalogue names has its picture, every portrait and artwork it
+  with the discs, logos, backgrounds, title icons, 78, 123 and 209 portraits, Giants' 99 artworks and Swap Force's 51 swapper halves, the joined pictures of all 16 swappers, every toy the catalogue names has its picture, every portrait and artwork it
   maps is on the disc, and the best picture of Series 2 Eruptor is its artwork (1475x960), of Series 2 Zook its
-  face-off portrait (640x320); every toy a game reads has a picture from that disc alone (its own or its family's).
+  collection icon (192x192); every toy a game reads has a picture from that disc alone (its own or its family's).
 - Counts (2026-10-26): SSA, 78 files, no variant has a picture of its own (Dark Spyro and the Legendaries are toy types);
   Giants, 123 portraits (57 variants with their own) and 99 artworks (56 variants with their own); 133 portrait and 109
   artwork mappings in the catalogue (a picture can serve two ids: Giants shows its Series 2 picture for a later
-  repose); Swap Force, 209 portraits (100 variants with their own) and 179 artworks (99 variants with their own), 233
-  portrait and 200 artwork mappings, 4 s the first time ([its art.md](../../../games/swapforce/docs/art.md)). The first Giants extraction takes about 10 s (the artworks: 8 s, 60 MB); later ones read nothing. The
+  repose); Swap Force, 209 portraits (100 variants with their own) and 51 swapper halves, 233
+  portrait and 50 half mappings, 4 s the first time ([its art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md)). The first Giants extraction takes about 10 s (the artworks: 8 s, 60 MB); later ones read nothing. The
   artworks are their own part (`art::Artworks`, in `art::All`): Arkeyan Launcher reads them while it checks the disc (its
   worker thread); the in-game Toy Box asks for `art::Portraits` only, so its first opening does not wait for them.
 - Arkeyan Launcher's `ArkeyanLauncherTest` with `ARKEYAN_LAUNCHER_TEST_GIANTS_ISO`: the same through the launcher's provider, and the

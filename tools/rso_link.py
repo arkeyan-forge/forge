@@ -1,7 +1,7 @@
 """Link a Wii game's RSO module at a fixed address, as the SDK's own linker would, and add it to the game's ELF.
 
 A Wii game may keep part of its code in an RSO, a relocatable module it loads at run time (SuperChargers Racing:
-`gamelogic.rso`). The host loads it at a fixed address (games/<id>/README.md says where), so it can be translated with
+`gamelogic.rso`). The host loads it at a fixed address (games/*/<id>/README.md says where), so it can be translated with
 the rest: this tool links it there and writes one ELF holding the game's and the module's code, for XenonRecomp.
 
 The link is the SDK's (RSOLinkList in the game, read from its code): each section's address is the module's plus its

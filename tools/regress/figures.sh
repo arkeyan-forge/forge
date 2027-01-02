@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every toy a game accepts, one isolated run each (docs/runtime/host/figures.md; the per-game accepts lists in
-# resources/collection/catalogue.json). SSA's list is the catalogue's `ssa` accepts; Giants and Swap Force take every toy
+# common/resources/collection/catalogue.json). SSA's list is the catalogue's `ssa` accepts; Giants and Swap Force take every toy
 # whose own game their `accepts_games` names. Swap Force's two halves are run as the swappers the game builds from them
 # (a top and its bottom, one card): 16 runs, not 32 loose halves.
 #
@@ -62,9 +62,9 @@ wanted="$*"
 
 if [ "$game" = trapteam ]; then
     [[ "$seconds" =~ ^[0-9]+$ ]] && [ "$seconds" -ge 8 ] || { echo "--seconds must be an integer >= 8"; exit 2; }
-    list=$(python3 -I "$root/tools/regress/trapteam.py" figures "$root/resources/collection/catalogue.json" "$@") || exit 2
+    list=$(python3 -I "$root/tools/regress/trapteam.py" figures "$root/common/resources/collection/catalogue.json" "$@") || exit 2
 else
-list=$(GAME="$game" VARIANTS=$variants WANTED="$wanted" python3 -I - "$root/resources/collection/catalogue.json" <<'PY'
+list=$(GAME="$game" VARIANTS=$variants WANTED="$wanted" python3 -I - "$root/common/resources/collection/catalogue.json" <<'PY'
 import json, os, re, sys
 c = json.load(open(sys.argv[1]))
 game = os.environ["GAME"]

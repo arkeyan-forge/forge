@@ -2,7 +2,7 @@
 
 > **Purpose:** how is the XEX loaded, its imports bound and host thunks installed, and what identifies the title? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [SSA]
 
-Code: [`loader.{h,cpp}`](../../../runtime/loader.cpp), [`kernel/module.cpp`](../../../runtime/kernel/module.cpp), `thirdparty/XenonRecomp/XenonUtils`
+Code: [`loader.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/loader.cpp), [`kernel/module.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/module.cpp), `thirdparty/XenonRecomp/XenonUtils`
 (`xex.cpp`, `image.cpp`, `xdbf_wrapper.cpp`). Class **[Xbox]**.
 
 ## Load sequence (`LoadXex`)
@@ -10,7 +10,7 @@ Code: [`loader.{h,cpp}`](../../../runtime/loader.cpp), [`kernel/module.cpp`](../
 1. `Image::ParseImage` (XenonUtils) decrypts/decompresses the XEX; **must equal `PPC_IMAGE_BASE` / `PPC_IMAGE_SIZE` of the
    recompiled build** ("default.xex is not the executable this build was recompiled from" otherwise: that is also how a wrong disc
    release is caught at run time; the launcher checks the SHA-256 earlier).
-2. Copy the image to guest `base`; fill the lookup table (`UnmappedFunction` everywhere, then `PPCFuncMappings`).
+2. Copy the image to guest `base`; fill the lookup table (`PPCFuncMappings`; an address no function starts at stays null).
 3. `CreateModuleHandle`: a copy of the XEX header in guest memory + an LDR entry (offsets in [kernel_exports.md](kernel_exports.md)).
 4. `FindOptionalHeader` keys used: `0x000103FF` import libraries, `0x00020104` TLS info (slot count, raw data address, data size, raw size),
    `0x00020200` default stack size (else 0x40000), `0x00030000` system flags.
@@ -26,7 +26,7 @@ Code: [`loader.{h,cpp}`](../../../runtime/loader.cpp), [`kernel/module.cpp`](../
 
 With the CMake option `ARKEYAN_LAYOUT_RECORD=ON` (default OFF), the runtime no longer compiles in the four layout bounds
 (`PPC_IMAGE_BASE/SIZE`, `PPC_CODE_BASE/SIZE`); the translated code keeps them as constants. Code:
-[`guest_layout.{h,cpp}`](../../../runtime/guest_layout.h), `guest_layout_macros.h`, `layout/ppc_config.h`,
+[`guest_layout.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/guest_layout.h), `guest_layout_macros.h`, `layout/ppc_config.h`,
 `guest_layout_record.cpp`.
 
 - **The record**: `g_guestLayoutRecord` (version, the four bounds, the image's SHA-256 or empty). A normal build compiles
@@ -57,7 +57,7 @@ zeroed (`patches/xenonrecomp.patch`, `xex.cpp`).
 ## Host thunks (`CreateHostThunk`)
 
 For exports the title reaches through a function pointer (`XexGetProcedureAddress`) rather than an import thunk: take **one word out of a run of >= 16
-zero words** in the padding between code sections (scanning down from the end of the code range; those addresses are `UnmappedFunction` and read 0),
+zero words** in the padding between code sections (scanning down from the end of the code range; those addresses have no function and read 0),
 register the host function at that address in the lookup table (read-only after `LoadXex`: the thunk opens its 64 KB granule for the write). Indirect calls to the address then run the host function. Used for xam ordinals
 **0x4A1 / 0x4A2** (the portal). If no padding is left: "No code padding left for a host thunk" (abort).
 

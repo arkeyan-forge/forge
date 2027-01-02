@@ -33,7 +33,7 @@ games see [../alchemy/README.md](../alchemy/README.md).
 ## Where each section lives now
 | Section | Current page |
 |---|---|
-| §1 Identity card, §3.1 binary layout | [binary_layout.md](binary_layout.md); the disc: [games/ssa/docs/status.md](../../../games/ssa/docs/status.md) |
+| §1 Identity card, §3.1 binary layout | [binary_layout.md](binary_layout.md); the disc: [games/spyros-adventure/ssa/docs/status.md](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/status.md) |
 | §2 Porting playbook | [problem_catalogue.md](../../porting/problem_catalogue.md) |
 | §3.2 boot, §3.11 saves, §3.15 online and profile | [boot_saves.md](boot_saves.md) |
 | §3.3 threads and jobs, §3.16 allocators and locks | [README.md](README.md) ("Structure of the engine") |
@@ -62,7 +62,7 @@ games see [../alchemy/README.md](../alchemy/README.md).
 | §5.9 platforms | [getting-started/platforms/](../../getting-started/platforms/README.md) |
 | §5.10 debugging aids | [debugging.md](../../porting/debugging.md) |
 | §6 traps D1-D42 | [gotchas.md](../../porting/gotchas.md) (D1-D44) |
-| §7 open problems (all solved or moved since) | [games/ssa/docs/100.md](../../../games/ssa/docs/100.md), [render_bugs.md](../../runtime/gpu/render_bugs.md) |
+| §7 open problems (all solved or moved since) | [games/spyros-adventure/ssa/docs/100.md](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/docs/100.md), [render_bugs.md](../../runtime/gpu/render_bugs.md) |
 | §8 sources | [Source index below](#8-where-each-fact-came-from-source-index) |
 
 Everything the SSA port found about the game, its engine, the XDK libraries it links, our toolchain, and every odd
@@ -70,7 +70,7 @@ thing on the way, collected so that **Skylanders Giants, Swap Force, Trap Team, 
 can be ported with the same method. One document, meant to be searched: grep an address (`0x822A1560`, `sub_822A1560`),
 a register (`RB_STENCILREFMASK`, `0x210D`), an environment variable (`ARKEYAN_D3D_CAPTURE`) or a word (`stencil`, `zlib`).
 
-Written 2026-10-23 from: `docs/*.md`, `games/ssa/config/SSA.toml`, `games/ssa/config/SSA_symbols.txt`, `patches/*.patch`,
+Written 2026-10-23 from: `docs/*.md`, `games/spyros-adventure/ssa/config/SSA.toml`, `games/spyros-adventure/ssa/config/SSA_symbols.txt`, `patches/*.patch`,
 the comments in `runtime/**`, `tools/`, the git log (77 commits up to 0abc6b5), every port note of the first port
 (now [problem_catalogue.md](../../porting/problem_catalogue.md)), the frontend work then in progress, and the original notes. A
 few facts were re-checked for this document with `python3 -I tools/ppcinfo.py` or a small script over
@@ -185,7 +185,7 @@ Sections of the image [V] (`private/xexdump.txt`):
 | .idata | 0x82CB0000 | 0x410 | 218 imports (`private/imports.txt`, `kernel/import_list.inc`) |
 | .XBLD, .reloc | 0x82CC0000, 0x82CC1000 | | |
 
-➜ **Next game:** run `tools/xexdump` first and compare the library versions line by line. If D3D9LTCG is not
+➜ **Next game:** run `tools/recompilers/xexdump` first and compare the library versions line by line. If D3D9LTCG is not
 2.0.20500, expect the D3D device layout above +0x2780 to move (it already differs from Unleashed Recompiled's newer
 XDK past ~0x2780, section 4.1) and re-derive every offset in `d3d/device.h` from the setters.
 
@@ -195,7 +195,7 @@ XDK past ~0x2780, section 4.1) and re-derive every offset in `d3d/device.h` from
 
 The order that worked for SSA, with the traps that cost the most time. Each step links to the detail.
 
-1. **Get the image.** `tools/xexdump` → `private/default.xex` (decrypted), `private/image.bin` (loaded image),
+1. **Get the image.** `tools/recompilers/xexdump` → `private/default.xex` (decrypted), `private/image.bin` (loaded image),
    `private/xexdump.txt` (sections, imports). Check the XEX static-library versions (section 1). XenonUtils' XEX
    loader needed a fix: blocks can sum to less than the declared image size (section 5.2) [V].
 2. **XenonRecomp config.** Find the save/restore helpers (`savegprlr_14` ...) and setjmp/longjmp by byte pattern
@@ -207,7 +207,7 @@ The order that worked for SSA, with the traps that cost the most time. Each step
    missing instructions you get `__builtin_debugtrap` or wrong results.
 4. **Boot to the first movie** with the kernel as in section 4.8: KeTimeStampBundle must tick, Ke* objects bound
    through their dispatcher header, real PulseEvent, user APCs for ReadFileEx completions, zero-count waits must
-   fail, yields must back off. Expect to need the two NGL "empty scene" patches (`engines/lux/patches.cpp`, section 3.4).
+   fail, yields must back off. Expect to need the two NGL "empty scene" patches (`games/spyros-adventure/lux/patches.cpp`, section 3.4).
 5. **Audio:** XAudio2 render driver (one driver thread calling every client, pointer to the context cell), then XMA
    (registers at 0x7FEA0000, hook the 6 register writers), then the XMP "title has playback control" answer or the
    music bus stays muted (gotcha D9).
@@ -245,7 +245,7 @@ Things worth grepping for first in a new title [V] (for SSA, ➜ expected in the
 ### 3.1 Binary layout and how to find your way
 
 - **No symbols.** The project rule is never to use the leaked Aug 2011 prototype PDBs (Hidden Palace). Names in
-  `games/ssa/config/SSA_symbols.txt` come from evidence (strings, call graphs, register writes); `?` marks uncertain ones. [V]
+  `games/spyros-adventure/ssa/config/SSA_symbols.txt` come from evidence (strings, call graphs, register writes); `?` marks uncertain ones. [V]
 - **MSVC RTTI is present**: 1087 `.?AV`/`.?AU` type names (762 `lux`, 186 global, 65 `ltl2` — the engine's template
   library —, 41 `XAI`, 5 `GameStats`, 4 `AK`). Global-namespace classes include the NGL scene nodes
   (`nglDebugLineNode`, `nglDummyRenderNode`, `nglStringNode`, `nglMorphGeometryShaderNode`, `nglFXShaderNode`,
@@ -319,7 +319,7 @@ Things worth grepping for first in a new title [V] (for SSA, ➜ expected in the
 - `nglRenderListSubmit` (0x822895E0) submits `scene+0x348`; sentinel 0x82B5FAAC.
 - **Two engine assumptions break when a frame has nothing to draw** (seen while the first movie starts, and while a
   movie has no picture ready): a frame submitted with no scene makes the traversal dereference 0x82BB4F4C = 0; a
-  scene whose render list is still null crashes `nglRenderListSubmit`. Both are skipped in `engines/lux/patches.cpp` (the only
+  scene whose render list is still null crashes `nglRenderListSubmit`. Both are skipped in `games/spyros-adventure/lux/patches.cpp` (the only
   two game-code patches). [V] ➜ Next game: same two guards, at the re-found addresses.
 - The title asks for **present interval 2** (NGL, `sub_82631EA8`): 30 fps. [V] (60 swaps/2.00 s)
 - **Game time is variable-step** [V] (frame-time measurements; section 3.4): `sub_827F6628` (each frame, from `sub_827F6850`) turns the `mftb`
@@ -568,7 +568,7 @@ Traptanium/SuperChargers/Imaginators portal changes.
 - Level thresholds (public values): 0, 1000, 2200, 3800, 6000, 9000, 13000, 18200, 24800, 33000 (cap 10). Only
   9000 = level 6 verified on the HUD; the title's own table was not found. [?]
 - Toys accepted: `sub_82643DA0` accepts 0-32 and legendaries 404, 416, 419, 430; `sub_82643BE8` magic items 200-207,
-  adventure packs 300-304 and **505, 514, 519, 526 (Giants-era sidekicks known to SSA's code)**. Character names from
+  adventure packs 300-304 and **505, 514, 519, 526 (its four sidekicks)**. Character names from
   `sub_829BC850` (AirDragon = Whirlwind ... Cynder, `DarkSpyro` = 28). Toy type 14 = Gill Grunt. Variants: no check
   found [?].
 ➜ Next game: the key derivation and the area layout are shared with the later games (public tools handle all of
@@ -1112,7 +1112,7 @@ stream state can live on the host (the guest `state` field just marks the stream
 ### 5.1 Runtime architecture in one page
 
 - **XenonRecomp** translates `default.xex` into C++ (`ppc/`, generated, never edited, never committed: it derives from
-  the game). Config `games/ssa/config/SSA.toml` + `games/ssa/config/SSA_switch_tables.toml`; XenonRecomp changes live in
+  the game). Config `games/spyros-adventure/ssa/config/SSA.toml` + `games/spyros-adventure/ssa/config/SSA_switch_tables.toml`; XenonRecomp changes live in
   `patches/xenonrecomp.patch`, applied by the root CMake at configure time. Regenerating `ppc/` invalidates any
   prebuilt `libArkeyanRecompLib.a` (`-DARKEYAN_PPC_LIBRARY=<path>` skips compiling `ppc/` in extra build trees). [V]
 - **Runtime** (`runtime/`, written from scratch, not Xenia/ReXGlue): guest 4 GB address space reserved as one block
@@ -1127,8 +1127,8 @@ stream state can live on the host (the guest `state` field just marks the stream
 - `CreateHostThunk(PPCFunc*)` gives a host function a guest address: it takes a word from the zero padding (a run of
   ≥ 16 zero words) at the end of the code range and registers it in the function lookup table. Used for
   `XexGetProcedureAddress`. [V]
-- Indirect calls to addresses XenonRecomp didn't treat as function starts land in `UnmappedFunction`: "Indirect call to
-  unrecompiled guest code (ctr=… lr=…)" (section 5.3). [V]
+- Indirect calls to addresses XenonRecomp didn't treat as function starts are skipped and logged: "[guard] Indirect call to
+  unrecompiled guest code 0x… skipped" (section 5.3). [V]
 - **Renderer "Option B"** (user decision): no PM4 / command-processor emulation. The game's own D3D keeps running and
   writes a ring nobody executes; hooks on draw/resolve/clear/swap/command-buffer functions rebuild each operation from
   the device state with plume (Metal / D3D12 / Vulkan). Section 5.6.
@@ -1137,13 +1137,13 @@ stream state can live on the host (the guest `state` field just marks the stream
 - Audio: XAudio2 driver → `host/audio` (SDL3 stream or XAudio2), XMA through FFmpeg's WMA Pro decoder (section 5.8).
 - Portal backends: emulated (figure dumps), HID (SDL hidapi, 1430:0150), USB via libusb loaded at run time (Xbox 360,
   experimental Xbox One GIP).
-➜ Next game: the whole runtime is title-independent except `engines/lux/patches.cpp`, `language.cpp`, `inflate.cpp` addresses,
+➜ Next game: the whole runtime is title-independent except `games/spyros-adventure/lux/patches.cpp`, `language.cpp`, `inflate.cpp` addresses,
 `kernel/xma.cpp` writer addresses, `d3d/` hook addresses and device offsets, the portal thunk ordinals, and
 `host/launcher_games.cpp`. Plan one per-game file of addresses.
 
 ### 5.2 XenonRecomp: config, patches, missing instructions
 
-Config facts (`games/ssa/config/SSA.toml`) [V]:
+Config facts (`games/spyros-adventure/ssa/config/SSA.toml`) [V]:
 - save/restore helpers: `restgprlr_14` 0x825F5CE0, `savegprlr_14` 0x825F5C90, `restfpr_14` 0x825F647C,
   `savefpr_14` 0x825F6430, `restvmx_14` 0x825FF3D8, `savevmx_14` 0x825FF140, `restvmx_64` 0x825FF46C, `savevmx_64`
   0x825FF1D4 (byte patterns from the XenonRecomp README).
@@ -1189,8 +1189,8 @@ Config facts (`games/ssa/config/SSA.toml`) [V]:
   reached through pointers built at run time. Choosing a save slot called one → "Indirect call to unrecompiled guest
   code (ctr=0x826854A8 lr=0x8267EE10)". Fixed by the `packed_leaves` pass (d6c98bf). [V]
 - Regenerate: `python3 -I tools/find_switch_tables.py private/image.bin private/xexdump.txt private/functions.toml
-  [ppc/ppc_func_mapping.cpp] > games/ssa/config/SSA_switch_tables.toml`, paste the functions into `SSA.toml`, rerun XenonRecomp
-  with `games/ssa/config/SSA.toml`. (With a previous mapping, only gaps where the analyzer missed a function change.)
+  [ppc/ppc_func_mapping.cpp] > games/spyros-adventure/ssa/config/SSA_switch_tables.toml`, paste the functions into `SSA.toml`, rerun XenonRecomp
+  with `games/spyros-adventure/ssa/config/SSA.toml`. (With a previous mapping, only gaps where the analyzer missed a function change.)
 ➜ Next game: run the tool before the first boot, then treat every "Indirect call to unrecompiled guest code" as a
 missing function boundary (look at the ctr address: is it inside .pdata coverage?).
 
@@ -1218,7 +1218,7 @@ dxc from renderbag dxc-bin v1.8.2407. `patches/xenosrecomp.patch` (319 lines) [V
   4+ 12+, COLOR 8/11, BLENDINDICES 9, BLENDWEIGHT 10, PSIZE 16). [V]
 - Cache: `tools/shaders/build_cache.sh <iso> [<dump dir>]` extracts the archives (`xdvdfs.py`, `lsa.py`), adds the 81
   embedded containers from `private/image.bin` and the `ARKEYAN_DUMP_SHADERS` dump, runs XenosRecomp (asserts kept on)
-  and writes `ppc/shader_cache.cpp` (Metal AIR + SPIR-V; DXIL on Windows), ~1.5 min on an M1 Pro, never committed.
+  and writes `ppc/shader_cache.cpp` (Metal text + SPIR-V; DXIL on Windows), ~1.5 min on an M1 Pro, never committed.
 
 ### 5.5 plume (RHI) patches and limits
 
@@ -1286,7 +1286,7 @@ plume = `thirdparty/plume` (renderbag, MIT, RT64's RHI), pinned at e48a55b (no u
   pipeline time 4666 → 0 ms. **The `.app` bundle has its own Metal cache** (`$(getconf DARWIN_USER_CACHE_DIR)
   org.ssarecomp.SSARecomp`), so app users start cold while symlink runs share the user-wide warm cache. Bump
   `PipelineListVersion` when `KeyOf`/`CreatePipeline` change meaning. **Baseline list** (user's decision, 2026-10-23):
-  `games/ssa/pipelines/baseline.zst`, built into the executable and merged with `pipelines.bin`, made by touring every
+  `games/spyros-adventure/ssa/pipelines/baseline.zst`, built into the executable and merged with `pipelines.bin`, made by touring every
   level (`ARKEYAN_LEVEL`); it holds render states and the XXH3 of shader containers, no game content. Every `mission*.str`
   open waits until the whole list is built (`gpu::WaitForPipelineList`), so a level's first frames build none of it.
   `docs/runtime/gpu/pipeline_cache.md`.
@@ -1431,7 +1431,7 @@ Numbered so they can be referenced (D1 …). The ones that cost days are first.
 - **D23. EDRAM aliasing**: a colour target aliasing the depth buffer with write mask R rewrites the stencil byte. [V
   observed; emulation not done]
 - **D24. NGL crashes on frames with nothing to draw** (no scene, or a scene whose render list is null) — happens at
-  movie start. Two guards in `engines/lux/patches.cpp`. [V]
+  movie start. Two guards in `games/spyros-adventure/lux/patches.cpp`. [V]
 - **D25. Startup "20 s wait after START"** was STATE_GAME_FINALCHECKS, not input. [V] (state; cause ?)
 - **D26. No frame pacing = 120-500 fps title** because fences retire instantly: Swap must wait on the vblank with the
   present interval (2 → 30 fps). [V]
@@ -1506,7 +1506,7 @@ Numbered so they can be referenced (D1 …). The ones that cost days are first.
 | XMA and command-buffer port notes | XMA engines and Wwise mute trace; command buffer replay |
 | the frontend work (uncommitted then) | RunCommandBuffer dirty-mask semantics, material packet 0x828FCBA8, title/Autosave glitches |
 | Original notes | engine names, job system, kernel fixes list, D3D facts, weird list |
-| `games/ssa/config/SSA_symbols.txt`, `games/ssa/config/SSA.toml`, `patches/*.patch`, `tools/*` | addresses, XenonRecomp config and patches, tools |
+| `games/spyros-adventure/ssa/config/SSA_symbols.txt`, `games/spyros-adventure/ssa/config/SSA.toml`, `patches/*.patch`, `tools/*` | addresses, XenonRecomp config and patches, tools |
 | `runtime/**` comments | kernel, d3d, gpu, apu, host behaviour |
 | git log (6130e1c … 0abc6b5) | commit bodies quoted above by hash |
 | Re-checked for this document | XEX library versions (header 0x200FF), RTTI census, 0x82AA7BC0 / 0x82BB46D0 / 0x828FCBA8 callers, zlib strings (`ppcinfo.py`, small scripts over `private/`) |

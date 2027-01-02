@@ -3,7 +3,7 @@
 
   analyze.py scan   <game log> <refs dir> [--record]      faults, [guard] and [stub] lines against the allow-lists
   analyze.py opens  <game log> <text> [<text>...]         the log shows each text (a file open, a marker)
-  analyze.py fps    <frames.txt> <run seconds> <floor> <window> [--end]
+  analyze.py fps    <frames.txt> <run seconds> <floor> <window> [<work baseline>] [--end] [--record]
   analyze.py audio  <raw float32 stereo 48 kHz> <min blocks> <max repeat percent>
   analyze.py tour   <summary.tsv> <known failing levels> [--record]
   analyze.py frame  <snapshot dir> <reference.png> <min psnr dB> [--record] [--single]
@@ -73,9 +73,13 @@ def cmd_opens(log, needles):
     out(not missing, f"missing in the log: {missing}" if missing else f"found: {', '.join(needles)}")
 
 
-def cmd_fps(path, seconds, floor, window, end):
+WORK_MARGIN = 0.5  # over the baseline: 3 % between warm runs, up to +32 % cold (testing.md, "fps and hang")
+
+
+def cmd_fps(path, seconds, floor, window, end, baseline=None, record=False):
     """Frame times (ms since start, work ms, draws). Window: with --end, the last <window> s of the run; otherwise
-    +10..+40 s after the level's first frame (>= 1000 draws), as tools/perf/frames.py."""
+    +10..+40 s after the level's first frame (>= 1000 draws), as tools/perf/frames.py. With a baseline file: the median
+    work per frame over the window must stay within WORK_MARGIN of the one it holds."""
     frames = [tuple(float(x) for x in l.split()) for l in open(path) if len(l.split()) == 3]
     if len(frames) < 30:
         out(False, f"only {len(frames)} frames: the game did not render")
@@ -99,7 +103,25 @@ def cmd_fps(path, seconds, floor, window, end):
     fps = len(sel) / span
     gaps = sorted(frames[i][0] - frames[i - 1][0] for i in sel)
     p99 = gaps[int(0.99 * (len(gaps) - 1))]
-    out(fps >= floor, f"{fps:.1f} fps over {what} (floor {floor:g}), p99 gap {p99:.0f} ms, max {gaps[-1]:.0f} ms")
+    text = f"{fps:.1f} fps over {what} (floor {floor:g}), p99 gap {p99:.0f} ms, max {gaps[-1]:.0f} ms"
+    if baseline is None:
+        out(fps >= floor, text)
+    # The frame rate holds the limit on a fast machine while each frame costs more: compare the median work per frame
+    # with this machine's own (recorded with --record on a good build; machines differ too much for one number).
+    # shortcut: the work column counts the waits the game makes inside its frame (the Alchemy games wait for a blank in
+    # their own code), so a cost hidden under such a wait does not show; read the [perf] renderer time if one slips by.
+    work = sorted(frames[i][1] for i in sel)[len(sel) // 2]
+    if record:
+        os.makedirs(os.path.dirname(baseline) or ".", exist_ok=True)
+        with open(baseline, "w") as f:
+            f.write(f"{work:.2f}\n")
+        out(fps >= floor, f"{text}; work median {work:.1f} ms recorded")
+    if not os.path.exists(baseline):
+        out(fps >= floor, f"{text}; work median {work:.1f} ms, no baseline of this machine (--record writes one)")
+    base = float(open(baseline).read().split()[0])
+    out(fps >= floor and work <= base * (1 + WORK_MARGIN),
+        f"{text}; work median {work:.1f} ms, baseline {base:.1f} ms ({100 * (work / base - 1):+.0f} %, "
+        f"limit +{100 * WORK_MARGIN:.0f} %)")
 
 
 def cmd_audio(path, min_blocks, max_percent):
@@ -224,7 +246,7 @@ def cmd_shimmer(folder, frames_path, start, max_percent):
     per-frame readback of the snapshots holds a 60 FPS run at 30 while it lasts). Per pixel of the upper
     part (the canyon walls), the part of the luma that flips with the frame's parity: |mean_i (-1)^i (f_i - (f_i-1 +
     f_i+1) / 2)|, a lock-in at the Nyquist frequency. A smooth motion averages out; a patch that is drawn on one frame and
-    not the next (decals depth-fighting the wall: the missing polygon offset, games/swapforce/docs/shaders.md) stays.
+    not the next (decals depth-fighting the wall: the missing polygon offset, games/swap-force/swapforce/docs/shaders.md) stays.
     Fails when more than <max %> of the pixels flip by more than 16 levels (good build 0-0.7 %, without the polygon
     offset 1.7-3.3 %; scale 1 or 2, 30 or 60 FPS), when the frames are not the lava canyon (orange) or not at a steady
     rate (uneven steps)."""
@@ -257,7 +279,7 @@ def cmd_banding(folder, max_ratio):
     """Consecutive presented frames of the lava canyon: the histogram of the green channel over the upper part. A smooth
     gradient gives a smooth histogram (each bin 1.2 x its neighbours at most); a colour table read through doubled entries
     (a table target scaled with the frame) piles half of each step on one level: bins 6-19 x their neighbours at scale 2
-    (games/swapforce/docs/shaders.md, "The lava's posterized gradients")."""
+    (games/swap-force/swapforce/docs/shaders.md, "The lava's posterized gradients")."""
     shots = sorted(glob.glob(os.path.join(folder, "*_t*.ppm")))
     if not shots:
         out(False, "no frames saved")
@@ -280,7 +302,7 @@ def detail(path):
 def cmd_sharpness(min_gain, reference, images):
     """More detail than the reference by at least min_gain percent (a negative number: at most that much less). A picture of
     the same frame at another edge smoothing: Game is the reference, Light and Off gain 20-40 % in Swap Force and Trap Team,
-    nothing in the games without an FXAA pass (games/trapteam/docs/status.md, "Edge smoothing")."""
+    nothing in the games without an FXAA pass (games/trap-team/trapteam/docs/status.md, "Edge smoothing")."""
     base = detail(reference)
     gains = [100 * (detail(image) / base - 1) for image in images]
     text = ", ".join(f"{os.path.join(os.path.basename(os.path.dirname(i)), os.path.basename(i))} {g:+.1f} %" for i, g in zip(images, gains))
@@ -296,7 +318,8 @@ if __name__ == "__main__":
     elif cmd == "opens":
         cmd_opens(a[1], a[2:])
     elif cmd == "fps":
-        cmd_fps(a[1], float(a[2]), float(a[3]), float(a[4]), "--end" in flags)
+        cmd_fps(a[1], float(a[2]), float(a[3]), float(a[4]), "--end" in flags, a[5] if len(a) > 5 else None,
+                "--record" in flags)
     elif cmd == "audio":
         cmd_audio(a[1], int(a[2]), float(a[3]))
     elif cmd == "tour":

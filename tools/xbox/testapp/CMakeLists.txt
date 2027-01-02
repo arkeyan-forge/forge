@@ -13,7 +13,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # All imports (D3D12, DXGI, XAudio2 2.9, WinRT, FromApp file APIs) resolve through the windowsapp umbrella
 # library that the llvm-mingw uwp wrapper links.
 # winrt_extra.h and uwp_compat.cpp are shared with the game's UWP host.
-set(ARKEYAN_UWP_HOST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../runtime/host/uwp)
+set(ARKEYAN_UWP_HOST_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../consoles/xbox360/host/uwp)
 add_executable(ArkeyanRecompTest WIN32 main.cpp ${ARKEYAN_UWP_HOST_DIR}/uwp_compat.cpp)
 target_include_directories(ArkeyanRecompTest PRIVATE ${ARKEYAN_UWP_HOST_DIR})
 target_compile_options(ArkeyanRecompTest PRIVATE -Wall -Wextra -Wno-unused-parameter -march=btver2)

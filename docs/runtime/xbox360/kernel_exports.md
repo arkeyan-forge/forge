@@ -2,9 +2,9 @@
 
 > **Purpose:** which kernel and XAM imports does the runtime implement, which are weak stubs, and what does each do? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [XDK] [SSA] [Giants] [SwapForce]
 
-Code: `runtime/kernel/*.cpp`. The import list is `runtime/kernel/import_list.inc`: **295 names**, the union of SSA's
+Code: `consoles/xbox360/kernel/*.cpp`. The import list is `consoles/xbox360/kernel/import_list.inc`: **295 names**, the union of SSA's
 import table (218), the 33 that Giants adds (commit "Kernel: the imports Skylanders: Giants adds (33)"; most are in
-`runtime/kernel/imports_giants.cpp`) and the 44 that Swap Force adds ([below](#swap-forces-extra-imports-44-all-implemented-xbox-swapforce)).
+`consoles/xbox360/kernel/imports_giants.cpp`) and the 44 that Swap Force adds ([below](#swap-forces-extra-imports-44-all-implemented-xbox-swapforce)).
 Counted from the code on 2026-11-28 (a name is *implemented* when a strong `PPC_FUNC(__imp__Name)` exists under
 `runtime/`): **225 implemented, 75 weak stubs**; all 33 Giants imports and all 44 Swap Force imports are implemented. Class: **[Xbox]** = Xbox 360 generic (reuse as is), **[Lux]** = a behaviour the Lux engine depends on,
 **[SSA]** = specific to this binary. Nearly everything here is [Xbox]; the traps are marked.
@@ -12,8 +12,8 @@ Counted from the code on 2026-11-28 (a name is *implemented* when a strong `PPC_
 ## How an import is bound
 
 - XenonRecomp turns each import thunk into `nop; nop; nop; blr` and the loader maps the thunk address to
-  `__imp__<Name>` in the function lookup table (`loader.cpp` `LoadXex`: first every code address becomes
-  `UnmappedFunction`, then `PPCFuncMappings`). A strong definition `PPC_FUNC(__imp__Name)` in `kernel/` wins over the
+  `__imp__<Name>` in the function lookup table (`loader.cpp` `LoadXex`: the entries of
+  `PPCFuncMappings`, null elsewhere). A strong definition `PPC_FUNC(__imp__Name)` in `kernel/` wins over the
   weak one that `kernel/stubs.cpp` generates for **every** name of `import_list.inc` (`IMPORT(name)` macro): the stub logs
   `[stub] Name (lr=.. r3=.. r4=..)` once and returns 0.
 - Arguments are `ctx.r3..r10`; the 9th and later are on the guest stack at `r1+0x54, +0x5C, ...` ([threads_sync.md](threads_sync.md)).
@@ -94,7 +94,7 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `KeReleaseSpinLockFromRaisedIrql` | implemented (`kernel/sync.cpp`) | atomic store 0. |
 | `KeResetEvent` | implemented (`kernel/sync.cpp`) | dispatcher-header events; header bound through the `SSAK` marker. `KeSetEvent` on a null header is tolerated (XAudio2 driver callback). |
 | `KeSetAffinityThread` | implemented (`kernel/threads.cpp`) | scheduling hints ignored; the host scheduler decides (affinity: writes the old mask). |
-| `KeSetBasePriorityThread` | implemented (`kernel/threads.cpp`) | scheduling hints ignored; the host scheduler decides (affinity: writes the old mask). |
+| `KeSetBasePriorityThread` | implemented (`kernel/threads.cpp`) | 16 (`THREAD_PRIORITY_TIME_CRITICAL`) makes the thread timing critical (`PlatformSetThreadTimingCritical`, see the audio page); a lower value sets the normal scheduling back. |
 | `KeSetCurrentProcessType` | implemented (`kernel/system.cpp`) | no-op. |
 | `KeSetDisableBoostThread` | implemented (`kernel/threads.cpp`) | scheduling hints ignored; the host scheduler decides (affinity: writes the old mask). |
 | `KeSetEvent` | implemented (`kernel/sync.cpp`) | dispatcher-header events; header bound through the `SSAK` marker. `KeSetEvent` on a null header is tolerated (XAudio2 driver callback). |
@@ -119,9 +119,9 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `MmMapIoSpace` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
 | `MmQueryAddressProtect` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
 | `MmQueryAllocationSize` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
-| `NtAllocateVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; MEM_DECOMMIT is ignored (pages stay reserved and keep their contents). |
-| `NtFreeVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; MEM_DECOMMIT is ignored (pages stay reserved and keep their contents). |
-| `NtQueryVirtualMemory` | **weak stub** (returns 0, logs `[stub]` once) | never needed so far. |
+| `NtAllocateVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; reserved and committed pages tracked (decommitted pages keep their contents); see [memory.md](memory.md). |
+| `NtFreeVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; reserved and committed pages tracked (decommitted pages keep their contents); a bad free type, an unknown address or one inside a block returns an error status, nothing freed; see [memory.md](memory.md). |
+| `NtQueryVirtualMemory` | implemented (`kernel/memory.cpp`) | `MEM_COMMIT`, `MEM_RESERVE` or `MEM_FREE` and the run of same-state pages; see [memory.md](memory.md). |
 
 ### Network (NetDll_*)
 
@@ -363,7 +363,7 @@ Calls in `imports_giants.cpp` whose arguments are not documented log their first
 ## Swap Force's extra imports (44, all implemented) [Xbox] [SwapForce]
 
 The console is offline with one local profile: network calls fail as with no cable, Live calls as if not signed in to
-Live, UI calls show nothing. The why of each choice: [games/swapforce/docs/boot.md](../../../games/swapforce/docs/boot.md#imports-2026-10-26-xbox-swapforce).
+Live, UI calls show nothing. The why of each choice: [games/swap-force/swapforce/docs/boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md#imports-2026-10-26-xbox-swapforce).
 
 | Group | Imports | Behaviour | File |
 |---|---|---|---|
@@ -394,7 +394,7 @@ with its result. Counts are from one run to the first level (2026-10-30), throug
 | `ObOpenObjectByPointer` | **stub**: returns STATUS_NOT_FOUND, no handle written | never called in the run |
 | `XamGetLocaleEx` | **stub**: returns 0, arguments unknown (`r3=0x6F r4=0x2B r5=0x351C r6=0xD47` seen) | called once, at start-up, from `sub_821D2A7C`; the title goes on, no locale-dependent text seen wrong yet [?] |
 
-None of the five returns a null that the game then uses: the fault of the first level came from the game's own video-pool allocator, not from an import ([boot.md](../../../games/trapteam/docs/boot.md)).
+None of the five returns a null that the game then uses: the fault of the first level came from the game's own video-pool allocator, not from an import ([boot.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md)).
 
 ## Summary
 

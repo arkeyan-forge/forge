@@ -6,7 +6,7 @@ Detail in Arkeyan Launcher's own `docs/updates.md`; the checks before a tag: [..
 
 ## The updater (`src/launcher/updater.{h,cpp}`, window side `ui/update_page.cpp`)
 No telemetry: the only request is `GET https://api.github.com/repos/<repo>/releases/latest`, then the asset. HTTPS goes through **`curl`** (`curl.exe` ships with Windows 10/11; macOS and most Linux have it): `--proto =https --tlsv1.2`, 15 s connect timeout, no redirect to plain http.
-1. **Check** at **every** start (`[update] last_check` keeps the time), unless `[update] auto_check=0` or `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK`; and on demand in Settings > About > Check for updates. Offline: silent.
+1. **Check** at **every** start (`[update] last_check` keeps the time), unless `[update] auto_check=0` or `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK`; and on demand in Settings > General > Check for updates. Offline: silent.
 2. The tag (`vX.Y.Z`) is compared as semver with the built version (`LAUNCHER_VERSION`, the CMake cache variable the release build sets from the tag). Pre-releases and tags that are not versions are never offered.
 3. A **banner** pushes the page down 56 px: "Update available: vX.Y.Z", **Update now**, **What's new** (the release's notes), **Later**.
 4. **Update now**: the asset for this OS is downloaded next to the running program (`.skylauncher-update/`), its SHA-256 checked against the release's **`SHA256SUMS`** asset, then swapped in. **A release without `SHA256SUMS`, or a wrong hash, is refused and deleted.**
@@ -20,7 +20,7 @@ No telemetry: the only request is `GET https://api.github.com/repos/<repo>/relea
 If the second move fails the first is undone (`ReplaceInPlace`); a copy that is not installed (a build folder) opens the release page. `ARKEYAN_LAUNCHER_UPDATE_URL` points at a fake `latest.json` (tests; `file://` works).
 
 ## The game kit as a release asset
-`[update] kit_repo=owner/name` (default `Arkeyan-Launcher`). **First install**: with no kit, INSTALL downloads the release tagged `v<launcher version>`, else the latest; the zip is verified against that release's `SHA256SUMS` (a mismatch or missing line refuses it), unpacked into `kit/<release tag>/`. **Game updates** (2026-10-27, Arkeyan Launcher 0.4.3): each game has its own version (`version=` in `games/<id>/game.txt`: SSA 0.9.0, Giants 0.8.0, Swap Force 0.4.0; 1.0 = the game at 100 %, each fix bumps the last number), carried by the kit (`kit.txt` `game_version.<id>`) and said by one hidden line of the release's notes, `<!-- games: ssa=0.9.1 giants=0.8.1 -->` ([kit_contract.md](kit_contract.md)). A game whose version there is higher than the built one shows **UPDATE** (with its download and time) in place of PLAY and a small link **Play without updating**; one click fetches the kit of the release the notes belong to if needed and rebuilds the game (incremental). **No tools are ever downloaded in the background** (the old sidebar "Downloading tools" line is gone); the launcher's own update stays offered at start.
+`[update] kit_repo=owner/name` (default `Arkeyan-Launcher`). **First install**: with no kit, INSTALL downloads the release tagged `v<launcher version>`, else the latest; the zip is verified against that release's `SHA256SUMS` (a mismatch or missing line refuses it), unpacked into `kit/<release tag>/`. **Game updates** (2026-10-27, Arkeyan Launcher 0.4.3): each game has its own version (`version=` in `games/*/<id>/game.txt`: SSA 0.9.0, Giants 0.8.0, Swap Force 0.4.0; 1.0 = the game at 100 %, each fix bumps the last number), carried by the kit (`kit.txt` `game_version.<id>`) and said by one hidden line of the release's notes, `<!-- games: ssa=0.9.1 giants=0.8.1 -->` ([kit_contract.md](kit_contract.md)). A game whose version there is higher than the built one shows **UPDATE** (with its download and time) in place of PLAY and a small link **Play without updating**; one click fetches the kit of the release the notes belong to if needed and rebuilds the game (incremental). **No tools are ever downloaded in the background** (the old sidebar "Downloading tools" line is gone); the launcher's own update stays offered at start.
 
 ## Releasing
 1. Bump `LAUNCHER_VERSION` in `CMakeLists.txt`, commit.
@@ -54,14 +54,16 @@ runs its Linux checks on the host's architecture; the workshop's need amd64 for 
 launcher's Windows build uses clang-cl and lld-link with the CRT and SDK fetched by `xwin`, in an image built locally and
 never pushed (Microsoft's licence covers building, not redistributing them).
 
-**Player kits** (`tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows]`, an Apple Silicon
-Mac; the Windows kit alone also off a Mac, below): the three kits with `KIT_LAYOUT_RECORD=1` (public headers, no
+**Player kits** (`tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows] [android]`, an Apple
+Silicon Mac; the Windows kit alone also off a Mac, below): the four kits with `KIT_LAYOUT_RECORD=1` (public headers, no
 disc), `KIT_DEPS=/tmp/kit-deps` (the same path in Docker), macOS natively, Windows cross-built with the Mac-hosted llvm-mingw, Linux in its image, built for the Docker
 host's architecture (arm64 on the Mac: zig cross-compiles the x86-64 kit natively, about 9 minutes cold alone against 38
 in the former amd64 image under emulation, with the same `files.sha256` but for the configure line FFmpeg keeps,
-`--arch=x86_64`). `tools/make_kit.sh
+`--arch=x86_64`), Android in its own image (`tools/android/build.sh toolchain tools shaders kit`, [android.md](android.md):
+its toolchain is cached in `ANDROID_DEPS`, which the first run builds for hours; the kit takes `LAUNCHER_TAG` for its
+`version=`). The launcher's release builds its APK from this checkout's Android kit and toolchain. `tools/make_kit.sh
 prepare` first applies the submodule patches, emits the public headers and unpacks the FFmpeg source, which the
-platforms share; the three then build at the same time (`JOBS` each, one log each in `.scratch/kits/`), and the first
+platforms share; the four then build at the same time (`JOBS` each, one log each in `.scratch/kits/`), and the first
 failure stops the others. `--serial` builds them one after the other (100 to 166 minutes cold, before the six
 runtimes shared one tree). Each platform builds its six runtimes in one tree, one game after the other
 (`tools/make_kit.sh`, `build_runtime`): only the files that depend on the game compile again, so a cold run of the
@@ -74,7 +76,7 @@ release's kits in a fresh clone at one fixed path, with `KIT_CCACHE_DIR` outside
 passes `tools/ci/check_kit.sh`: the ZIP's inventory and format-2 ABI metadata, re-extract, scan with
 `tools/kit_scan.sh` (`files.sha256` included), executable modes, Mac signatures and rpaths. `--attach` then runs
 `tools/ci/kits.py publish` with the local `gh` login: it needs an existing draft holding the launcher's files and
-`SHA256SUMS`, checks the three ZIPs and their matching game versions, uploads them, merges the kit lines into
+`SHA256SUMS`, checks the four ZIPs and their matching game versions (the Android kit has no Racing, Battlegrounds or Lost Islands yet), uploads them, merges the kit lines into
 `SHA256SUMS`, replaces the hidden games line, downloads and verifies what it uploaded, and leaves the draft
 unpublished. A different existing kit or a published release is refused; matching kit assets permit a retry. Format-2
 candidates still need the [parity gate](kits_without_disc.md#parity-gate-the-owners-requirement-2026-11-12)

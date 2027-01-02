@@ -10,8 +10,8 @@ remote found (0, or busy) of a known type counts as connected, and only then doe
 16)` for its samples.
 
 The host serves neither the Bluetooth stack nor the remotes' reports: `WUDInit` is answered as started, and the host
-answers `WPADProbe` and `KPADRead` itself ([`runtime/wii/os.cpp`](../../../runtime/wii/os.cpp), bound to the game's
-addresses in `games/<id>/addresses.h`).
+answers `WPADProbe` and `KPADRead` itself ([`consoles/wii/os.cpp`](https://github.com/arkeyan-forge/runtime-wii/blob/main/os.cpp), bound to the game's
+addresses in `games/*/<id>/addresses.h`).
 
 ## Remote 1
 - `WPADProbe`: remote 1 always found with a Classic Controller (type 2), including with no host gamepad or script;
@@ -25,7 +25,8 @@ addresses in `games/<id>/addresses.h`).
   B 0x0400, A 0x0800, - 0x1000, Home 0x8000.
 
 The keyboard and the first host gamepad give remote 1's own buttons, the remote held upright, each time the window's
-events are read ([`runtime/wii/video.cpp`](../../../runtime/wii/video.cpp)); they add to the script's:
+events are read ([`consoles/wii/video.cpp`](https://github.com/arkeyan-forge/runtime-wii/blob/main/video.cpp)), nothing while the Toy Box is open
+([ios.md](ios.md)); they add to the script's:
 
 | Remote | Keyboard | Gamepad |
 |---|---|---|
@@ -34,7 +35,7 @@ events are read ([`runtime/wii/video.cpp`](../../../runtime/wii/video.cpp)); the
 | 1 | 1 | west |
 | 2 | 2 | north |
 | + / - | = / - | start / back |
-| Home | H | guide |
+| Home | H | guide (Racing opens no Home menu) |
 | D-pad | arrows | D-pad |
 
 The keyboard and the same gamepad also drive the always-connected Classic Controller (the menus ask for the remote's
@@ -80,7 +81,7 @@ first probe and read for the whole run, whether the variable is set or not. Inva
 (`[remote] ARKEYAN_WII_CLASSIC: ...`) and ignored; the Classic remains connected. Quote the value in the shell.
 
 ## Code and tests
-[`runtime/wii/remote.{h,cpp}`](../../../runtime/wii/remote.h): the script's parser and remote 1's samples (the
+[`consoles/wii/remote.{h,cpp}`](https://github.com/arkeyan-forge/runtime-wii/blob/main/remote.h): the script's parser and remote 1's samples (the
 host's buttons with the script's, pressed and released against the last sample). `ArkeyanWiiRemoteTest` (in `ctest`):
 the parser and its errors, a press's sample sequence, the host's buttons, Classic button bytes and transitions,
 stick floats and dead zones, analog/digital triggers, connection changes, scripted Classic inputs and host overrides,
@@ -93,15 +94,17 @@ remotes 2 to 4, the speaker and the rumble.
 
 ## Button glyphs
 The game shows the Classic Controller's buttons (a, b, x, y, L, R, ZL, ZR, +, -) as pictures in cells of its font pages.
-[`runtime/wii/glyphs.{h,cpp}`](../../../runtime/wii/glyphs.h) redraws those cells for the device in use, with the
-Xbox host's drawing ([`host/glyph_draw.{h,cpp}`](../../../runtime/host/glyph_draw.h), the embedded Bungee): the pad's
-buttons by position (a South, b East, x North, y West, L and R the triggers, ZL and ZR the shoulders, + Start, - Back:
-the mapping above), PlayStation shapes, Nintendo letters, or keycaps of the keys above. The setting is the launcher's
+[`runtime/host/atlas_glyphs.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/host/atlas_glyphs.h) redraws those cells for the device in use, with the Xbox
+host's drawing ([`host/glyph_draw.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/host/glyph_draw.h), the embedded Bungee): the pad's buttons
+by position (a South, b East, x North, y West, L and R the triggers, ZL and ZR the shoulders, + Start, - Back: the
+mapping above), PlayStation shapes, Nintendo letters, or keycaps of the keys above, named on the player's keyboard
+layout (the keys are read by position: on AZERTY the L trigger's keycap reads A). The setting is the launcher's
 `[<game>.input] glyphs=` (`auto` by default: the keyboard until a pad is opened or used, then the last device used;
-`wii`: the game's own pictures). The game registers its pages (`games/<id>/glyphs.cpp`: the XXH3 of each page's
-encoded bytes, its size and its cells; a page of coverage, I8 beside a colour page of the same layout, gets the
-pictures' alpha as its intensity). Both renderers call `Redraw` after decoding a texture of a registered size, and keep
-a registered page only for the style generation it was drawn for, so a change of device redraws at once.
-SuperChargers Racing: two 1024x1024 pages (CMPR colour, I8 coverage), 16 cells each; the remote's and the Nunchuk's
-buttons stay the game's. `ArkeyanWiiGlyphsTest` (in `ctest`): a synthetic page, only its cells redrawn, the coverage
-page's intensity, unlisted textures untouched, the game's own pictures, the generation.
+`wii`: the game's own pictures). The game registers its pages (`games/*/<id>/glyphs.cpp`: the XXH3 of each page's encoded
+bytes, its size and its cells; a page of coverage, I8 beside a colour page of the same layout, gets the pictures' alpha
+as its intensity). Both renderers call `Redraw` after decoding a texture of a registered size, and keep a registered
+page only for the style generation it was drawn for, so a change of device redraws at once. SuperChargers Racing: two
+1024x1024 pages (CMPR colour, I8 coverage), 16 cells each; a cell the page stores on its side (`turned`) is redrawn on
+its side; the remote's and the Nunchuk's buttons stay the game's. `ArkeyanWiiGlyphsTest` (in `ctest`): a synthetic page,
+only its cells redrawn, the coverage page's intensity, unlisted textures untouched, the game's own pictures, the
+generation, the keycaps on an AZERTY keymap.

@@ -17,7 +17,7 @@ messages, the startup order of command line, saved choice and dialog) is the run
    - **across a restart**: `[install.<sha256>] state=running|failed` + `pid=` in `launcher.ini`; next start the card comes back from `install.log` ("Installation interrupted", **Resume**, which waits for an Arkeyan-Builder still running).
 4. `@done <path>` + exit 0: saved per disc, PLAY appears (on Windows SDL cannot report the exit code of a process started without a console window: `@done` alone means success).
 5. When the release publishes a newer version of the game than the one built (the games line of its notes, [updates_release.md](updates_release.md)) the Play page offers **UPDATE** (and a link "Play without updating"); the game's own settings (Game settings, Game tab) have **Reinstall the game** and **Open the game folder**. Arkeyan-Builder is incremental, so these are quick when little changed.
-**Cancel** stops only the process the launcher started: SIGTERM then SIGKILL after 3 s (macOS/Linux); on Windows Arkeyan-Builder runs in a **job object** so the compilers stop with it (also when the launcher closes). Arkeyan-Builder's output also goes to `install.log`. `ARKEYAN_LAUNCHER_BUILD_JOBS=N` passes `--jobs N`.
+**Cancel** sends SIGTERM to the process the launcher started, then SIGKILL after 3 s (macOS/Linux); Arkeyan-Builder's SIGTERM handler kills its compilers first ([Stopping](../../tools/arkeyan-builder.md)). On Windows Arkeyan-Builder runs in a **job object** so the compilers stop with it (also when the launcher closes). Arkeyan-Builder's output also goes to `install.log`. `ARKEYAN_LAUNCHER_BUILD_JOBS=N` passes `--jobs N`.
 
 Three games share the flow (SSA, Giants, Swap Force; one kit builds them when its `kit.txt` `games=` lists them, else the launcher fetches the right kit first). Swap Force's disc has English and French; its built game is `Skylanders Swap Force`.
 
@@ -35,7 +35,7 @@ PLAY starts: `ARKEYAN_LAUNCHER_RUNTIME`, else the game built for this disc, else
 `tests/fake_arkeyan_builder.c` prints Arkeyan-Builder's real step ids, titles and order with delays (target `FakeArkeyanBuilder`, built as `<build>/fake-kit/Arkeyan-Builder` with a `kit.txt`); `FAKE_ARKEYAN_BUILDER_FAIL=<step id>` fails half way through that step; `FAKE_ARKEYAN_BUILDER_DELAY` (0.05 s). `ArkeyanLauncherTest` parses events, runs the fake kit (failure, success, cancel), checks the checklist model; `ARKEYAN_LAUNCHER_TEST_INSTALL=real` with the real kit takes a shot every `ARKEYAN_LAUNCHER_TEST_EVERY` s (default 120). By hand: `ARKEYAN_LAUNCHER_KIT=$PWD/build/fake-kit`.
 
 ## Uninstall everything (2026-10-27)
-Settings (gear) > Launcher > **Remove Arkeyan Launcher** > **Uninstall everything...**: a list of what goes with sizes (each built game, the game-data copies, the
+Settings (gear) > General > **Remove Arkeyan Launcher** > **Uninstall everything...**: a list of what goes with sizes (each built game, the game-data copies, the
 tools `kit/` and `toolchains/`, caches and logs, `launcher.ini`, the desktop shortcuts the launcher made, Arkeyan Launcher itself), a toggle **Also delete my saves
 and my figures** (off by default; adds the saves, the games' `figures/` and `textures/`, and the collection) with **Export first** beside it (the collection's
 export), a **held** button (the existing hold-to-confirm), then the result ("Removed, except": what stayed and why) and **Quit**. Details, the safety rules and
@@ -46,7 +46,7 @@ measures, then the run; no UI), `ui/uninstall_page.cpp`.
   files in the data folder, and the older-layout folders of before 0.3.1.
 - **Safe by construction**: targets come only from the environment (the data root, `ARKEYAN_LAUNCHER_DATA`, each game's folder, the figure folder, the settings file,
   the shortcuts, the launcher); absolute, no `..`, never `/`, a folder under it, home or a folder holding it, no link at the top, strictly inside the data
-  folders; checked again when it runs. The figure folder is cleaned by name (`.sky`, `.bin`, `.dmp`, `.lock`, `collection.json`, `backups/`, `trash/`).
+  folders; checked again when it runs. The figure folder is cleaned by name (`.sky`, `.bin`, `.dmp`, `.lock`, `collection.json`, `last_edit`, `backups/`, `trash/`).
   A game running (or an install, or a figure in use) refuses the whole run.
 - **The launcher itself** goes last, by a helper started before the window quits and waiting for its process: macOS moves the `.app` (and `.old`) to `~/.Trash`
   (`/bin/sh`), Windows deletes the `.exe` (hidden PowerShell, `-EncodedCommand`, retries 20 s), Linux deletes the AppImage. Refused for a path that is not that

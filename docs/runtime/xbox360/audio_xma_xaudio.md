@@ -2,11 +2,11 @@
 
 > **Purpose:** how does the runtime play the title's audio: the XAudio2 render driver, the XMA hardware model, the decoder and the host output? · **Status:** current (2026-11-07) · **Tags:** [Xbox] [XDK] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
 
-Code: [`kernel/audio.cpp`](../../../runtime/kernel/audio.cpp) (XAudio render driver),
-[`kernel/xma.cpp`](../../../runtime/kernel/xma.cpp) (hardware register model, hooks),
-[`apu/xma_context.*`](../../../runtime/apu/xma_context.cpp) (decoder context),
-[`apu/xma_decoder_ffmpeg.cpp`](../../../runtime/apu/xma_decoder_ffmpeg.cpp),
-[`host/audio.cpp`](../../../runtime/host/audio.cpp) (SDL3 out), [`host/audio_xaudio2.cpp`](../../../runtime/host/audio_xaudio2.cpp) (UWP out).
+Code: [`kernel/audio.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/audio.cpp) (XAudio render driver),
+[`kernel/xma.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/xma.cpp) (hardware register model, hooks),
+[`apu/xma_context.*`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/apu/xma_context.cpp) (decoder context),
+[`apu/xma_decoder_ffmpeg.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/apu/xma_decoder_ffmpeg.cpp),
+[`host/audio.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/audio.cpp) (SDL3 out), [`host/audio_xaudio2.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/host/audio_xaudio2.cpp) (UWP out).
 Class: render driver and XMA register model **[Xbox]**; engine addresses **[SSA]**; Wwise needs **[Lux]**.
 
 ## Layers
@@ -31,11 +31,25 @@ Wwise (Lux)  --voices-->  XAudio2 (XDK) --render driver client--> kernel/audio.c
   period (1/64 per frame away from **6 queued frames ~32 ms**). Bursts break titles that read XAudio2's `SamplesPlayed` as
   the cursor of a looping buffer: **[Giants]** mixes into a looping 1024-sample voice and uses `SamplesPlayed mod 1024`;
   refilling the device queue 4 frames at a time froze that cursor and the loop replayed (75.8% repeated output).
+- **On time on a busy machine** **[Xbox] [SSA]** (2026-12-20): a client's callback waits, without a timeout, for the
+  title's XAudio2 processing thread, which shares each pass with a worker thread and spins until it is done. The titles
+  raise both to `THREAD_PRIORITY_TIME_CRITICAL`; ignored, a game busy on every core left them off the CPU for 30-200 ms
+  at a time (SSA, many hits at once: a callback of 166 ms using 0.3 ms of CPU), and each frame past the 32 ms queue
+  is a gap in the sound. `KeSetBasePriorityThread(16)` and the driver thread now call `PlatformSetThreadTimingCritical`
+  (macOS: the real-time policy; Windows: `THREAD_PRIORITY_HIGHEST`, not time critical, since the processing thread spins;
+  Linux: nothing); a lower priority sets the normal scheduling back (SSA raises its main thread around a short audio
+  call). The game log says `[thread] <id> time critical` / `normal priority again`, and every 10 s `[perf] audio: longest frame
+  <ms>, <n> over the 32 ms queue, <n> underruns` (`AudioRenderTimes`, `ArkeyanAudioReserveTest`).
 - **Online** (cooperative netplay) the frame grants its periods at the flip and the driver renders them at once, so the
   device gets each frame's sound in one burst. Without a reserve, a burst a few ms late left it nothing to play; now
   12 frames of silence (~64 ms) go first whenever its queue is empty (an underrun on the debug screen, after the
   first), and a frame is dropped while it holds more than 24 (~128 ms, under the XAudio2 voice's 32 buffers), so the
-  sound does not drift late (`AudioOnlineSilenceBefore` in `host/audio.h`, `ArkeyanAudioReserveTest`).
+  sound does not drift late (`AudioOnlineSilenceBefore` in `host/audio.h`, `ArkeyanAudioReserveTest`). A late frame is
+  never made up (`netplay::FlipDue`), so each one used up part of that reserve until the next 64 ms hole: the playback
+  speed now follows the game instead (`AudioOnlineSpeed`, `HostAudioSetSpeed`: SDL's stream frequency ratio, XAudio2's
+  `SetFrequencyRatio`), 1% per frame the queue's level, smoothed over ~0.7 s, sits away from the 12-frame reserve, within
+  5%. A game a little slower than its target plays its sound a little slower and lower, with no gap; the silence and the
+  drop are left for a real stall (a load, a lost connection). The portal speaker's own output keeps the reserve rule.
 - `XAudioUnregisterRenderDriverClient` takes the client's **recursive** mutex, so a callback in progress finishes first (the
   console guarantees no callback outlives it; a client may unregister from its own callback).
 - `XAudioGetSpeakerConfig` -> `0x00010001` in 5.1, `0x00000001` in stereo (below); `XAudioGetVoiceCategoryVolume` -> 1.0f;
@@ -48,7 +62,7 @@ Wwise (Lux)  --voices-->  XAudio2 (XDK) --render driver client--> kernel/audio.c
 ## 5.1: the speakers setting
 
 `[<game>.audio] speakers = auto | stereo | 5.1` (or `[audio]`; env `ARKEYAN_SPEAKERS`; default auto), the F3 menu's **Speakers**
-row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`host/speakers.h`](../../../runtime/host/speakers.h)
+row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`host/speakers.h`](https://github.com/arkeyan-forge/runtime/blob/main/host/speakers.h)
 (the rule, the frame functions), `host/audio.cpp` / `host/audio_xaudio2.cpp` (the output), `kernel/audio.cpp` (what the title is told).
 
 - **Auto**: 5.1 when the default output device reports 6 channels or more (`SDL_GetAudioDeviceFormat`; XAudio2: the mastering
@@ -66,7 +80,8 @@ row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`
 - **The LFE is band-limited to 120 Hz** (4th-order Butterworth, two biquads, `speakers::LfeLowPass`), as the console's Dolby
   Digital encoder does: the Alchemy games send it full-band effects (Giants: about 90 % of its power above 120 Hz before the
   filter, 8 % after), which a PCM output would give the subwoofer as they are. Gain: 1.000 at 40 Hz, 0.707 at 120 Hz, 0.0002 at 1 kHz.
-- **The portal speaker's voice** (Trap Team, [portal.md](../host/portal.md)) goes to the front pair at the stereo level.
+- **The portal speaker's voice** (Trap Team, [portal.md](../host/portal.md)) goes to the front pair at the stereo level, or to
+  the output `portal_sound_device` names while that is connected.
 - **Stereo is unchanged, bit for bit**: the fold is the same code (now `speakers::FoldToStereo`); `ArkeyanSpeakersTest` compares it
   with a verbatim copy of the 0.9.3 loop on 4000 frames (random, clipping, denormal and signed-zero samples, volumes 0-100): equal
   bytes. The device stream stays F32 stereo at 48 kHz; only 5.1 opens it at 6 channels (SDL converts if the device has another
@@ -127,7 +142,7 @@ to a word is left. So each hook also reads the voice it was given (r3: context c
 below) and adds a **kick for every context of the voice** (VoiceKick) and a **clear for every context the writer created**
 (VoiceClear: the record's +64 was 0 before). Without it, a voice of several contexts in one word (Swap Force's 8-channel
 tutorial stream: 4 stereo contexts) had only its last context decoded and the Wwise voice service spun forever on the
-others ([Swap Force boot.md](../../../games/swapforce/docs/boot.md), "XMA"). Locks need nothing.
+others ([Swap Force boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md), "XMA"). Locks need nothing.
 
 | Register | Offset | Role |
 |---|---|---|
@@ -193,7 +208,7 @@ XMA's parameters: `block_align 4095`, 512-sample frames, **decode flags `0x10D6`
 (stereo) / 4 (mono). The first frame of a stream is silence. Accuracy vs FFmpeg's own xma2: 75 dB (title music), 78 dB (menu).
 Output: planar float -> interleaved, saturated, rounded to 16 bit.
 
-- Build: `tools/ffmpeg/build.sh <host|windows-x64|uwp-x64>`: **static LGPL-2.1+ FFmpeg 8.1.2** (SHA-256 pinned), only `wmapro`;
+- Build: `tools/ffmpeg/build.sh <host|windows-x64|uwp-x64>`: **static LGPL-2.1+ FFmpeg 8.1.2** (SHA-256 pinned), only `wmapro`, `mp2float` and `mp3float` (the menu music of the phone games);
   configure **refuses** a GPL or non-free FFmpeg (probe `avcodec_license()` or library strings when cross-compiling).
   Homebrew's FFmpeg is GPL: linking it statically would make the binary GPL (D36). `-DARKEYAN_FFMPEG=OFF` builds the null decoder
   (`apu/xma_decoder_null.cpp`: contexts stay silent).

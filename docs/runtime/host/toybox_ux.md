@@ -29,7 +29,7 @@ The model:
 - **The same cards, words and order** on both sides.
 - **The level is shown for the running game**: "Level 10 (15)" in Spyro's Adventure for a figure Giants took to 15,
   "Level 15 (20)" in Giants for one Swap Force took to 20, "Level 20" in Swap Force (caps 10, 15, 20).
-- **Co-op**: a Toy Box per player (Player 1, Player 2); today one pad reaches the game (section 4).
+- **Co-op**: a Toy Box per player (Player 1, Player 2); either player opens it and drives it (section 8, "Two players").
 
 ## 1. Who uses it, and when
 
@@ -63,8 +63,9 @@ Toy Box (game, 1280x720; 0.9.0: beside the rail)          Collection (Arkeyan La
 **The 0.9.0 look** (2026-11-06; [ingame_ui.md](ingame_ui.md)): the Toy Box is the first page beside the F3 menu's rail
 (Toy Box, Achievements, Settings, Controls, Performance; [gamemenu.md](gamemenu.md)), in Arkeyan Launcher's greys with the game's
 colour as the accent; six columns of cards. Every behaviour, key and row below is unchanged; B goes back to the F3 panel when
-the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets;
-the pad reaches the other pages through the panel (LB / RB stay the seats here).
+the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets,
+and Left from the first seat, the first column of the grid, the search field or the empty state's choices puts the pad's focus
+on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
 
 - **The seats are on top** in both apps, one tile per seat of the game (catalogue `games[].seats`): the seat's name, the
   figure's picture, its name and level for this game; empty: a `+` and "Empty", "A: choose" / "Choose".
@@ -95,15 +96,29 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   reads the toy on another seat, "<game> cannot read X" only when it reads no such toy. Script check:
   `ARKEYAN_TOYBOX_SCRIPT` `drag=x1/y1/x2/y2`.
 - **The figure sheet** (X, F2, right click; a click in the launcher when no seat is being chosen): picture, name, the
-  level for this game and its bar, gold and play time, last played, where it sits; actions below.
+  level for this game and its bar, gold and play time, last played, where it sits; actions below. The Toy Box's has the
+  launcher's shape (issue #497, `toybox::sheet`, `ArkeyanToyboxSheetTest`): **Put on the portal** (its places, the one
+  the figure sits on checked as "on it now", the others "replaces <figure>", then **Take it off**), **Edit**,
+  **Favourite**, the wheel (**Add to the wheel…** picks the place, **On the wheel** takes it off), **More** (Move, Duplicate,
+  Back up now, Restore, Reset, Delete), **Details** (which also lists the games whose wheel has it). The name sits between
+  the cards' icons, the element's left (split for a swapper whose halves differ) and the type's right
+  (`NameRow`, `name_row.h`); under it Arkeyan Launcher's badges as chips: the version, the element(s) ("Fire / Water"),
+  the type or a swapper's movement (`Badges`). Edit's left panel shows the same.
 - **One card** (2026-11-20; launcher issue 189): the picture in the middle, the name below it, the level line below the
   name, after the figure's type as text (`Giant · Level 15`; `Trap Master`, `SuperCharger`, `Sensei`, `Mini`,
-  `Swapper`); top left the element's icon from a disc (a disc in its colour until one is read; a swapper whose halves
-  differ cuts it from top right to bottom left, the top's element above, the bottom's below, `split_icon.h`) and below
-  it the icon of the type that differs between figures of one category: a swapper's bottom movement, a Sensei's or a made crystal's battle
-  class, a vehicle's or a SuperCharger's ride (Wheels, Waves, Wings), a Trap Master's T, a Giant's or a
-  Mini's mark; top right the
-  badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. The Add
+  `Swapper`), under it the figure's gold (`1,200 gold`, `1 200 or` in French, launcher issue 875, `collection::GoldText`, every gold amount through `collection::Thousands`: a readable Skylander's,
+  mini's or made crystal's, any game; a swapper's is its top's; the shelf's rows are 166 high for it); on the name's line (launcher issue 577), left of the name the element's icon from a disc (a disc in its
+  colour until one is read; a swapper whose halves differ cuts it from top right to bottom left, the top's element
+  above, the bottom's below, `split_icon.h`) and right of it the icon of the type that differs between figures of one
+  category: a swapper's bottom movement, a Sensei's or a made crystal's battle class, a vehicle's or a SuperCharger's
+  ride (Wheels, Waves, Wings), a Trap Master's T, a Giant's or a Mini's mark. The group is centred and the name cut
+  with "..." to the room the icons leave; with no type icon the element's icon and the name are centred together
+  (`toybox::name_row`, `ArkeyanToyboxNameRowTest`). Top right the
+  badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. Round the
+  round portrait (cards, seats, the wheel; `CardPortrait`) a ring, under a cut-out figure so what reaches the edge (Spyro's horns) stays over it, over a picture that fills the edge (`collection::FillsEdge`; Trap Team's and Swap Force's square portraits are cut round first, `collection::RoundTile`), in the colour of the game the toy came
+  with (launcher issue 878, `Catalogue::BaseColor` from `Catalogue::Origin`): Spyro's Adventure green, Giants orange, Swap
+  Force blue, Trap Team red, SuperChargers engine grey, Imaginators gold; on every toy (items, traps, vehicles, crystals,
+  adventure pieces too), a swapper's top's; none on a swapper's two-half picture. The Add
   screen keeps its small cards, the same corners in a row: the two icons in a column on the left, then the picture,
   the name and the type then "owned" (`Trap Master · owned ×2`, `Swapper · not owned`), the versions' count on the
   right. The icons: [game_art.md](game_art.md) (`icons`).
@@ -128,14 +143,28 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   A section chip (in every list) puts its section's header at the top, as LB / RB do (`Grid::ShowSection`,
   `host/toybox/grid.h`; the last sections stop where the list ends); moving the cursor scrolls the least that shows it
   (`Grid::Fix`). Checked by `ArkeyanToyboxGridTest` and `runtime/host/toybox/mouse_test.cpp`.
-  **Upgrades** (2026-10-26; one list per group 2026-11-29): the Edit sheet's "Upgrades" row (count, e.g. "4 of 11")
-  opens its own screen (`Screen::Upgrades`, `DrawUpgrades`, `RunUpgrades`): the toy's upgrades by name from
-  `collection::Upgrades`, in the running game's own texts and language (`Model::UpgradeLanguage`), one list per group
-  under its title (the game's word when the disc has one): the basic ones with the Soul Gem and the Wow Pow under them
-  (only the Wow Pow of the figure's year), beside the two paths, the chosen path lit and the other greyed (not in
-  SuperChargers and Imaginators, which keep both); a vehicle shows its shield's and weapon's five levels. Each card has
-  the upgrade's name, its price and, under them, its description (one sentence). A buys or gives back, All / None / OK
-  below. The 16 numbered boxes and their "not known yet" text are gone. The figure sheet shows a name once and no "Last played" for a
+  **Edit** (one screen since issue #497, as Arkeyan Launcher's; `Screen::Stats`, `stats_rows.h`,
+  `ArkeyanToyboxStatsRowsTest`): one list of the rows the figure has: the name in the lists, then for a character the
+  nickname, level, experience, gold, hat, hero points and, in Spyro's Adventure and Giants (the only games with them,
+  `figures::HasHeroicChallenges`), Heroic Challenges (play time is shown on the sheet, never edited), a trap's villain
+  and evolved, a trophy's captured villains, a SuperChargers vehicle's **Gearbits** (once the game used it,
+  `collection::EditsVehicle`; a vehicle never driven has its name only, and the sheet says to drive it once), then the
+  upgrades inline,
+  a swapper's bottom's after the top's. Numbers are typed: A, or a digit key, opens the
+  on-screen keyboard on its digits; Left / Right still step (LB / RB or Shift: by 10), and held they speed up (ten, then a
+  hundred steps a press, `stats_rows::Faster`). The mouse wheel walks the list. **Hat** (Giants and later) and a trap's
+  **Villain**: A opens a grid of the choices, each with its picture and name ("No hat" first; the hats' icons
+  `collection::HatIconPath`, the villains' Trap Team's pictures), the one worn or held ringed (`Screen::Pick`); a villain
+  picked goes in at once. Spyro's Adventure's hats have no names in the catalogue, so its row stays a number.
+  **Upgrades**, as the launcher's Edit: a title with the count ("4 of 11"), **All** and **None**, then group by group
+  under its title (the game's word when the disc has one; a path the chosen one rules out is dim, not in SuperChargers
+  and Imaginators, which keep both), each upgrade a box ticked once bought, its name, its price at the right and its
+  description under it, from `collection::Upgrades` in the running game's own texts and language
+  (`Model::UpgradeLanguage`). A buys or gives back. A vehicle has two rows for its shield and weapon (left / right:
+  the level 0-5, with the disc's name for it), then its Mods: per kind (Performance, Specialty, Horn) a row whose left /
+  right fits a mod (and unlocks it), and the kind's four mods, each a box ticked once unlocked (A; the fitted one stays
+  unlocked). A made crystal has, per kind of attack, a row whose left / right picks the attack (its part name from the
+  disc), a Mastered box under it (`collection::SetCrystalMastered`), then the Soul Gem. The figure sheet shows a name once and no "Last played" for a
   figure the game never wrote.
   Texts follow the same short-text rules as the launcher (one short help line, no path in running text, none when the
   label says it); the Add screen has no help paragraph, the Edit sheet no backup note (the upgrades block waits for its
@@ -164,6 +193,7 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
 | Name | none: A to Z, accents ignored |
 | Level | none: highest first, toys with no level last, ties by name |
 | Favorites | none: favourites first, then the Recent order |
+| Custom ("Perso") | none: the player's own order, one order for both apps; the cards without a place (new figures, imports) last, in the Recent order. A card dragged onto another goes just before it (onto the shelf's empty end: last); the sheet's **More > Move** picks it up for the pad and keyboard: the arrows carry it, A puts it before the card there, B cancels. Move from another sort switches to Custom first |
 
 An empty section is not shown. A swapper is one card in every sort, placed as its top. In the Toy Box the `+ Add a
 figure` card follows the last known figure.
@@ -248,8 +278,8 @@ without a separate portal command or a reserved hardware slot. Adventure keeps a
 The game receives the original toy type, variant and stored tag data through the existing portal block reads;
 the host does not turn a trap into a character or a vehicle into an adventure piece. Trapped villains remain tag
 data, with no new villain editor for the later games. Catalogue recognition alone does not prove a reward or race
-has unlocked: follow [SuperChargers' checks](../../../games/superchargers/docs/toybox.md#traps-issue-101) and
-[Imaginators' checks](../../../games/imaginators/docs/toybox.md#vehicles-and-traps-issue-101).
+has unlocked: follow [SuperChargers' checks](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md#traps-issue-101) and
+[Imaginators' checks](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/toybox.md#vehicles-and-traps-issue-101).
 
 ### Swappers: one card, two tags [SwapForce] (built 2026-10-27)
 
@@ -270,35 +300,59 @@ linked), search (either half finds it).
 - **Which slots.** `FreeSlot(seat, half)`: the seat's own slots if free, else by seat order so that the title, which
   reads players in slot order [?], finds player 1 below player 2 whichever was put on first: in a game that has swappers
   **P1 = slots 0-1, P2 = 2-3, the magic item 4, the adventure pack 5**, the bottom in the slot after the top; the other
-  games keep one slot per seat (the seat's index). The first free slot is the fallback. **How the title reads two tags
+  games keep one slot per seat (the seat's index). The layout is `collection::SeatSlot` (`host/collection/seat_slots.h`),
+  shared with the launcher's seats and an online session's slot owners, so the three agree on every game whose seats
+  take swappers (all seven today). The first free slot is the fallback. **How the title reads two tags
   for one player** [V] (status.md, the swapper rows): it takes a top and a bottom on the portal as one character (a swapper with
   matching halves plays as that swapper, mixed halves as the mixed one; a lone half is not a character and a second
-  character for the same player is "too many": `games/swapforce/docs/status.md`); which player a pair belongs to when two
+  character for the same player is "too many": `games/swap-force/swapforce/docs/status.md`); which player a pair belongs to when two
   characters are on the portal is not read from the tags but from the order [?] (only player 1 was run with a swapper).
 - **Pairing what is already on the portal.** At start (`portal.txt`, `ARKEYAN_PORTAL_PLACE`) or after F7, the Toy Box gives
   each tag a seat; a top whose bottom (its collection link) is on the portal too takes both tags into one seat, and a
   bottom waits for its top. A bottom with no top on the portal, or a half that is not linked, takes a seat of its own.
-- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ...") and has **Change the
-  bottom** (**Changer le bas**; on a lone bottom **Change the top** / **Changer le haut**; the hint says "mix halves" or
-  "none yet"). It opens a list of every other dump of that half (one card each; the ones on a seat or in use are left
-  out); A takes it: the card keeps its half and has the new one, and a swapper that lost the half it picked is given the old
-  one. A card on the portal is lifted, changed and put back, so both tags are the new ones. Edit stats, Reset, Back up and
-  Rename act on the top; Delete sends **both** halves to the trash ("hold A").
-- Real portal: the seats show the tags as they come (a swapper's two tags on two seats, read-only); the pairing needs the
-  collection's link, which a physical toy does not have.
+- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ..."); the line right under Edit is
+  **Swap halves** (**Changer les moitiés**; a lone half too; `sheet::Action::SwapHalves`, `ArkeyanToyboxSheetTest`), Arkeyan Launcher's carousel in the Toy Box (`Screen::Swap`, `Model::OpenSwap`,
+  `draw.cpp` `DrawSwap`): the joined picture, beside it what Confirm gives (the swapper's name, its elements and the
+  bottom's movement: Bounce, Climb, Dig, Rocket, Sneak, Speed, Spin, Teleport), a row for the top and one for the bottom,
+  then Confirm. Up and down pick the row, left and right spin it through the 16 halves in the catalogue's order, round
+  the ends (`swap_halves.h`); the next two halves either way sit small and dim beside it, and each row says how many of
+  that half the player owns. It opens on the card's pair, on the bottom's row (a lone half: its matching half picked). A
+  spin picks the half it opened on, else a copy of the player's on its own and free, else a new one. **X: Original
+  bottom** (**Bas d'origine**, in the footer, clickable) puts back the bottom of the top's character by the same rule; it
+  shows only when another bottom is picked (`swaphalves::OffersOriginalBottom`, `Model::OriginalBottom`). The side panel lists both halves' choices, the top's then the bottom's, as the
+  launcher's (the focused row's side titled in gold and scrolled to). A on a row moves into its list: the player's copies ("Now with Blast Jet", "On its own"; a top's level first), greyed with the
+  reason when it can't be taken (in use by another game, on a seat, an untouched starter), then "New: <version>" for each
+  version the game tells apart. Nothing is written before Confirm (`collection::ApplySwap`, shared with the launcher): one
+  half changed, the card keeps the other; both changed, the button reads **Create swapper** and the old one stays whole;
+  a swapper left with one half is said in a warning beside the button. **A card on a seat can't be swapped** ("Take it
+  off the seat first"). **Add a figure** has **Swap halves** too, under a swapper's versions (X): on the top and version
+  chosen, both halves new; Confirm names it and offers a seat, as Create. Edit, Reset and Back up act on the top;
+  Delete sends **both** halves to the trash ("hold A"). Edit also edits the bottom's upgrades (a bottom keeps only
+  those), listed after the top's (`stats_rows.h`); Save writes each half that changed, and a card on a seat is lifted
+  and its halves put back together.
+- Real portal: the seats show the tags as they come, read-only, and a swapper's two tags share **one seat**, as the
+  title plays them (`Model::SeatRealToys`): a half joins the seat of a lone other half, the first one found (two
+  swappers' halves are put on joined, so each pair comes in one after the other). The seat shows the swapper's picture,
+  its name (`SwapperName`) and the top's level; "Save a copy to My Skylanders" saves both halves, linked as one card. A
+  lone half keeps a seat of its own.
 
 ### A trap's villain [TrapTeam] (built 2026-11-02)
 
-A trap's Figure page has, under Put on / Take off, a **Villain** row (**Méchant**) and an **Evolved** switch (**Évolué**),
+A trap's Edit has, under its name, in Trap Team and the later games that read traps (the villains from Trap Team's
+table, `Model::TrapVillainsOf`), a **Villain** row (**Méchant**) and an **Evolved** switch (**Évolué**),
 the in-game twin of Arkeyan Launcher's Edit ("villain list + Evolved switch", 0.7.1).
-- **The choices** are the villains of the trap's element from the game's own table (`Game::villains`, in its order;
+- **The choices** are **None** (**Aucun**) first, then the villains of the trap's element from the game's own table (`Game::villains`, in its order;
   a Kaos Trap offers Kaos): `toybox::TrapVillains` (`host/toybox/trap_villain.h`), the same list the page's villain strip
   shows. Every villain of the table has a quest, so every one has the switch; with no villain held it says "choose a
   villain first".
+- **None empties the trap**: every villain it holds and their evolutions, a backup first (`collection::ResetToNew`; Restore a
+  backup brings them back). A trap holds up to six villains and the page shows the one it plays: when it holds others
+  (`collection::HoldsHiddenVillains`), a "Hold A to empty" question says that they go too. Then the toast "The trap is
+  empty". An emptied trap of the default shape with no name nor origin is an untouched starter, which the shelf does not list.
 - **Keys.** On the Villain row Left / Right (the pad's d-pad and stick) step through the choices, round the ends; the
-  row shows the choice and "A: put it in the trap", the strip rings it in gold. A puts it in; A with nothing new chosen
-  shows the next one. On Evolved, A, Left or Right flips it and writes at once. **Mouse:** the row's two arrows step, a
-  click on a villain's picture in the strip puts that villain in.
+  row shows the choice with its picture, the sheet's strip rings it in gold. A opens the villains' grid; the one picked
+  goes in. On Evolved, A, Left or Right flips it and writes at once. **Mouse:** the row's two arrows step, a
+  click on a villain's picture in the sheet's strip puts that villain in.
 - **The write** is the shared library's (`collection::SetTrapVillain`: `figures::SelectTrapVillain`, then
   `WriteTrapStats`, a backup first). A villain chosen again keeps its own record, so its evolution
   (`toybox::KeptEvolved`); the other villains stay in the trap. The Toy Box refuses a dump in use by another process.
@@ -307,19 +361,19 @@ the in-game twin of Arkeyan Launcher's Edit ("villain list + Evolved switch", 0.
   villain, LT plays it. A real portal's trap cannot be lifted by the Toy Box: while a trap of that toy is on it, the row
   says **"Take the trap off the portal first"** and writes nothing, as Arkeyan Launcher's Edit needs the trap free.
 - **Proof.** `ArkeyanToyboxTrapTest` (the choices of each of the 11 traps, all 46 villains once, the step, the write, the
-  switch, a villain chosen again keeping its evolution). `tools/regress/trapteam_villain.sh [<run>] [en|fr]`: Gusto and a
+  switch, a villain chosen again keeping its evolution, None). `tools/regress/trapteam_villain.sh [<run>] [en|fr]`: Gusto and a
   Water Trap holding the Gulper in the tutorial, LT plays the Gulper, the trap's page goes to Chill Bill, A, and LT
-  plays Chill Bill (`\character\1019_*.arc` opens).
+  plays Chill Bill (`\character\1019_*.arc` opens); then None, A held on its question, and LT plays no villain.
 
 
 ### A trophy's villains [SuperChargers] (built 2026-11-25, issue #165)
 
-A Sky, Land or Sea Trophy's Figure page has, under Put on / Take off, one row per villain it can capture (the
+A Sky, Land or Sea Trophy's Edit has, under its name, one row per villain it can capture (the
 catalogue's `racing_villains`, four each): the villain's name and **"captured: races in Racing"** or **"not captured"**
 (**capturé** / **pas capturé**), the in-game twin of Arkeyan Launcher's Edit switches. A, Left or Right flips the row and
 writes at once (`Model::PutCaptured`: `collection::SetTrophyVillains`, the trophy lifted off the emulated portal and put
 back so that the game reads it again; a real portal's trophy says **"Take the trophy off the portal first"**). The game
-shows a captured villain at Racing's driver select, with its own vehicle (`games/superchargers/docs/toybox.md`, "Racing
+shows a captured villain at Racing's driver select, with its own vehicle (`games/superchargers/superchargers/docs/toybox.md`, "Racing
 villains"). Add a figure never lists a racing villain or its vehicle, and the shelf never shows a dump of one
 (`Toy::FromTrophy`): they are no toys. Proof: `ArkeyanCollectionTest` (the write, the list), `ArkeyanToyboxAddListTest`.
 ### Prepared in the launcher, live in the game
@@ -346,7 +400,7 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
 ### Remove or replace
 
 - Game: on a seat, A chooses for it, X opens its options (take off, swap players, figure, clear the portal), Delete takes
-  it off. Picking a figure for an occupied seat replaces it; picking the other player's figure swaps the players.
+  it off. Picking a figure for an occupied seat replaces it; picking the other player's figure swaps the players (one player driving it alone; see "Two players").
 - Launcher: the X on a tile, Delete or the pad's X on a focused tile, the tile's right-click menu (Take it off, Choose
   another, Open its sheet), or dragging it off the tile onto the shelf. "Missing figure" for a seat whose dump is gone.
 
@@ -356,11 +410,12 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
   (Edit, Reset, Delete disabled; favourite and name stay editable); "Mark as not in use" (held) breaks a stale lock.
 - A real portal: the seats show what is on it, read-only, from the title's traffic; seat options: **Save a copy to My
   Skylanders** [V] (the title reads 32 of 64 blocks, mask `88889FF88889FF8B`). A real portal with virtual seats (one
-  player real, the other virtual): [portal.md](portal.md#mixed-portal-a-real-portal-and-virtual-seats) (0.9.4).
+  player real, the other virtual): [portal.md](portal.md#mixed-portal-a-real-portal-and-virtual-seats) (0.9.4). Online,
+  the player's real toys show the same way on their own seats ([netplay.md](netplay.md), "A real portal").
 
 ### Copies of real toys
 
-With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Controls > Portal of Power) every real toy has one copy
+With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Portal) every real toy has one copy
 in My Skylanders ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_copies)); the Toy Box
 (`Model::keepRealCopies`, `host/toybox/real_copy.h`):
 - **The card** carries a "Toy" tag beside the star; its sheet says it is a real toy's copy and that changes made here go
@@ -373,6 +428,8 @@ in My Skylanders ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_cop
   time; `realcopy::Differences`), the one placed last focused (the toy when a date is missing). The side not kept is backed up (the
   last 5, Restore in the sheet). B or closing the Toy Box leaves the toy waiting; the question comes back the next time
   the Toy Box opens.
+- **The setting off**: a real toy's seat options (X, or a right click) say that turning the setting on
+  lets the toy's stats be changed here (`realcopy::EditHint`, Arkeyan Launcher issue #685).
 - **A save that did not reach the toy** (refused, or read back different): "Saved in My Skylanders. The toy is updated
   the next time it is placed.", over the game; the game goes on. `ArkeyanToyboxRealCopyTest` checks the focus, the
   order of the questions and the notice; `ArkeyanCollectionTest` an edit reaching the toy and the swapper's card.
@@ -408,26 +465,34 @@ on its remap target, and releasing it confirms the wheel.
   Check: `tools/regress/wheel_toybox.sh` (K held across the wheel, W aims).
 - **The player's own wheel** (2026-10-28). Why "I could not load Spyro": the wheel offered only the figures the game had *taken*
   (its recents), so a figure never played in that game was never on it, and a pin was three screens deep. Now a figure's page has
-  **Add to the wheel** / **On the wheel** (the third action in the Toy Box; Arkeyan Launcher: the sheet's `...` menu, "On the wheel: <game>", and a
+  **Add to the wheel** / **On the wheel** (on the Toy Box's sheet, where Add picks the place since issue #497; Arkeyan Launcher: the sheet's `...` menu, "On the wheel: <game>", and a
   fact row listing the games). It goes on the wheel of every player seat of the game that reads it (first empty place, else
   the first place the recents filled; a swapper's card is its top); removing it keeps the recents from bringing it back
   (`views.<game>.wheel_skipped.<seat>` in `collection.json`). The wheel shows the player's figures (pinned places, stored per game and
-  seat as before, so older pins stay), then fills what is left from the recents. All eight places pinned: "The wheel is full". The old
-  "Pin to the wheel…" (More) still picks the place. API: `OnWheel`, `SetOnWheel`, `GetWheelSkipped`
+  seat as before, so older pins stay), then fills what is left from the recents. All eight places pinned: "The wheel is full" (the launcher;
+  the Toy Box's Add to the wheel… picks the place to replace). API: `OnWheel`, `SetOnWheel`, `GetWheelSkipped`
   ([collection_api.md](collection_api.md)). Check: `tools/regress/wheel_toybox.sh` (Giants: adds Spyro, holds Tab, aims 1, releases:
   "P1: Whirlwind → Spyro").
+- **Three pages** (issue #688): each seat's wheel has three pages of eight places per game, for separate sets
+  (favourites, completion figures...). LT / RT (Home / End on the keyboard, or a click on a dot) turn the page while
+  the wheel is open; it opens on the page last used (`views.<game>.wheel_page.<seat>`). Only page 1 fills from the
+  recents; pages 2 and 3 hold what the player pins (X held on a place, or Add to the wheel…, whose place picker turns
+  its page with LB / RB or Page Up / Down). Adding from a figure's page takes the first empty place of any page, then a
+  place page 1's recents filled. The page dots under the centre and the LT / RT hint show only once page 2 or 3 holds a
+  figure. Page 1 stays `views.<game>.wheel`, so an older build keeps reading it; pages 2 and 3 are `wheel_2`,
+  `wheel_3`. A trigger already held when the wheel opens does not turn the page.
 
 ## 6. Collection management
 
 | Task | Toy Box | Launcher |
 |---|---|---|
 | Create | Add a figure: character, version, name (optional), "Put it on Player 1" | Add a figure (six games, Type menu, search) |
-| Edit | Figure → **Edit**: level, XP, gold, hero points, nickname, hat (Giants) | sheet → **Edit**: the name in the lists and the same stats, in two columns |
-| Rename (the label) | Figure → More → Rename (Edit for items) | in Edit |
+| Edit | Figure → **Edit**: one list, the name in the lists, nickname, level, XP, gold, hat (a grid), hero points, Heroic Challenges, a trap's villain, a trophy's captures, Swap halves, the upgrades | sheet → **Edit**: the name in the lists and the same stats, in two columns |
+| Rename (the label) | in Edit | in Edit |
 | Favourite | Figure → Favourite | sheet → Favourite |
 | Duplicate, back up, restore | Figure → More | sheet → `...` (Restore a backup: a submenu with date, level, gold) |
 | Reset to new, delete | Figure → More, hold A | sheet → `...` → a red bar with **Hold to reset / Hold to delete** |
-| On the wheel | Figure → **Add to the wheel** (More → Pin to the wheel picks the place) | sheet → `...` → **On the wheel: <game>** |
+| On the wheel | Figure → **Add to the wheel…** (picks the place) / **On the wheel** (takes it off); Details lists the games | sheet → `...` → **On the wheel: <game>** |
 | Trash, backups, import, export, unknown toys, tidy | Manage | `...` → each one |
 
 Every write the menus make backs the dump up first (the newest 10 kept); Delete goes to the trash for 30 days; the 37
@@ -436,7 +501,7 @@ never-played starters older builds made are not the player's (tidied once, "Put 
 **The starter pack** (both apps, 2026-11-22): while the player has no character that first came with the game, a banner
 above the figures says "No Swap Force Skylanders yet", what that game's box holds, and has **Create starter pack**
 (`collection::OffersStarterPack`; the game chosen in the launcher, the running game here). A character is what one of
-the game's player seats takes, vehicles and a swapper's bottom alone left out: a sidekick is none in Giants, a creation
+the game's player seats takes, vehicles and a swapper's bottom alone left out: a sidekick is none in the first three games, a creation
 crystal is one. Not shown with a real portal (alone or with the virtual seats beside it). It makes only the figures the
 player lacks and puts nothing on the portal; the focus goes to the figures.
 
@@ -481,8 +546,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 | Toy Box: starter pack's banner | A: create the pack; up: the seats; down: the bar; LB/RB: other seat; B: close | arrows, Enter, Tab, Escape | click the button |
 | Toy Box: bar (search, Sort and filter) | left/right: the search field, Sort and filter; A: the on-screen keyboard / the panel; up: the banner when it shows, else the seats; down: the figures; LB/RB: other seat; B: clear the search, else close | arrows, Enter, Tab, Escape; typing goes into the field from any row | click the field, Sort and filter, a tag's x |
 | Toy Box: figures | d-pad: move (left/right stay in the row; up/down keep the column); up from the first row: the bar; A: put on the seat; X: the figure; LB/RB: other seat; Y: search; Start: Sort and filter; B: close | arrows, Enter, F2, Page Up/Down, F3, F4: Sort and filter, Tab, type: search, Escape: clear / close | click: focus; double click: place; drag onto a seat: place there; right click: the figure; wheel: scroll |
+| Toy Box: the hints at the bottom | each hint is the pad's button | the key it names | a click or a tap runs it, as the button does (A, B, X, Y, Start; LB/RB: the left half goes back a section, the right half forward; `HintCommand` in `draw.cpp`) |
 | Figure | up/down: action; A: do it; B: back (out of More first); LB/RB: previous/next figure | arrows, Enter, Escape | click |
-| Wheel | either stick: aim; release or A: swap; B: cancel; Y: list; LB/RB: other seat; hold X: pin | arrows, the keys bound to either stick (WASD, IJKL) or 1-8; release Tab or Enter; Escape | point, click |
+| Wheel | either stick: aim; release or A: swap; B: cancel; Y: list; LB/RB: other seat; LT/RT: other page; hold X: pin | arrows, the keys bound to either stick (WASD, IJKL) or 1-8; release Tab or Enter; Escape; Home/End: other page | point, click; a page dot |
 | Launcher Collection | d-pad (down from a seat to the shelf, up from its first row to the seats, the bar's search, Sort and filter and tags on the way), A, B: stop choosing / clear the search, X: the sheet (on a seat: take it off; an empty seat: Add a figure for it), Y: the search, LB/RB: choose for the other seat | Tab, arrows, Enter, Delete (seat), F2, F3, Page Up/Down, Escape | click, click an empty seat's +: Add a figure for it, right click, drag a card onto a seat or a seat onto the shelf |
 
 - **Mouse everywhere in the Toy Box and the F3 menu** (2026-11-02): every card, seat, button, row and field is a click target, and
@@ -494,6 +560,47 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   keyboard types into the search. Unset, `SDL_HINT_ENABLE_SCREEN_KEYBOARD` makes SDL also show Steam's keyboard when
   `SteamDeck=1` (Steam's Game Mode); `sdlhints::ApplyStartup` (`runtime/host/sdl_hints.cpp`) sets it to `0`. A pad uses
   the Toy Box's own keyboard. Checked by `ArkeyanSdlHintsTest`.
+
+### Two players (2026-12-06, issue #356)
+
+- **Both gamepads open them**, with the same buttons (hold View, View + Y, View + Start); the keys open them for the
+  keyboard's player. The Toy Box and the wheel open on the opener's first seat: Player 2's for Player 2.
+- **Whose seat**: the one of the Skylander that pad plays. The game may make Player 1 of the second gamepad (the one that
+  pressed Start at the title), so its adapter says which player a pad's user plays (`game::Adapter::PlayerOfUser`, kept in
+  `Owner::plays`): Spyro's Adventure ([players.md](../../engines/lux/players.md), "Who is Player 1") and Giants
+  ([boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md)). The others take Player 1 for the first gamepad, which is wrong there
+  too when the second one starts Swap Force or Trap Team [?]. Online, the seats are the computers'.
+- **Whose figure** (2027-01-01): a game may give its players the figures in the order it reads them, whatever their
+  slots. Its adapter then says who plays the figure of each slot (`game::Adapter::PlayerOfSlot`), and every refresh moves
+  the figures to their players' seats (`Model::FollowPlayers`), which the wheel, the lock and the prompts all read.
+  Spyro's Adventure ([players.md](../../engines/lux/players.md), "Which figure is whose") and Giants
+  ([boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md)); the other games show the seats as the Toy Box filled them, wrong in Trap
+  Team when Player 2 places the first figure on an empty portal [V], the rest [?]. "Swap
+  players" takes both figures off and puts them back one at a time where two at once can go either way
+  (`game::Adapter::swapInTurn`, Spyro's Adventure); it closes the Toy Box, which pauses the game. Unit check:
+  `ArkeyanToyboxLibraryTest`.
+- **The player who opened it drives it** until it closes: their pad, and their keys and mouse when the keyboard is theirs
+  (`host/toybox/owner.h`, `ArkeyanToyboxOwnerTest`). The other player keeps playing (nothing pauses); their shortcuts do
+  nothing meanwhile and stay away from the game. With the keyboard as a player, a pad's menu leaves the keys and the
+  mouse to the game, and a keyboard's menu leaves the pad to it.
+- **Each player's seats are their own** while the other player has a pad or the keyboard (`Owner::MayChange`): the
+  driver cannot pick, drag, take off or replace the other player's figure ("Player 1 is playing it"), nor swap the
+  players; that seat shows LOCKED, and the pad, LB/RB (the wheel's too) and the pointer pass over it. With one player,
+  when it opened by itself, and from the launcher's window, every seat.
+- **The Add button offers the opener's own seat** ("Put it on Player 2 now", `Model::OpenerSeat`), whatever seat was
+  crossed on the way; a toy that seat does not take (a trap, a vehicle), the first seat that takes it and that the opener
+  may change; none, no question (`puton::OfferedSeat`). An Add card in the list offers the seat the list is for. The
+  names suggested are the opener's only ("Player 2's ..."), Player 1's and Player 2's when it opened by itself. The Toy
+  Box reached from the F3 menu opens on the opener's seat too.
+- **Opened by the game** for a player's figure: that player drives it when they have a pad or the keyboard. Online,
+  without either, or for a real toy's question: the keyboard and the first gamepad, as with one player.
+- **Button pictures**: the second gamepad's while it drives it (`glyphs::SetMenuPad`); the game's own keep the last
+  device used.
+- Scripts: `ARKEYAN_TOYBOX_SCRIPT`'s `pad2=` presses the other player's pad as `pad=` presses the first gamepad.
+- **Players 3 and 4** (a game whose adapter says it takes four, `game::Adapter::LocalPlayers`: Spyro's Adventure with
+  `[ssa] four_players`, Trap Team with `[trapteam] four_players`): two more seats like Player 2's, after it ("needs a 3rd controller" while there is none).
+  Their own gamepads open and drive the Toy Box and the wheel on their seat, as Player 2's does, and the game asking
+  them for a figure opens it on their seat.
 
 ### Navigation (2026-11-02, the owner's Xbox-style spec)
 
@@ -519,7 +626,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   d-pad, Space does not accept again as A, and typed letters (W, X, C, V...) are not the stick or a button. A key pressed there
   stays away from the game until it is released, even once the overlay closed (Escape closing the Toy Box gives the game no
   Back); a key held before it opened stays the game's (Backspace held for the wheel: its release swaps). `toybox::KeyMask`
-  (`runtime/host/toybox/key_mask.h`, checked by `ArkeyanToyboxKeyMaskTest`), applied by `ToyboxKeyboardState`.
+  (`runtime/host/toybox/key_mask.h`, checked by `ArkeyanToyboxKeyMaskTest`), applied by `ToyboxKeyboardState`. The key is
+  taken at its key event (`KeyMask::Take` in `ToyboxHandleEvent`), since the events run before the keyboard is read: the
+  press that closes the overlay is otherwise first seen closed (#546).
 - **Buttons whole**: "+ Add" and "Manage" are as wide as their longer label in the game's language; the seats share the rest
   (five in Trap Team: a smaller picture). **Two seat rows** (launcher #190) when the widest seat label would be cut on one
   (SuperChargers, Imaginators; a long French label too): the players' seats first (players and vehicles), then the
@@ -532,8 +641,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   places follow the 0.9.0 layout, six columns); the before/after screens in English and French: `private/toybox-pass/`
   (`INDEX.md`, not in git); the 0.9.0 screens: `private/runs/overlay/` (not in git).
 - **The Toy Box's keys are editable** (F3 > Commands, and Arkeyan Launcher's key page): `[input] key_toybox` (F6; while it is not set Tab
-  also opens it, tap, and opens the wheel, hold; once set, that key does both), `key_toybox_add` (F7), `key_toybox_clear` (F8), every
-  game (`ToyboxSetKeys`, `PortalSetHotkeys`).
+  also opens it, tap, and opens the wheel, hold; once set, that key does both), `key_toybox_add` (F7), `key_toybox_clear` (F8),
+  `key_toybox_takeoff` (F9: takes only the keyboard player's Skylander off, `Model::TakeOff` on their `p1`/`p2` seat;
+  the other figures, real figures and an empty seat are left alone), every game (`ToyboxSetKeys`, `PortalSetHotkeys`).
 
 The pad shortcuts are editable in **F3 > Commands** too: `[input] pad_wheel=back`,
 `pad_toybox=back+y`, `pad_menu=back+start` are the defaults. Each uses physical buttons, so a game's
@@ -544,17 +654,29 @@ its unused tap is returned on release; the second stays hidden while the first i
 shortcut consumes the tap. The Toy Box combination closes it too; the F3 combination closes a menu
 screen. Y and Start still do their usual jobs inside the Toy Box.
 
-`[input] pad_toybox_add` and `pad_toybox_clear` are two more combinations, `none` (not bound) by default:
-they place the folder's next figure and clear the portal, as F7 and F8 do, only while the game plays (never
-with the wheel or an overlay open). An unbound shortcut reserves no button. In F3 > Commands, pressing the
-same button twice unbinds one of them.
+`[input] pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` are three more combinations, `none` (not bound)
+by default: they place the folder's next figure, clear the portal and take off the pressing pad's player's Skylander,
+as F7, F8 and F9 do, only while the game plays (never
+with the wheel or an overlay open). An unbound shortcut reserves no button. In F3 > Commands, X on one of
+these three rows unbinds it.
 
-The wheel row captures one button; the Toy Box and F3 rows capture two in order, with a release between
-presses. All sixteen pad button names are accepted, including triggers pressed past 30 of 255.
+Every shortcut but the wheel can also be **one button alone** (`pad_toybox=y`): it fires when pressed and the game no
+longer gets that button. When the button is also the wheel's or the first of a combination, it fires on release instead,
+unless the wheel or a combination took that press; it then has no tap to give back. A combination ending with the same
+button wins. Inside the Toy Box, a lone button its screens read (A, B, X, Y, Start, LB, RB, the D-pad, after remapping)
+keeps that job there and B closes; any other one closes it.
+
+**Home** (`home`: the Xbox, PS or Home button) works for the six shortcuts, alone or in a combination. It is
+`Button::Home` in the physical state only: no remap moves it and `SetHostGamepad` drops it, so no game gets it. The Xbox
+console's host never receives it. The system may react to it too, so choosing it shows a notice.
+
+The wheel row captures one button; the other rows capture two in order, with a release between
+presses, and the same button twice means that button alone. The sixteen pad button names and `home` are accepted,
+including triggers pressed past 30 of 255.
 Missing or invalid lines use the defaults. These settings are shared by every game, ignore per-game
 overrides, apply immediately and survive a game's Reset. A red row with an "Also used by" notice means
-one of its buttons also does a job in the game (the D-pad and stick clicks too); both keep working. View for the wheel
-or first button, Y in View+Y and Start in View+Start are exempt. The timed logic is independent of SDL
+one of its buttons also does a job in the game (the D-pad and stick clicks too). View for the wheel
+or first of two, Y in View+Y and Start in View+Start are exempt. The timed logic is independent of SDL
 and covered by `ArkeyanToyboxPadBindingsTest`; shared settings and warnings by `ArkeyanCommandsTest`.
 
 ## 9. Mapping to the collection API (`collection_api.md`)
@@ -579,7 +701,7 @@ input routing, the on-screen keyboard.
 | Seats | Player 1, Player 2, Magic item, Adventure (Giants: Item or adventure) | the same |
 | Placing | "Put on Player 1"; "Choose for Player 1" | "Put on the portal"; "Choose a figure for Player 1" |
 | A game has it | "in use by Arkeyan Launcher" (another program) | "Playing now" (the game's portal) |
-| Main actions | Put on, Edit, Favourite; More…; Details | Put on the portal, Edit, Favourite; `...`; Details |
+| Main actions | Put on, Edit, Favourite; More…; Details | Put on the portal, Edit, Swap halves (a swapper), Favourite; `...`; Details |
 
 French in game: "Niveau 10 (15)", "Joueur 1", "Objet magique", "Aventure", "Choisir pour", "Plus…", "Détails".
 
@@ -618,7 +740,7 @@ which does not pause; one card per figure; a real portal is read-only with "Save
 
 | Part | Where |
 |---|---|
-| The shelf, the card's level, the family pictures and marks | `runtime/host/collection/search.*` (`Shelf`), `collection.*` (`Group` Smart, `LevelText`, `HasProgress`), `icons.*` (`GameKindPicturePath`, `KindGlyph`), `catalogue.*` (`kind_pictures`), `resources/collection/catalogue.json` (SSA's family pictures; Giants' runtime), `art/game_art.cpp` (extracts them) |
+| The shelf, the card's level, the family pictures and marks | `common/host/collection/search.*` (`Shelf`), `collection.*` (`Group` Smart, `LevelText`, `HasProgress`), `icons.*` (`GameKindPicturePath`, `KindGlyph`), `catalogue.*` (`kind_pictures`), `common/resources/collection/catalogue.json` (SSA's family pictures; Giants' runtime), `art/game_art.cpp` (extracts them) |
 | Toy Box logic | `runtime/host/toybox/model.*`: the top row (seats, Add a figure, Manage), the grid (the sort's titled sections, or one untitled shelf), LB/RB = other seat, Y = search (`OpenSearch`), the Figure page's main actions, More, Details |
 | Toy Box look | `runtime/host/toybox/draw.cpp`: the seats row, `Card` (the shared card), the empty states, the wheel's level lines |
 | Launcher | Arkeyan Launcher `docs/collection_ui.md` |
@@ -631,7 +753,7 @@ Verified:
   (`private/ux/`, not committed).
 
 Left:
-- **Player 2** needs a second controller (per-user input, XAM user 1, a second SDL pad, `ToyboxFilterGamepad` per pad).
+- **Player 2** opens and drives the Toy Box with their own pad since 2026-12-06 (section 8, "Two players").
 - The launcher shows Player 2 as a seat; the game says "needs a 2nd controller".
 - Not built: the "visiting Skylander" toast; "changed elsewhere: keep mine / take theirs";
   pause on opening; USB import/export on the Xbox; unknown toys named take effect at the next start; locks record only
@@ -655,8 +777,11 @@ health: pick another one." / "Eruptor n'a plus de vie : choisis-en un autre." (5
   "Player N: Please put a Skylander on the Portal of Power" and Giants' portal script (`Portal Control`, every state and
   `NNN_PortalError_` key listed from memory on 2026-10-28) has no death state either, so they use the second rule [?]: the
   prompt a death shows was **not reached in play** (no way found to defeat a hero in these runs: the idle hero of Giants'
-  `level_203_the_machine` and Chomp-Down, Swap Force's survival arenas fault in this build before any wave).
-- **What clears them** (`game::LevelStarted`, `runtime/game.cpp`): a level started. Spyro's Adventure: the title opens
+  `level_203_the_machine` and Chomp-Down, Swap Force's survival arenas fault in this build before any wave). Spyro's
+  Adventure's was reached on 2026-12-26 with the game's damage function (cheats.md, Revive): the second rule marked the
+  figure.
+- **What clears them** (`game::LevelStarted`, `runtime/game.cpp`): a level started, or a Skylander revived by the
+  Revive on the portal cheat (`ToyboxRevived`; [cheats.md](cheats.md)). Spyro's Adventure: the title opens
   `\levels\<name>\mission.str` (the front end's too) [V] (`[level] frontend starts`); Giants: `\level\<name>.arc`; Swap
   Force: the zone lookup (`engines/alchemy/zone.cpp`, once for each change of zone name, [?] a lookup of a neighbouring zone
   would clear early). Once per change of name, logged `[level] <name> starts`.
@@ -670,6 +795,13 @@ health: pick another one." / "Eruptor n'a plus de vie : choisis-en un autre." (5
   game from the title with Eruptor on the portal: the tutorial's ask at its start logs that line, no cross
   (`ArkeyanToyboxInPlayTest` checks each case: seat filled before the level, level change, portal reset, menus and movies, another
   figure, two seats).
+- **Not with a real toy on a mixed portal** (launcher issue #528): the game numbers its players by the order the figures
+  reached it, and the Toy Box seats the virtual figures first and a real toy on the first free seat, so the game's Player 1
+  may be the Toy Box's Player 2. Seen: a real figure taken off, the game asked for its player, and the virtual swapper on
+  the Toy Box's Player 1 got the cross while it still played. Once a real toy has been on a player seat in the level
+  (`InPlay::RealToy`, from `FollowPrompt`), no ask marks a figure until the next level; the log says `player N: a real toy
+  is in this level, the game's players may not be the seats: not out of health`. The cross is only information, so the
+  Toy Box leaves it out where it cannot tell whose it is.
 - **The test** (`tools/regress/out_of_health.sh <game> <disc>`, in `tools/test_all.sh`, [V] on the three games): the
   Toy Box's own script has two test aids, `prompt=1d` (the game asks player 1 for 3 s and says its Skylander died; `prompt=2`
   without the d) and `level` (a level starts): an Eruptor on Player 1, `level` at 30 s, `prompt=1d` at 32 s (too early: `has not
@@ -682,6 +814,22 @@ health: pick another one." / "Eruptor n'a plus de vie : choisis-en un autre." (5
 When the game asks for a figure (`[portal] toybox_auto_open`, on by default, emulated portal only) the Toy Box opens on
 that player's seat and closes when the prompt goes away. Delete (or X, then A) takes a figure off a seat, Delete on a
 card takes that figure off its seat, the Figure page has a "Take off" line. [portal.md](portal.md).
+
+### Pause
+
+Offline, the Toy Box drawn over the game pauses it while the player picks a figure (opened with a key, a pad combination
+or touch), always, with no setting; closing it resumes the game. It does not pause while the game asks for a figure
+(its "place a Skylander" prompt, whoever opened the Toy Box): the game is already waiting, its portal sounds go on, and
+in co-op the other player keeps playing. Online never pauses, nor do the F3 menu's pages or the launcher's Toy Box
+window (the link). A figure put on the Skylander seat of the player who opened it (the prompt's player when the prompt
+opened it) closes it (`puton::Closes`, `Model::ownSeat`); a vehicle, trap, magic item or the other player's seat leaves
+it open.
+
+`host/pause.h`: the host loop sets the pause each frame (`ToyboxPausesGame()`). While it is set, the interrupt thread
+delivers no vertical blank (graphics interrupts still go through), the audio driver calls no client and outputs
+silence, and the guest's clocks stand still: `ppc_mftb`, `KeQuerySystemTime` and the timestamp bundle read the raw time
+less the time spent paused (`hostpause::Clock`, `ArkeyanPauseTest`), so the first frame after a resume sees no long
+step. The log says `[pause] the game is paused` and `[pause] the game resumes`.
 
 ### Swapping without an empty portal (0.9.6, issue #40)
 
@@ -744,7 +892,7 @@ refused it again ("is already there"). A real portal never changes a toy in plac
   most. The player sees a toast with the figure's card, "P1 next: Spyro (once the game is ready)". Putting the seat's
   own figure on again is never held, and it drops a held pick for that seat. The re-place waits for the arrival too.
   Log: `[toybox] P1: Spyro held: the game brings a figure in`, then `[toybox] P1: held 1.8 s, put on now`.
-- The arrival per game (`games/<id>/adapter.cpp`, from what the prompt already reads; the classifiers are in
+- The arrival per game (`games/*/<id>/adapter.cpp`, from what the prompt already reads; the classifiers are in
   `ArkeyanPortalTest`):
 
   | Game | Arriving while |

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Install once per clone: git config core.hooksPath tools/git-hooks
+# Install once per clone: python3 -I tools/repos.py setup
 # Checks only the staged files: format, identity, no game data, no home paths.
 fail() { echo "pre-commit: $1" >&2; exit 1; }
 
 name=$(git config user.name); mail=$(git config user.email)
 # The owner, or a contributor's own identity.
-[ "$name <$mail>" = "mflr0 <mflr0@onionmail.org>" ] || [ "$name" = Suolumi ] ||
-    fail "identity is '$name <$mail>', expected mflr0 or Suolumi"
+[ "$name <$mail>" = "mflr0 <mflr0@proton.me>" ] || [ "$name" = Suolumi ] ||
+    fail "identity is '$name <$mail>', expected mflr0 <mflr0@proton.me> or Suolumi"
 
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Compare probe totals, SKYBLK01 sidecars and event logs of two replays; no guest data is read."""
+"""Compare probe totals (frame, memory total, host digest), SKYBLK01 sidecars and event logs of two replays; no guest data
+is read."""
 
 import argparse
 import io
@@ -19,13 +20,14 @@ def totals(path):
     with open(path, encoding="ascii") as file:
         for line in file:
             fields = line.split()
-            if len(fields) != 2:
+            # An older probe wrote no host digest.
+            if len(fields) not in (2, 3):
                 raise ValueError("invalid totals line")
-            frame, value = int(fields[0], 10), int(fields[1], 16)
-            if frame <= previous or frame < 0 or not 0 <= value < 1 << 64:
+            frame, values = int(fields[0], 10), tuple(int(field, 16) for field in fields[1:])
+            if frame <= previous or frame < 0 or not all(0 <= value < 1 << 64 for value in values):
                 raise ValueError("invalid frame order or hash")
             previous = frame
-            yield frame, value
+            yield frame, values
 
 
 def read_exact(file, count):
@@ -87,8 +89,10 @@ def compare(a, b, output=print):
     frame, left, right = difference
     output(f"First differing frame: {frame}")
     for label, item in (("a", left), ("b", right)):
-        value = f"{item[1]:016x}" if item and item[0] == frame else "missing frame"
+        value = " ".join(f"{v:016x}" for v in item[1]) if item and item[0] == frame else "missing frame"
         output(f"  {label}: {value}")
+    if left and right and left[0] == right[0] == frame and left[1][0] == right[1][0]:
+        output("  Memory equal: the host digest (threads, scheduler, clock, deliveries, kernel objects) differs")
     if os.path.isfile(str(a) + ".blocks") and os.path.isfile(str(b) + ".blocks"):
         x = blocks_at(str(a) + ".blocks", frame)
         y = blocks_at(str(b) + ".blocks", frame)
@@ -205,6 +209,12 @@ def self_test():
         assert first_difference(a, b)[0] == 2
         b.write_text("2 0002\n", encoding="ascii")
         assert first_difference(a, b)[0] == 1
+        a.write_text("1 0001 0009\n2 0002 0009\n", encoding="ascii")
+        b.write_text("1 0001 0009\n2 0002 000a\n", encoding="ascii")
+        output = []
+        assert compare(a, b, output.append) and output[0] == "First differing frame: 2"
+        assert any(line.startswith("  Memory equal") for line in output)
+        a.write_text("1 0001\n2 0002\n", encoding="ascii")
         for data in (b"", b"wrongmagic!!", b"SKYBLK01" + struct.pack("<I", 2),
                      b"SKYBLK01" + struct.pack("<I", 1) + b"x",
                      b"SKYBLK01" + struct.pack("<IQI", 1, 1, MAX_BLOCKS + 1),

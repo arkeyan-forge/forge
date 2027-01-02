@@ -1,0 +1,51 @@
+diff --git a/plume_metal.cpp b/plume_metal.cpp
+index c9900a2..cae4bfb 100644
+--- a/plume_metal.cpp
++++ b/plume_metal.cpp
+@@ -15,6 +15,7 @@
+ #include <CoreFoundation/CoreFoundation.h>
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <mutex>
+ 
+ #include "plume_metal.h"
+@@ -986,6 +987,22 @@ namespace plume {
+         }
+     };
+ 
++    // SSA: a command buffer that failed, one line per error code: nothing else says that the GPU dropped its work.
++    static void reportCommandBufferError(MTL::CommandBuffer *cmdBuffer) {
++        if (cmdBuffer->status() != MTL::CommandBufferStatusError) {
++            return;
++        }
++
++        const NS::Error *error = cmdBuffer->error();
++        const long code = (error != nullptr) ? long(error->code()) : 0;
++        const uint64_t kind = uint64_t(1) << (uint64_t(code) % 64);
++        static std::atomic<uint64_t> reported = 0;
++        if ((reported.fetch_or(kind) & kind) == 0) {
++            fprintf(stderr, "[gpu] Metal: \"%s\" failed with error %ld: %s\n", cmdBuffer->label()->utf8String(), code,
++                (error != nullptr) ? error->localizedDescription()->utf8String() : "unknown");
++        }
++    }
++
+     // MARK: - Helper Structures
+ 
+     MetalDescriptorSetLayout::MetalDescriptorSetLayout(MetalDevice *device, const RenderDescriptorSetDesc &desc) {
+@@ -1978,6 +1995,7 @@ namespace plume {
+         presentBuffer->addCompletedHandler([drawableMtl, presentId, this](MTL::CommandBuffer* cmdBuffer) {
+             currentAvailableDrawableIndex = (currentAvailableDrawableIndex + 1) % MAX_DRAWABLES;
+             drawableMtl->release();
++            reportCommandBufferError(cmdBuffer);
+ 
+             {
+                 std::lock_guard lock(lastPresentedIdMutex);
+@@ -3754,6 +3772,7 @@ namespace plume {
+ 
+         if (signalFence != nullptr) {
+             interfaceCommandList->mtl->addCompletedHandler([signalFence](MTL::CommandBuffer* cmdBuffer) {
++                reportCommandBufferError(cmdBuffer);
+                 dispatch_semaphore_signal(static_cast<MetalCommandFence *>(signalFence)->semaphore);
+             });
+         }

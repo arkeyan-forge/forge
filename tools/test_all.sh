@@ -64,7 +64,7 @@ check() {
     return $status
 }
 
-all_tests="ArkeyanBuilderTest ArkeyanBuilderGuardTest ArkeyanEditionTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest ArkeyanGuestLayoutTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanPortalAsyncTest ArkeyanToyboxLinkTest ArkeyanFigureTest ArkeyanArtTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanSettingsTest ArkeyanDatadirTest ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanGameDataTest ArkeyanTexturePackTest ArkeyanRuntimeLauncherTest ArkeyanRecompGpuTest ArkeyanRenderScaleTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanHeapViewTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanFloatScanTest ArkeyanAutoScaleTest ArkeyanCommandsTest ArkeyanPortablePackTest ArkeyanVfsTest ArkeyanRvzTest ArkeyanWiiTest ArkeyanMouseTest ArkeyanDebugScreenTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxSwapTest ArkeyanToyboxTrapTest ArkeyanXenonRecompTest ArkeyanPpcDecoderTest ArkeyanGlyphModelsTest ArkeyanFileListTest ArkeyanProfilesTest ArkeyanPromptTextTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanPortalUsbBackendTest ArkeyanFirstFrameTest ArkeyanVideoDriverTest ArkeyanRingCursorTest ArkeyanRingRegistersTest ArkeyanClockTest ArkeyanResolveWritebackTest ArkeyanResourceLockTest"
+all_tests="ArkeyanBuilderTest ArkeyanPlaceSwapTest ArkeyanBuilderGuardTest ArkeyanEditionTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest ArkeyanGuestLayoutTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanPortalAsyncTest ArkeyanPortalToysTest ArkeyanOnlineToysTest ArkeyanToyboxLinkTest ArkeyanRoomLinkTest ArkeyanRecompAchievementsTest ArkeyanFigureTest ArkeyanArtTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanSettingsTest ArkeyanDatadirTest ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanGameDataTest ArkeyanTexturePackTest ArkeyanRuntimeLauncherTest ArkeyanRecompGpuTest ArkeyanRenderScaleTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanNoGpuTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanPageStatesTest ArkeyanGuestHeapTest ArkeyanMemoryGuardTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanHeapViewTest ArkeyanVulkanSupportTest ArkeyanShaderGroupTest ArkeyanBlockTexturesTest ArkeyanConstantOffsetsTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanFloatScanTest ArkeyanAutoScaleTest ArkeyanCommandsTest ArkeyanPortablePackTest ArkeyanVfsTest ArkeyanRvzTest ArkeyanCtrTest ArkeyanCtrKernelTest ArkeyanWiiTest ArkeyanMouseTest ArkeyanTouchTest ArkeyanDebugScreenTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxOwnerTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxSwapTest ArkeyanToyboxTrapTest ArkeyanXenonRecompTest ArkeyanPpcDecoderTest ArkeyanGlyphModelsTest ArkeyanFileListTest ArkeyanProfilesTest ArkeyanPromptTextTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanAlchemyLanguageTest_swapforce ArkeyanAlchemyLanguageTest_superchargers ArkeyanPortalUsbBackendTest ArkeyanFirstFrameTest ArkeyanVideoDriverTest ArkeyanRingCursorTest ArkeyanSpinWaitTest ArkeyanRingRegistersTest ArkeyanClockTest ArkeyanResolveWritebackTest ArkeyanResourceLockTest ArkeyanPicaTest ArkeyanCtrDspTest ArkeyanCtrScreensTest ArkeyanCtrPackageTest"
 # The units built and run in every section: their binaries hold the game's own code (its id, info.cpp, ppc/ headers) or
 # read its disc. The others build the same in every folder, so only the first section to build builds and runs them;
 # the later ones build the game, these units and ArkeyanFigureTest (the regress scripts' figure maker).
@@ -103,7 +103,7 @@ build_and_test() { # <section> <build dir> <cmake args...>
             if [ -z "${SSA_ISO:-}" ]; then row "$section" "unit $name" FAIL "set SSA_ISO"; continue; fi
             set -- "$SSA_ISO" "$scratch"
         fi
-        [ "$name" = ArkeyanGameDataTest ] || [ "$name" = ArkeyanFileListTest ] || [ "$name" = ArkeyanPortablePackTest ] || [ "$name" = ArkeyanVfsTest ] || [ "$name" = ArkeyanRvzTest ] || [ "$name" = ArkeyanWiiTest ] && set -- "$scratch"
+        [ "$name" = ArkeyanGameDataTest ] || [ "$name" = ArkeyanFileListTest ] || [ "$name" = ArkeyanPortablePackTest ] || [ "$name" = ArkeyanVfsTest ] || [ "$name" = ArkeyanRvzTest ] || [ "$name" = ArkeyanCtrTest ] || [ "$name" = ArkeyanWiiTest ] && set -- "$scratch"
         [ "$name" = ArkeyanBuilderTest ] || [ "$name" = ArkeyanEditionTest ] && set -- "$root" "$scratch"
         [ "$name" = ArkeyanBuilderGuardTest ] && set -- "$scratch/guard"
         # The achievements tests read this section's own disc (title XDBF counts and gamerscore, the kernel calls on its list).
@@ -145,6 +145,7 @@ build_and_test() { # <section> <build dir> <cmake args...>
 # run_game <game> <disc> <seconds> <press> <snapshot from frame> <extra env assignment>...
 # Starts the game isolated, waits <seconds> (or until it exits), stops it by PID. Sets run_dir, run_status, run_early and
 # first_frame (the second of the first present: ARKEYAN_FRAME_TIMES counts from it; Swap Force needs 10-17 s to get there).
+# A [guard] target not in guards.txt stops the game there (ARKEYAN_GUARD_STRICT), except under --record.
 # run_name (default: the game) names the run's folder and its references; run_save_from is a save folder to start from.
 run_game() {
     game=$1; iso=$2; seconds=$3; press=$4; snap_from=$5; shift 5
@@ -156,8 +157,9 @@ run_game() {
         ARKEYAN_COLLECTION="$run_dir/figures" ARKEYAN_FIGURES="$run_dir/figures" ARKEYAN_SAVE_DIR="$run_dir/save" ARKEYAN_LOG="$run_dir/game.log" \
         ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new_14.sky ARKEYAN_TRACE_FILES=1 \
         ARKEYAN_RENDER_STATS=1 ARKEYAN_FRAME_TIMES="$run_dir/frames.txt" ARKEYAN_AUDIO_DUMP="$run_dir/audio.f32" \
-        ARKEYAN_GPU_SNAPSHOT="$run_dir/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM="$snap_from" ARKEYAN_GPU_SNAPSHOT_EVERY=60 "$@" \
-        nice "$root/$exe_dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")" --vsync 0 --fps-limit 30 --anisotropy 4 "$iso" > "$run_dir/log" 2>&1 &
+        ARKEYAN_GPU_SNAPSHOT="$run_dir/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM="$snap_from" ARKEYAN_GPU_SNAPSHOT_EVERY=60 \
+        ARKEYAN_GUARD_STRICT=$([ -n "$record" ] && echo 0 || echo 1) ARKEYAN_GUARD_ALLOW="$refs/$game/guards.txt" "$@" \
+        nice "$root/$exe_dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")" --vsync 0 --fps-limit 30 --anisotropy 4 "$iso" > "$run_dir/log" 2>&1 &
     pid=$!
     elapsed=0; run_early=1; first_frame=""
     while kill -0 "$pid" 2>/dev/null; do
@@ -184,13 +186,13 @@ game_checks() {
     flag=""; [ "$mode" = end ] && flag=--end
     load_before=$(loadavg)
     rendered=$((seconds - ${first_frame:-0})) # the frame times start at the first present
-    if ! check "$game" "${label}fps and hang" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" $flag; then
+    if ! check "$game" "${label}fps and hang" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" "$refdir/work.txt" $flag $record; then
         if [ "$(echo "$load_before $high_load" | awk '{print ($1 >= $2)}')" = 1 ]; then
             echo "  note: load average $load_before is high: running once more for the fps check"
             sed -i.bak '$d' "$rows"
             $retry
             rendered=$((seconds - ${first_frame:-0}))
-            check "$game" "${label}fps and hang (second run, load $load_before)" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" $flag
+            check "$game" "${label}fps and hang (second run, load $load_before)" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" "$refdir/work.txt" $flag $record
         fi
     fi
     # Steady scenes (no run_name) compare with one reference frame; the moving ones (dialogue, camera; frame_set=1) with a set.
@@ -312,7 +314,7 @@ run_giants_level() { exe_dir=build-giants; run_name=giants-level; run_save_from=
 # are ignored). The title is up at ~15 s on a quiet machine and ~40 s at a load average of 100, so the presses run to
 # 50 s; the tutorial level (tutorial_a) plays from ~25 s (quiet) to ~50 s. An SSA figure, Eruptor (toy type 9), is on the
 # portal: the game loads it in the level. 100 s: past the Greeble ships' cutscene, ~58 s into the tutorial, where the game
-# froze until the XMA kicks of multi-context voices were all delivered (games/swapforce/docs/boot.md, "XMA").
+# froze until the XMA kicks of multi-context voices were all delivered (games/swap-force/swapforce/docs/boot.md, "XMA").
 swapforce_seconds=100
 swapforce_press=$(awk 'BEGIN { for (t = 14; t <= 50; t += 2) printf "%sa:%d", (t > 14 ? "," : ""), t }')
 swapper_toybox() { out=$("$root/tools/regress/swapper_toybox.sh" swapper_toybox 2>&1); status=$?; echo "$out" | tail -1; return $status; }
@@ -433,7 +435,7 @@ if [ -z "$only" ] || [ "$only" = swapforce ]; then
             # build scored 20.3-26.9 dB; the title, a menu, a loading screen, a black frame or another level 8-12 dB).
             game_checks swapforce $swapforce_seconds end 30 "${REGRESS_PSNR_SWAPFORCE:-17}" \
                 'open \archives\tutorial_a.pak' 'create save: "SWAPFORCE_0"' 'open \archives\eruptor.pak'
-            # The canyon's lava decals need the polygon offset (games/swapforce/docs/shaders.md): without it patches of
+            # The canyon's lava decals need the polygon offset (games/swap-force/swapforce/docs/shaders.md): without it patches of
             # lava flip from one frame to the next (good build 0.5-0.8 % of the pixels here, without the offset 3.2 %).
             check swapforce "the lava canyon does not shimmer (40 consecutive frames)" analyze shimmer "$run_dir/snap" \
                 "$run_dir/frames.txt" 50 1.5

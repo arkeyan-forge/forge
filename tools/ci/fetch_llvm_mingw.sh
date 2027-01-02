@@ -1,11 +1,12 @@
 #!/bin/sh
 # Fetch a public llvm-mingw archive, verify it before extraction, and print its installation directory.
-# Both host archives are pinned below; LLVM_MINGW_SHA256 can override the digest for an explicit local check.
+# Both host archives are pinned in tools/pins.env; LLVM_MINGW_SHA256 can override the digest for an explicit local check.
 # The Linux pin was verified against the release asset's GitHub SHA-256 digest.
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
-version=20260922
+. "$root/tools/pins.env"
+version=$LLVM_MINGW_VERSION
 case $(uname -s) in
     Darwin) default_archive=llvm-mingw-$version-ucrt-macos-universal.tar.xz ;;
     Linux) default_archive=llvm-mingw-$version-ucrt-ubuntu-22.04-x86_64.tar.xz ;;
@@ -14,10 +15,10 @@ esac
 archive=${LLVM_MINGW_ARCHIVE:-$default_archive}
 case "$archive" in
     llvm-mingw-$version-ucrt-macos-universal.tar.xz)
-        checksum=${LLVM_MINGW_SHA256:-52e5f5a7b131021d0c39a37a38fa380a1da7885cd04bd61afd0cd4ecfb8bc1f3}
+        checksum=${LLVM_MINGW_SHA256:-$LLVM_MINGW_SHA256_MACOS}
         ;;
     llvm-mingw-$version-ucrt-ubuntu-22.04-x86_64.tar.xz)
-        checksum=${LLVM_MINGW_SHA256:-bb7bb7654b33d5aa8712acb837c963b2e0c56352560c76105270a3268c665c21}
+        checksum=${LLVM_MINGW_SHA256:-$LLVM_MINGW_SHA256_LINUX}
         ;;
     *) echo "error: unsupported llvm-mingw release asset" >&2; exit 1 ;;
 esac

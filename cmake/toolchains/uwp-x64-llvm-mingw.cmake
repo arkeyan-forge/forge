@@ -13,7 +13,7 @@
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_VERSION 10.0)
 set(CMAKE_SYSTEM_PROCESSOR AMD64)
-# Selects the UWP host (runtime/host/uwp) instead of SDL.
+# Selects the UWP host (consoles/xbox360/host/uwp) instead of SDL.
 set(ARKEYAN_UWP ON)
 
 if(NOT LLVM_MINGW_ROOT)

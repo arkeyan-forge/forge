@@ -64,7 +64,7 @@ set ARKEYAN_DUMP_PREFIX=%USERPROFILE%\Desktop\ttdump\d
 ```
 We check the lighting's output on the rim (`d_135d`, where `d_87d` is red): about 134 on the Mac with this build
 (`private/h095/cls.py`; 77 on the PC before)
-([status.md](../../games/trapteam/docs/status.md#the-title-logos-black-outline-on-a-windows-pc-2026-11-10)).
+([status.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/status.md#the-title-logos-black-outline-on-a-windows-pc-2026-11-10)).
 
 ## What to send back
 For each step: passed or what was seen instead. Then the Copy of step 2, the game log of step 4, the report file of step 5,
