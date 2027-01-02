@@ -1,5 +1,5 @@
 #!/bin/bash
-# Imaginite chests added from the launcher (games/imaginators/chests.cpp, launcher #152), twice:
+# Imaginite chests added from the launcher (games/imaginators/imaginators/chests.cpp, launcher #152), twice:
 #   1. a new game to the Academy (ARKEYAN_LEVEL=hub_2016, as imaginators_hub.sh) with chests_add.txt already asking for
 #      chests of four kinds for slot 0: the game adds them when the Academy is entered, chests.txt shows them and the
 #      request is gone;

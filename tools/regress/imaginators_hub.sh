@@ -1,5 +1,5 @@
 #!/bin/bash
-# Imaginators to the hub (2016/hub_2016), twice: a new game and a continue (games/imaginators/docs/status.md).
+# Imaginators to the hub (2016/hub_2016), twice: a new game and a continue (games/imaginators/imaginators/docs/status.md).
 #   1. new game: the movies, Start at the title, Y on the software licence, A through the save and the difficulty, then
 #      ARKEYAN_LEVEL=hub_2016 takes the first zone the game asks for (the first level, 2016/level_508) to the hub; Eruptor on
 #      the emulated portal;

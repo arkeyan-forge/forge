@@ -2,7 +2,7 @@
 
 > **Purpose:** how is a port built on the developer's machine, from the disc to the executable, and with which CMake options? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [SSA]
 
-The build is generic; `prepare_game.sh` is SSA's (it hard-codes `games/ssa/config/SSA.toml` and `private/ssa/ppc/`).
+The build is generic; `prepare_game.sh` is SSA's (it hard-codes `games/spyros-adventure/ssa/config/SSA.toml` and `private/ssa/ppc/`).
 Giants' `private/giants/ppc/` comes from Arkeyan-Builder's output on its disc (`tools/make_kit.sh` header; [../arkeyan-builder.md](../arkeyan-builder.md))
 or from XenonRecomp run by hand as in [../../porting/day1.md](../../porting/day1.md).
 
@@ -19,7 +19,7 @@ Derives everything the runtime build needs from the player's disc, on the build 
 
 | Option / variable | Meaning |
 |---|---|
-| `ARKEYAN_GAME` (`ssa` default, or `giants`) | the game to build: selects `games/<id>/`, the engine (`engines/lux/` or `engines/alchemy/`), `private/<id>/ppc/` and the executable name (`Skylanders Spyro's Adventure` or `Skylanders Giants`, `ARKEYAN_RUNTIME_NAME` in `runtime/CMakeLists.txt`); one build dir per game (`build`, `build-giants`) |
+| `ARKEYAN_GAME` (`ssa` default, or `giants`) | the game to build: selects `games/*/<id>/`, the engine (`games/spyros-adventure/lux/` or `engines/alchemy/`), `private/<id>/ppc/` and the executable name (`Skylanders Spyro's Adventure` or `Skylanders Giants`, `ARKEYAN_RUNTIME_NAME` in `runtime/CMakeLists.txt`); one build dir per game (`build`, `build-giants`) |
 | `ARKEYAN_PPC_DIR` | XenonRecomp output (`ppc_*.cpp/h`, `shader_cache.cpp`), default `private/${ARKEYAN_GAME}/ppc` |
 | **`ARKEYAN_PPC_LIBRARY=<libArkeyanRecompLib.a>`** | link a **prebuilt library of the same `private/<id>/ppc/`** instead of compiling it again (extra build trees). **Rebuild it whenever `private/<id>/ppc/` changes** (a 10-13 Oct library crashed HEAD at the main menu) |
 | `ARKEYAN_TOOLS_ONLY` | configure only the host tools (XenonRecomp, xexdump, Arkeyan-Builder) |

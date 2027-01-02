@@ -3,11 +3,11 @@
 > **Purpose:** how are the console's GPU commands run and drawn in high resolution? · **Status:** current (2026-12-29) · **Tags:** none
 
 ## In high resolution, on the host's GPU
-The games draw through [`pica/host_renderer.h`](../../../runtime/3ds/pica/host_renderer.h): `ctr::pica::Gpu` reads the
+The games draw through [`pica/host_renderer.h`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/pica/host_renderer.h): `ctr::pica::Gpu` reads the
 commands and runs the vertex programs on the CPU, then hands the clip-space triangles and the registers to
-`HostRenderer`, which draws them with [`gpu/pica.h`](../../../runtime/gpu/pica.h) (D3D12, Vulkan or Metal).
+`HostRenderer`, which draws them with [`gpu/pica.h`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/pica.h) (D3D12, Vulkan or Metal).
 
-- **One pixel program**, [`pica_fragment.h`](../../../runtime/gpu/shaders/pica_fragment.h), shared by `pica.hlsl` and
+- **One pixel program**, [`pica_fragment.h`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/shaders/pica_fragment.h), shared by `pica.hlsl` and
   `pica.metal`, reads the combiners, the lights with their tables, the fog and the alpha test from the draw's constants:
   no shader is made while playing. The names in it must be no Metal nor HLSL keyword.
 - **In four lengths**, as the whole of it costs a GPU 1 to 2 ms a full-screen layer at scale 2: `PicaPS` has it all,
@@ -31,7 +31,7 @@ Logged once each and drawn without: cube and shadow textures, a scissor that kee
 logic operations between colours (a blend stands for them).
 
 ## The reference, on the CPU
-[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. Without a renderer it draws into
+[`consoles/3ds/pica/gpu.h`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/pica/gpu.h) exposes `ctr::pica::Gpu`. Without a renderer it draws into
 the console's memory on the CPU, each call done when it returns: the tests compare against it. The triangles, assembled
 and clipped in order, are rasterized on every core (at most 8) in bands of 8 rows, one band per thread, so they still
 reach each pixel in order (a draw under 2048 pixels stays on one thread). The threads spin 50 µs before they sleep:
@@ -79,7 +79,7 @@ conditional jumps, calls, if/else, loops and breaks run with a bounded stack and
 increment the fault counter instead of hanging the caller.
 
 **The vertex programs, on one thread.** The shader runs once per distinct vertex of a draw, 16 at a time
-(`Shader::Batch`, [`shader.cpp`](../../../runtime/3ds/pica/shader.cpp)). `Shader::Prepare` makes a program into a list of
+(`Shader::Batch`, [`shader.cpp`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/pica/shader.cpp)). `Shader::Prepare` makes a program into a list of
 operations the first time a draw needs it with these booleans and integers, and keeps it: each operation works on one
 component of a register for the whole batch, a swizzle is only the place of its operand, and the calls, the loops and the
 choices by a boolean are gone. A branch on a comparison ends a block of the list; when the vertices of a batch part

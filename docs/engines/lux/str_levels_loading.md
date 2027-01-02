@@ -31,7 +31,7 @@ Disc names used: `game:`, `d:`, `\Device\Cdrom0` and symbolic links (all the sam
 Chunks: `\0XET` (name 0x30 bytes in, then the **D3D texture header** with the fetch constant after `FFFF0000 FFFF0000`) and `SYHP` (data offset at `+8` = `0x1000`, size at `+16`). Image bodies: DXT1/DXT5 etc.
 Portraits: the **37 `toy_*_hud` images are 128x128 DXT5 (format 20), tiled, 8-in-16 swapped**; `toy_<name>_hud` names the legendaries `LegendaryRockDragon`, `LegendarySpyro`, `LegendaryGoldenCheat`, `LegendaryPandoranGuard`. Four magic items have 64x64 pictures
 (`potion`, `crossed_swords`, `shield`, `speed_boots`). Glyph textures (`3dbutton\a_mark.dds` etc.) live in `global.str`, `hudmenu.str`, `pausemenu.str`. Launcher art: `...\startmenu\skylanderslogo.dds` 1024x512, `...\pausemenu\godraysdark.dds` 512x512.
-Decoding: untile (Xenia `Tiled2D`), swap endian, BC decode ([../gpu/textures_formats.md](../../runtime/gpu/textures_formats.md)); `runtime/host/art/lux_images.cpp` and `xenos_texture.cpp` do it self-contained, for the launcher too ([game_art.md](../../runtime/host/game_art.md)).
+Decoding: untile (Xenia `Tiled2D`), swap endian, BC decode ([../gpu/textures_formats.md](../../runtime/gpu/textures_formats.md)); `common/host/art/lux_images.cpp` and `xenos_texture.cpp` do it self-contained, for the launcher too ([game_art.md](../../runtime/host/game_art.md)).
 
 ## Loading [Lux]
 
@@ -53,7 +53,7 @@ Decoding: untile (Xenia `Tiled2D`), swap endian, BC decode ([../gpu/textures_for
 - **A level started that way is the game's own start**: the Skylander on the portal is created with its HUD (portrait,
   health, level) in story levels, which `ARKEYAN_LEVEL` (level_027's *files* read from another level's) never gave: there
   the game still runs level_027's start, so no Skylander is created outside level_027 [V].
-- Test switch **`ARKEYAN_NEXT_LEVEL=<Name>`** (`runtime/inflate.cpp`, `SwapNextLevel`; scripts only): when the host
+- Test switch **`ARKEYAN_NEXT_LEVEL=<Name>`** (`consoles/xbox360/inflate.cpp`, `SwapNextLevel`; scripts only): when the host
   inflates a stream holding `nextLevel` and the pooled `Level_027`, every `0x2F2FA0CC` in it becomes `<Name>`'s CRC-32
   and the pooled string becomes `<Name>` when it fits (9 bytes; a longer name keeps the old text: only the hash
   counts). Log: `[level] the opening movie's nextLevel is <Name> (ARKEYAN_NEXT_LEVEL, 2 hashes)`. Needs the host inflate

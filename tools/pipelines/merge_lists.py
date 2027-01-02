@@ -5,7 +5,7 @@
 A list is pipelines.bin's format (runtime/gpu/draw.cpp): a 12-byte header (magic "SSAP", version, record size) and
 records of a PipelineKey (render states, the shaders by hash) and its XXH3; `.zst` lists (the baseline) are read
 through the zstd command. Lists of another version or record size are refused. Then compress the result:
-zstd -19 --rm <out.bin> -o games/<game>/pipelines/baseline.zst
+zstd -19 --rm <out.bin> -o games/*/<game>/pipelines/baseline.zst
 """
 import struct
 import subprocess

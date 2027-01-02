@@ -55,6 +55,15 @@ def submodules(status, gitmodules):
     return found
 
 
+def absolute(url, origin):
+    """A submodule's address, as git reads a relative one (../<name>.git): from its parent's own."""
+    while url.startswith("../"):
+        origin, url = origin.rstrip("/").rpartition("/")[0], url[3:]
+        if not url.startswith("../"):
+            return f"{origin}/{url}"
+    return url
+
+
 def package(name, version, location, sha256=None, comment=None):
     ident = "SPDXRef-" + re.sub(r"[^A-Za-z0-9.-]", "-", name)
     entry = {"name": name, "SPDXID": ident, "versionInfo": version, "downloadLocation": location,
@@ -70,13 +79,14 @@ def package(name, version, location, sha256=None, comment=None):
 def checkout(root, name):
     root = Path(root)
     head = git(root, "rev-parse", "HEAD").strip()
-    top = package(name, head, "git+" + git(root, "remote", "get-url", "origin").strip() + "@" + head)
+    origin = git(root, "remote", "get-url", "origin").strip()
+    top = package(name, head, "git+" + origin + "@" + head)
 
     def modules(folder):
         path = root / folder / ".gitmodules"
         return path.read_text() if path.is_file() else ""
 
-    parts = [package(f"{name}:{path}", commit, f"git+{url}@{commit}" if url != "NOASSERTION" else url)
+    parts = [package(f"{name}:{path}", commit, f"git+{absolute(url, origin)}@{commit}" if url != "NOASSERTION" else url)
              for path, commit, url in submodules(git(root, "submodule", "status", "--recursive"), modules)]
     for patch in sorted((root / "patches").glob("*.patch")):
         parts.append(package(f"{name}:patches/{patch.name}", head, "NOASSERTION",

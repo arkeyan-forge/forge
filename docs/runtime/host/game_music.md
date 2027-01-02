@@ -10,7 +10,7 @@ Its speaker, fades and persistent preference are described in its `docs/launcher
 ## Extraction and packaging
 
 `Arkeyan-Builder --iso <disc, copied data folder or Android package> --menu-music <file.wav> [--kit <folder>]` identifies the game
-using the kit's `config/<id>/game.txt`, reads the `music` object in `games/<id>/art.json`, decodes XMA2 (a phone game's MPEG, a Wii U game's
+using the kit's `config/<id>/game.txt`, reads the `music` object in `games/*/<id>/art.json`, decodes XMA2 (a phone game's MPEG, a Wii U game's
 IMA or DSP ADPCM) and writes a 16-bit PCM WAV with a `smpl` loop. It prints `@done` on success; it neither builds nor starts a game.
 The manifest contains names and identifiers only. Every manifest names a stereo menu theme.
 
@@ -46,7 +46,7 @@ are included. Relinking uses the matching platform compiler; see `relink/README.
 | Giants | `level/Title.arc`, `mu_title_main_loop.wav` | FMOD FSB5/XMA, 48 kHz stereo, 54.9 s; whole-track loop |
 | Swap Force | `archives/inter_streamed_launch_bank.pak`, `INTER_Results_Screen` | FMOD FSB5/XMA, 48 kHz stereo, 64.5 s; whole-track loop |
 | Trap Team | `level/title.arc`, `mu_title_main_loop.wav` | FMOD FSB5/XMA, 48 kHz stereo, 52.7 s; whole-track loop |
-| SuperChargers | `archives/inter_streamed_bank.pak`, `INTER_Main_Theme.wav,0,48000,kDefaultFormat,40,1,0,1` (the entry names carry the encoding settings) | FMOD FSB5/XMA, 48 kHz stereo, 80.6 s ([its art.md](../../../games/superchargers/docs/art.md)) |
+| SuperChargers | `archives/inter_streamed_bank.pak`, `INTER_Main_Theme.wav,0,48000,kDefaultFormat,40,1,0,1` (the entry names carry the encoding settings) | FMOD FSB5/XMA, 48 kHz stereo, 80.6 s ([its art.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/art.md)) |
 
 Trap Team uses Alchemy's IGA v11 archives and FMOD FSB5 banks with XMA audio. The common
 [archive reader](game_art.md) reads these directly. Its title archive also contains a PvP loop and a short
@@ -74,7 +74,7 @@ WAV and deleted after (about 4 s); an `.apk`'s is read where it is. The bank's m
 event `MU_Title_Menu`.
 
 ## Cloud Patrol: MP3 in a Unity package
-A Unity 4 game: its OBB is a zip of Unity's serialized files, read through `art::unity` (`runtime/host/art/unity_assets.h`;
+A Unity 4 game: its OBB is a zip of Unity's serialized files, read through `art::unity` (`common/host/art/unity_assets.h`;
 the [pictures](game_art.md#unity-cloud-patrol) use it too). The manifest's `unity` names the serialized file and its
 `entry` the sound clip (class 83): its type 13 is MPEG, and its bytes are MP3 frames (`music::ParseMp3` counts them,
 1152 samples each, and skips an ID3 tag). `music::DecodeMpeg` gives them to FFmpeg's `mp3float` decoder; 520 frames

@@ -8,11 +8,12 @@ game and the map of the tree: [README.md](README.md). The docs: [docs/README.md]
 | Need | Go to |
 |---|---|
 | Build, run, test, isolation env names | [docs/getting-started/](docs/getting-started/README.md) ([testing.md](docs/getting-started/testing.md)) |
-| Code, runtime, engines, one game | [docs/architecture/](docs/architecture/README.md), `games/<id>/README.md` |
+| Which repository, a change across several | [docs/architecture/repositories.md](docs/architecture/repositories.md): `tools/repos.py`, branches, merge order |
+| Code, runtime, engines, one game | [docs/architecture/](docs/architecture/README.md), `games/*/<id>/README.md` |
 | Solved problems, traps | [docs/porting/](docs/porting/README.md) (`gotchas.md`, `problem_catalogue.md`: grep, do not read whole) |
 | Releases, kits | [docs/release/](docs/release/README.md) |
 
-Pages over 300 lines (`games/*/docs/{boot,status,history}.md`, `docs/porting/problem_catalogue.md`): `grep -n` or
+Pages over 300 lines (`games/*/*/docs/{boot,status,history}.md`, `docs/porting/problem_catalogue.md`): `grep -n` or
 `sed -n`, never whole.
 
 ## Code conventions (full: [docs/CONVENTIONS.md](docs/CONVENTIONS.md); enforced by `.clang-format` and the hooks)
@@ -43,5 +44,6 @@ Pages over 300 lines (`games/*/docs/{boot,status,history}.md`, `docs/porting/pro
   mouse or keyboard: use the game's own test hooks.
 - **Commits come after a passing test.** Every shell sequence that commits, pushes or tags runs with `set -euo pipefail`
   and checks each test's exit status first.
-- **Pull requests only.** Every change goes through a pull request into `main`; the owner reviews and merges it. After a
+- **Pull requests only**, in every repository. Every change goes through a pull request into `main`; the owner reviews and
+  merges it, the lowest layer first, the forge's pins last. After a
   merge touching `patches/`: reset the submodules in `thirdparty/`, rebuild.

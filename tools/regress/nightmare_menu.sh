@@ -1,6 +1,6 @@
 #!/bin/bash
 # Proves "Nightmare from the start" in a game's real difficulty menu (engines/alchemy/nightmare.cpp; Swap Force:
-# games/swapforce/docs/history.md, "Nightmare difficulty"; Imaginators and Trap Team: their status.md, "Nightmare"): a new
+# games/swap-force/swapforce/docs/history.md, "Nightmare difficulty"; Imaginators and Trap Team: their status.md, "Nightmare"): a new
 # game reaches the difficulty menu and highlights Nightmare; the game asks the hook (Swap Force when the row is highlighted,
 # Imaginators and Trap Team when the menu opens; Trap Team's menu then has a fourth portrait, or none). Run 1, the option off: the game's own answer, locked ("the save says locked, the option
 # is off: locked"). Run 2, ARKEYAN_NIGHTMARE_FROM_START=1, the same new save: offered ("the option is on: offered"), Nightmare

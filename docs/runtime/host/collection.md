@@ -23,7 +23,7 @@ Five rules, so that a new game is data (catalogue rows, an art manifest), not ne
    (`hats`, numbers named in every language the games give by the top-level `hat_names`, figures.md "Hats") and pictures (`names`, `images`, `portraits`, `artworks`). Its SSA, Giants and Swap Force toys and variants
    follow the games' own tables ([below](#the-games-own-toy-tables)).
 4. **The art** comes from the player's discs through one versioned reader per engine and a manifest per game
-   (`games/<id>/art.json`, [game_art.md](game_art.md)); a toy's picture falls back to another owned game's.
+   (`games/*/<id>/art.json`, [game_art.md](game_art.md)); a toy's picture falls back to another owned game's.
 5. **Co-op** (below): a Toy Box per player, each with its own seat(s), emulated and real figures side by side.
 
 What changed with it: the library keeps every hat slot as it is (`ssaHat`, `giantsHat`... figures.md, "Hats") and
@@ -175,10 +175,10 @@ copies (above). When figures were added the game shows "Collection: N figures ad
 
 | Game | When | What is marked | Saved |
 |---|---|---|---|
-| Spyro's Adventure (`engines/lux/complete_save.cpp`) | each hub entry (at a read's end the progress is still replaced) | the progress's seen table, each Skylander by name (the catalogue's `names`) | at the game's next save (it saves on entering the hub) |
-| Giants (`games/giants/complete_save.cpp`) | the first level after the title (a new game's tutorial, a loaded slot's level) | the slot's `collection - toys`: the figure's load hint 'save offset' plus its subtype (`giants::FigureSubtype`) | at the game's next save |
+| Spyro's Adventure (`games/spyros-adventure/lux/complete_save.cpp`) | each hub entry (at a read's end the progress is still replaced) | the progress's seen table, each Skylander by name (the catalogue's `names`) | at the game's next save (it saves on entering the hub) |
+| Giants (`games/giants/giants/complete_save.cpp`) | the first level after the title (a new game's tutorial, a loaded slot's level) | the slot's `collection - toys`: the figure's load hint 'save offset' plus its subtype (`giants::FigureSubtype`) | at the game's next save |
 | Swap Force (`engines/alchemy/shared_toys.cpp`) | the slot's load end (`SaveSlot_Loaded`) and each zone but the menu's (`zone.cpp`): its toys are the options', for every slot | the toy trackers' `_collected`, and every pair of a shared top and bottom in `_playedCombinationsBitMask` and `_recentPlayedCombinations` (bit: top's index × 16 + bottom's, `alchemy::CombinationBit`) | at once, the options file (where its toys live), as the script's Nightmare unlock saves it |
-| Trap Team (`games/trapteam/complete_save.cpp`, `shared_toys.h`) | each level start but the title's | the header's `collection - toys`, `- items`, `- swapper tops`, `- traps`: the subtype's bit and the toy's first ('any') bit; a trap by its sculpt; a Skylander new to the slot (its Spyro's Adventure alternates count as one) also raises its element's count and the slot's figure count | at the game's next save |
+| Trap Team (`games/trap-team/trapteam/complete_save.cpp`, `shared_toys.h`) | each level start but the title's | the header's `collection - toys`, `- items`, `- swapper tops`, `- traps`: the subtype's bit and the toy's first ('any') bit; a trap by its sculpt; a Skylander new to the slot (its Spyro's Adventure alternates count as one) also raises its element's count and the slot's figure count | at the game's next save |
 | SuperChargers (`engines/alchemy/shared_toys.cpp`) | each zone but the menu's, once it has settled (its `Collectibles_Load` runs at start, before any save is read; the game shows a marked tracker at once) | the toy trackers, through `Tracker_SetCollected` | at once (`Save_Request`) |
 | Imaginators (same) | each zone a slot enters but the menu's (`chests.cpp`'s zone hook) | the toy trackers, through `Tracker_SetCollected` | at the game's next save |
 
@@ -238,7 +238,7 @@ file name) on **both** halves in `collection.json`.
   sections), and `List()` with a filter keeps both halves of a pair when either passes (a search for "Fire Kraken"
   finds the swapper whether it matched the top or the bottom).
 - The **card's label, favourite and "last used"** are the top's. The picture is the top's (the disc has portraits for
-  tops only: [games/swapforce/docs/art.md](../../../games/swapforce/docs/art.md)); a bottom has the toy's own picture.
+  tops only: [games/swap-force/swapforce/docs/art.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/art.md)); a bottom has the toy's own picture.
   "Edit stats", "Reset" and "Back up" of a swapper's sheet act on the top.
 
 ## Locks
@@ -275,7 +275,7 @@ folder migration), `LocalState\figures` on the Xbox. At start the emulated porta
 
 ## The catalogue (data)
 
-`resources/collection/catalogue.json`, built into the executables (`cmake/embed_file.cmake`); a `catalogue.json` in
+`common/resources/collection/catalogue.json`, built into the executables (`common/cmake/embed_file.cmake`); a `catalogue.json` in
 the collection folder adds toys or replaces them by toy type, and games by id. Format:
 
 ```json
@@ -507,7 +507,7 @@ Plus three debug toys, `Shapeshifter_Leg_Template` 1999, `_Body_Template` 2999 a
 ("Template Legacy"), kept out of the catalogue. Toy types and decos are written as the title's enum names
 (`kTfbSpyroTag_ToyType_Character_Zook`, `kTfbSpyroTag_DecoID_Repose2`); the numbers are only in the executable: an
 `igMetaEnum` table (the enum's name, then u32 pointers to its member names, then, 8-aligned, their s32 values), which
-the tool reads from the loaded image `tools/xexdump` writes (`private/swapforce/image.bin`). `kTfbSpyroTag_ToyType`
+the tool reads from the loaded image `tools/recompilers/xexdump` writes (`private/swapforce/image.bin`). `kTfbSpyroTag_ToyType`
 has 159 members (0-32 and 100-115 characters, 200-209 items, 300-304 adventures, 404-430 Legendaries, 505-543 sidekicks,
 `Shapeshifter_Legs_*` 1000-1015, `Shapeshifter_Body_*` 2000-2015, `Character_2013` 3000-3015, items 3200-3204,
 `Expansion_2013` 3300-3303); the disc defines a toy for every named one. `kTfbSpyroTag_DecoID`: Normal 0, Repose1 1,
@@ -580,7 +580,7 @@ Its intro then wants a land vehicle: Toaster Bomber (sky) gets "Incorrect VEHICL
 **The racing villains and their vehicles** (issue #165, 2026-11-25): the game plays them only in Racing, from a trophy
 that captured them (the first area's 0x14, [figures.md](figures.md#superchargers-trophies-alchemy-superchargers-2026-11-25-issue-165));
 alone, a villain is not playable and a villain's vehicle crashes SuperChargers in the Academy (issue #135's crash, seen
-on a Mac too) [V] ([toybox.md](../../../games/superchargers/docs/toybox.md#racing-villains-issue-165)). So they are no
+on a Mac too) [V] ([toybox.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md#racing-villains-issue-165)). So they are no
 toys (`Toy::FromTrophy`): no seat, no Add a figure, no shelf; a racing trophy gets a row per villain, captured or not.
 
 **Spyro's Adventure [Lux] [SSA]: no table in data.** Its accepted toy types are code ([figures.md](figures.md#toys-the-title-recognises));
@@ -624,7 +624,7 @@ that is not a repose. Where the figure keeps each one: [figures.md](figures.md#u
   them back and keeps the field's bits 10-15 (Giants' collection count) and the extra byte's others. A vehicle's are its
   field as it is.
 - **Where the texts come from**: `art::Extract` (part `art::Upgrades`, in `art::All`; `host/art/game_text.cpp`) reads
-  them from the player's disc as the game's manifest says (`games/<id>/art.json`, `"upgrades"`) and writes
+  them from the player's disc as the game's manifest says (`games/*/<id>/art.json`, `"upgrades"`) and writes
   `<data>/<Game>/upgrades.json` once by each `art::UpgradesVersion` (its `"version"`; game text: never shared; delete it to
   read the disc again). Arkeyan Launcher does it
   while it checks the disc; the in-game Toy Box reads the file if it is there. Every language the disc has, by its

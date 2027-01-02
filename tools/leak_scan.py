@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Checks that nothing derived from a disc and no personal information is in the tracked tree (the pre-push hook).
+"""Checks that nothing derived from a disc and no personal information is in the tracked tree, our other
+repositories included (the pre-push hook).
 
     tools/leak_scan.py [--words FILE] [--allow FILE]
     tools/leak_scan.py --self-test
@@ -16,8 +17,10 @@ Exit status 1 on any hit.
 import argparse
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repos  # noqa: E402
 
 FORBIDDEN_DIR = re.compile(r"(^|/)(private|ppc)/")
 FORBIDDEN_EXT = re.compile(r"\.(iso|xex|xbx|xcp|msix|appx|msixbundle|cer|pfx|p12|pem|key|dmp|sky|ppm|bik|xma|wem|bnk)$", re.I)
@@ -33,8 +36,7 @@ HANDLES = ("mflr0", "suolumi")
 
 
 def tracked(root):
-    out = subprocess.run(["git", "-C", root, "ls-files", "-z"], check=True, capture_output=True).stdout
-    for rel in out.decode().split("\0"):
+    for rel in repos.files(root):
         full = os.path.join(root, rel)
         if rel and os.path.isfile(full) and not os.path.islink(full):
             yield rel, full
@@ -126,11 +128,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--words")
     ap.add_argument("--allow")
+    ap.add_argument("--root", help="default: the repository of the current folder")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
     if args.self_test:
         return self_test()
-    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], check=True, capture_output=True, text=True).stdout.strip()
+    root = args.root or repos.git(".", "rev-parse", "--show-toplevel").strip()
     words = args.words or os.path.join(root, "private", "kit_scan_words.txt")
     allow = read_allow(args.allow or os.path.join(root, "private", "leak_scan_allow.txt"))
     problems = scan(root, word_regex(words), allow)

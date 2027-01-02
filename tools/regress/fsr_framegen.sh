@@ -93,7 +93,7 @@ play() {
     esac
     local dir=${EXE_DIR:-$root/build-$game}
     [ $game = ssa ] && dir=${EXE_DIR:-$root/build}
-    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     rm -rf "${R:?}"
     mkdir -p "$R/figures" "$R/save" "$R/data" "$R/shots"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null
@@ -118,7 +118,7 @@ live() {
     local game=$1 secs=$2 press=$3 row=$4
     local R=$root/private/runs/fsr_framegen-$game-live iso=${GIANTS_ISO:-} exe
     local dir=${EXE_DIR:-$root/build-$game}
-    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+    exe="$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
     rm -rf "${R:?}"
     mkdir -p "$R/figures" "$R/save" "$R/data"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null
@@ -182,7 +182,7 @@ for game in "${games[@]}"; do
     case $game in
         ssa) [ -n "${SSA_ISO:-}" ] && play ssa 100 "$ssa_press" ARKEYAN_LEVEL=level_027 ;;
         giants) [ -n "${GIANTS_ISO:-}" ] && { play giants 100 "$(python3 -I "$root/tools/regress/giants_press.py" 100)"
-            live giants 95 "$(python3 -I "$root/tools/regress/giants_press.py" 95)" 7; } ;;
+            live giants 95 "$(python3 -I "$root/tools/regress/giants_press.py" 95)" 10; } ;;
         swapforce) [ -n "${SWAPFORCE_ISO:-}" ] && play swapforce 90 "$swapforce_press" ARKEYAN_PORTAL_PLACE=new:9 ;;
         trapteam) [ -n "${TRAPTEAM_ISO:-}" ] && route trapteam trapteam_chapters TRAPTEAM_ISO ;;
         superchargers) [ -n "${SUPERCHARGERS_ISO:-}" ] && route superchargers superchargers_lobby SUPERCHARGERS_ISO ;;

@@ -2,8 +2,8 @@
 
 > **Purpose:** how does the forge read a Wii disc from the player's RVZ image, and how does it prove the data intact? · **Status:** current (2026-11-23) · **Tags:** none
 
-Code: [`disc/rvz.{h,cpp}`](../../../runtime/disc/rvz.cpp) (the image), [`disc/wii_disc.{h,cpp}`](../../../runtime/disc/wii_disc.cpp)
-(partitions, file system, hash check), [`vfs.cpp`](../../../runtime/vfs.cpp) (`DiscFileSystem::Open` takes an RVZ).
+Code: [`disc/rvz.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/disc/rvz.cpp) (the image), [`disc/wii_disc.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/disc/wii_disc.cpp)
+(partitions, file system, hash check), [`vfs.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/vfs.cpp) (`DiscFileSystem::Open` takes an RVZ).
 Test: `ArkeyanRvzTest`.
 
 ## Why RVZ only

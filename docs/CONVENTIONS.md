@@ -13,10 +13,10 @@ format the same file differently.
 
 Bug finders: `.clang-tidy` (bug checks only, no style). The `tidy` job of `tools/ci/run.sh` runs it on the `.cpp` files
 a branch changes, and a finding fails it. With `--tidy-all` it checks every file and lists the findings by check
-without failing: older code still has some (2026-11-12: `getenv` in `runtime/host/env.h`, unchecked `optional`
+without failing: older code still has some (2026-11-12: `getenv` in `common/host/env.h`, unchecked `optional`
 access in `runtime/host/portal_slots.h`).
 The checks have no translated code: the sources that include `ppc_config.h` (the runtime's, `ArkeyanAchievementsKernelTest`'s,
-`ArkeyanGuestThreadTest`'s) parse with `runtime/tidy/ppc_config.h` instead, which sets no policy and reads the four layout
+`ArkeyanGuestThreadTest`'s) parse with `consoles/xbox360/tidy/ppc_config.h` instead, which sets no policy and reads the four layout
 bounds from the active layout. A new target whose sources include it calls `arkeyan_tidy_standin(<target>)`.
 
 ## Naming
@@ -30,7 +30,7 @@ bounds from the active layout. A new target whose sources include it calls `arke
 | Globals | `g_` + camelCase, only in a `.cpp` unless shared | `g_memory`, `g_physicalHeap` |
 | Constants (`constexpr`) | PascalCase, no prefix | `GuestMemorySize`, `PhysicalWindowsBase` |
 | Guest functions | `sub_XXXXXXXX` only through `GAME_HOOK(Name)` / `GAME_IMP(Name)` | `GAME_HOOK(PresentSwap)` |
-| Guest data addresses | `constexpr uint32_t` in `namespace game`, in `games/<id>/addresses.h` | `game::DeviceGlobal` |
+| Guest data addresses | `constexpr uint32_t` in `namespace game`, in `games/*/<id>/addresses.h` | `game::DeviceGlobal` |
 | Env variables | `ARKEYAN_` + UPPER_SNAKE | `ARKEYAN_DUMP_FRAME` |
 | Files | snake_case | `portal_backends.cpp` |
 
@@ -43,11 +43,13 @@ The Xenia-derived parts already in `runtime/` stay as they are, with their attri
 ## Where code goes
 
 - **`runtime/`**: what every game needs. No game name, no `#ifdef` per game, no guest address.
-- **`engines/<lux|alchemy>/`**: what every game of one engine needs.
-- **`games/<id>/`**: hooks and addresses of one game. A hook that two games need moves to the engine.
+- **`common/`**: what Arkeyan Launcher needs too. It includes nothing else of ours.
+- **`consoles/<console>/`**: one console other than the Xbox 360.
+- **`engines/alchemy/`**, **`games/spyros-adventure/lux/`**: what every game of one engine needs.
+- **`games/*/<id>/`**: hooks and addresses of one game. A hook that two games need moves to the engine.
 - **`runtime/host/`**: the PC side (UI, collection, art, settings). It never reads guest memory directly; it goes
   through the runtime's accessors.
-- A new kernel import goes in `runtime/kernel/import_list.inc`; a game-only import in `imports_<id>.cpp`.
+- A new kernel import goes in `consoles/xbox360/kernel/import_list.inc`; a game-only import in `imports_<id>.cpp`.
 
 ## Guest memory and the recompiled code
 
@@ -56,7 +58,7 @@ The Xenia-derived parts already in `runtime/` stay as they are, with their attri
 - A hook keeps the guest ABI: arguments in `ctx.r3..r10`, return in `ctx.r3`; it calls `GAME_IMP(Name)(ctx, base)`
   for the original, never the `sub_` symbol directly.
 - No host allocation in a per-frame path (draws, swaps, vblank): reuse buffers.
-- Threads: a guest thread blocks only through the kernel's sync objects (`runtime/kernel/sync.cpp`), never a host
+- Threads: a guest thread blocks only through the kernel's sync objects (`consoles/xbox360/kernel/sync.cpp`), never a host
   `sleep_for` in a hook (it breaks the guest's timing).
 
 ## Errors, logs, asserts

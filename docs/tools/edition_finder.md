@@ -28,8 +28,8 @@ languages from its own files):
 
 | Where | What |
 |---|---|
-| `games/<id>/info.cpp` | `GameRelease::imageSha256` (`runtime/host/launcher.h`); the runtime's `CheckGameSource` compares it after the xex hash |
-| `games/<id>/game.txt` | `image_sha256=` (same order as `xex_sha256=`), `releases=` (labels, `;`), `title_id=`; `tools/make_kit.sh` checks them against `info.cpp` |
+| `games/*/<id>/info.cpp` | `GameRelease::imageSha256` (`runtime/host/launcher.h`); the runtime's `CheckGameSource` compares it after the xex hash |
+| `games/*/<id>/game.txt` | `image_sha256=` (same order as `xex_sha256=`), `releases=` (labels, `;`), `title_id=`; `tools/make_kit.sh` checks them against `info.cpp` |
 | Arkeyan-Builder | `IdentifyGame`: xex hash, else title ID and image hash (`FindGameByImage`, `game_config.h`) |
 | Arkeyan Launcher | `src/launcher/launcher.cpp` and `launcher_games.cpp`, the same field and order |
 
@@ -69,28 +69,28 @@ disc alone cannot supply the supported release's hook names. See
 [Can fingerprints be generated during install?](../release/launcher/kits_without_disc.md#can-fingerprints-be-generated-during-install).
 
 `python3 -I tools/editions/from_report.py <report> [--write]` turns a pasted report into the release entry (both
-`info.cpp` files, the `game.txt` lists) and, with addresses, `games/<id>/editions/<media ID>/addresses.h`: the game's
+`info.cpp` files, the `game.txt` lists) and, with addresses, `games/*/<id>/editions/<media ID>/addresses.h`: the game's
 header with that disc's addresses, `// check: likely` on the weaker ones, the missing ones commented out. A build for
 that edition: `-DARKEYAN_EDITION=<media ID>` (`runtime/CMakeLists.txt` puts that folder before the game's).
 Without address matches, the report still supplies edition metadata but cannot supply an edition address header.
 
 **Next step [?]:** the kit ships one prebuilt runtime per game, built with its `addresses.h`; a disc of other code needs
 its own (built with `ARKEYAN_EDITION`), picked by Arkeyan-Builder from the disc's media ID, and its XenonRecomp config's
-addresses (function bounds, switch tables, mid-asm hooks in `games/<id>/config/*.toml`) re-found the same way. Until
+addresses (function bounds, switch tables, mid-asm hooks in `games/*/<id>/config/*.toml`) re-found the same way. Until
 then such a disc stays refused; its report says what we need.
 
 ## 4. Same functions, other data
 SuperChargers' Europe (Fr, Nl) disc (media ID `504D9445`, version 4) and its Europe disc (`74144F53`, version 7) have
 different loaded images, yet the same code layout. A release of that kind gets its own entry (its own xex and image
 hashes) in `info.cpp`, `game.txt` and the launcher's list, and shares the game's config, `addresses.h` and runtime. How
-it was shown, with both discs' images dumped by `tools/xexdump` into `private/`:
+it was shown, with both discs' images dumped by `tools/recompilers/xexdump` into `private/`:
 - `.pdata` is identical and `.text` has the same size; of the 68143 `.text` words that differ, 68142 differ only in
   their 16-bit immediate (references into `.rdata`, which is 0x60 bytes longer), the last one is a load in a function
   no hook touches. Every differing `.data` word is a pointer into `.rdata`, so data addresses do not move.
 - `tools/find_switch_tables.py` gives the same switch tables and functions on both images (equal to the config's).
 - `ArkeyanEditionPrints` on the Europe disc, then `--edition-report` of the Fr/Nl disc with that `fingerprints.txt`:
   42 of 42 addresses found at their own place (`sure`).
-- The constants of `games/<id>/` and `engines/alchemy/` outside `.text` point at the same data.
+- The constants of `games/*/<id>/` and `engines/alchemy/` outside `.text` point at the same data.
 
 `SUPERCHARGERS_ISO=<disc> ArkeyanEditionTest`: either disc is its own release.
 
@@ -103,7 +103,7 @@ data addresses it uses, the hash of how its jump tables start. No instruction, n
 Make ours once per game from a supported disc, `ArkeyanLauncher --edition-file <disc> > private/editions/<game>.map.txt`
 (git-ignored), then `python3 -I tools/editions/from_report.py <the player's file> --ours <our file>`:
 - **the same functions at the same places** (section 4's case): it says the release entry is enough and prints it, or lists
-  the functions whose code or jump table differs, to check against `games/<id>/config/` first;
+  the functions whose code or jump table differs, to check against `games/*/<id>/config/` first;
 - **anything else**: every address of `addresses.h` is looked for on the player's disc (the code only one function has, then
   what matched functions call, then their neighbours; data through the functions that use it) and `--write` makes the
   edition's header. The "Next step" of section 3 still has to be done for such a disc, and a function that really changed is
@@ -122,7 +122,7 @@ its `meta/meta.xml` (`WUP-P-BL6P`: `BL6` is Imaginators, the last letter the reg
 
 **Ask for this version** then saves the product code, the title IDs, the version, and for the game's executable and its update's: size, SHA-256, and the
 CRC-32 of each symbol's name (no name, no code). `python3 -I tools/editions/from_report.py <file>` says which hooks each has and prints what to add to
-`games/<id>/game.txt` and to the launcher's rows. Checked with our own European disc and with a copy under the American product code and another hash: the
+`games/*/<id>/game.txt` and to the launcher's rows. Checked with our own European disc and with a copy under the American product code and another hash: the
 launcher's file, read back by the tool, has the 66 names of that day [V]. No disc of another region was at hand [?].
 
 ## How to verify

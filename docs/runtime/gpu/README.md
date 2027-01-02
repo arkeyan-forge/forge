@@ -11,7 +11,7 @@ Class tags: **[Xbox]** generic, **[XDK]** the linked D3D9LTCG library, **[Lux]**
 PM4 command processor**; hook the functions that emit work, read the state from the device structure plus a mirror of
 the PM4 ring, and translate each draw, resolve, clear and swap to the host through **plume** (Metal, Vulkan, D3D12),
 with shaders translated offline by **XenosRecomp**. The hooks are `PPC_FUNC(GAME_HOOK(Name))`, present only in a game
-whose `games/<id>/addresses.h` defines the name ([architecture/hooks.md](../../architecture/hooks.md)).
+whose `games/*/<id>/addresses.h` defines the name ([architecture/hooks.md](../../architecture/hooks.md)).
 
 ### One draw, end to end [XDK] [SSA] (addresses are SSA's)
 
@@ -33,10 +33,10 @@ written back when a game hook says the CPU is about to read it, `d3d/resolve_wri
 
 | Code | What |
 |---|---|
-| `runtime/d3d/` | The D3D side: `device.{h,cpp}` (device layout, dirty groups), `render.cpp` (draws, resolves, clears, swap), `command_buffers.cpp`, `ring.cpp` (the mirror), `shaders.cpp`, `xenos.cpp` (formats), `null_gpu.cpp` (fences, kick-offs), `bink_display.cpp`, `ultrawide.cpp`, `capture.cpp` |
+| `consoles/xbox360/d3d/` | The D3D side: `device.{h,cpp}` (device layout, dirty groups), `render.cpp` (draws, resolves, clears, swap), `command_buffers.cpp`, `ring.cpp` (the mirror), `shaders.cpp`, `xenos.cpp` (formats), `null_gpu.cpp` (fences, kick-offs), `bink_display.cpp`, `ultrawide.cpp`, `capture.cpp` |
 | `runtime/gpu/` | The host renderer on plume: `gpu.{h,cpp}` (init, textures, present, overlay, readback), `draw.{h,cpp}`, `worker.cpp` (GPU thread), `buffer_cache.*`, `shader_cache.h`, `d3d12_pipeline_cache.cpp`, `d3d12_diagnostics.cpp`, `shaders/` (the present pass), `selftest.cpp` |
 | `thirdparty/plume`, `thirdparty/plume.cmake`, `patches/plume.patch` | plume (MIT) and our patches ([plume_backends.md](plume_backends.md)) |
-| `engines/lux/ultrawide.cpp`, `engines/alchemy/ultrawide.cpp` | each engine's ultrawide hooks ([ultrawide.md](ultrawide.md)) |
+| `games/spyros-adventure/lux/ultrawide.cpp`, `engines/alchemy/ultrawide.cpp` | each engine's ultrawide hooks ([ultrawide.md](ultrawide.md)) |
 | `runtime/d3d/upscale.*`, `runtime/gpu/upscale.*` | temporal upscaling of the scene: AMD FSR 3.1 on every backend (`gpu/fsr/`), [upscaling.md](upscaling.md) |
 
 ## How to test it

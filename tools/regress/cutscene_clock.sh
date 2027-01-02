@@ -12,7 +12,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; fps=${3:-}; name=${4:-}; seconds=${5:-110}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] && [ -n "$fps" ] && [ -n "$name" ] || { sed -n '2,9p' "$0"; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] && [ -n "$fps" ] && [ -n "$name" ] || { sed -n '2,9p' "$0"; exit 2; }
 case $game in
     giants) dir=build-giants; bounds="40 500 150"; extra="ARKEYAN_LEVEL=level_213_tutotial ARKEYAN_PORTAL_PLACE=new:101"
             press=$(awk 'BEGIN { for (t = 4; t <= 26; t += 3.5) printf "%sa:%.1f", (t > 4 ? "," : ""), t }') ;;
@@ -22,7 +22,7 @@ case $game in
             press=$(awk 'BEGIN { for (t = 14; t <= 50; t += 2) printf "%sa:%d", (t > 14 ? "," : ""), t }') ;;
     *) echo "no cutscene defined for $game" >&2; exit 2 ;;
 esac
-exe="$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+exe="$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
 [ -x "$exe" ] || { echo "no game executable: $exe" >&2; exit 2; }
 r=$root/private/regress/cutscene-$name
 rm -rf "${r:?}"; mkdir -p "$r/save" "$r/figures" "$r/snap"

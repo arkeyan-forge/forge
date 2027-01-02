@@ -16,7 +16,7 @@ The game uses no effect bus (`AXRegisterAuxCallback` is only called to remove on
 ramp, and asks for the linear converter everywhere. Its sound goes to the TV, or to the GamePad alone when the player
 plays on it (`CCafeDrcManager::setDrcMode`): never to both.
 
-## On the host (`runtime/wiiu/snd/`)
+## On the host (`consoles/wiiu/snd/`)
 - `mixer.{h,cpp}`: a voice's data (ADPCM with its loop's state, 16-bit, 8-bit), its position, volumes and mix, into the
   six channels of a frame. The voices are mixed at **48 kHz**, not at the console's 32: a movie's samples come out
   untouched. The converter is a 32-tap filter: the games' speech is at 24 kHz, and a simpler one dulls it and adds a

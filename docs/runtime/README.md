@@ -2,7 +2,7 @@
 
 > **Purpose:** what replaces the Xbox 360, and which of the three areas (console, GPU, host) answers my question? · **Status:** current (2026-10-26) · **Tags:** [Xbox] [XDK]
 
-The hand-written runtime (`runtime/`, [its README](../../runtime/README.md)) that runs every game's recompiled code.
+The hand-written runtime (`runtime/`, [its README](https://github.com/arkeyan-forge/runtime/blob/main/README.md)) that runs every game's recompiled code.
 Index of the whole tree: [../README.md](../README.md). How the code is split between runtime, engines and games:
 [architecture/layout.md](../architecture/layout.md).
 

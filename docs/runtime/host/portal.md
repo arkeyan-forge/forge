@@ -2,8 +2,8 @@
 
 > **Purpose:** how does the runtime talk to a real or emulated Portal of Power, which portal does it pick, and how does it notice the game asking for a figure? · **Status:** current (2026-11-11) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce]
 
-Code: `runtime/kernel/portal.cpp` (the xam ordinals), `runtime/host/portal*.cpp` (backends, identity, prompt),
-`games/<id>/<id>_portal_prompt.*` and `games/<id>/adapter.cpp` (each game's prompt reader). The tag on a figure:
+Code: `consoles/xbox360/kernel/portal.cpp` (the xam ordinals), `runtime/host/portal*.cpp` (backends, identity, prompt),
+`games/*/<id>/<id>_portal_prompt.*` and `games/*/<id>/adapter.cpp` (each game's prompt reader). The tag on a figure:
 [figures.md](figures.md). The `--portal-probe` JSON contract: [portal_probe.md](portal_probe.md); `--portal-toys` (no game): [portal_toys.md](portal_toys.md). What the title's
 driver expects: [portal_title_side.md](../../engines/lux/portal_title_side.md). Platform notes:
 [windows.md](../../getting-started/platforms/windows.md) (HID write method),
@@ -95,7 +95,8 @@ Both games [SSA] [Giants]:
 Code: `host/portal_backend.h`, `PortalInit` (`host/portal.cpp`), one file per backend (`portal_emulated.cpp`,
 `portal_hid.cpp`, `portal_usb.cpp`, `portal_async.cpp`). Chosen by `ARKEYAN_PORTAL` (logged as `[portal] mode <m>`); **the
 default is `auto`** (`PortalInit`: `getenv("ARKEYAN_PORTAL")`, else `"auto"`). On UWP the settings set `ARKEYAN_PORTAL`
-(`host/uwp/settings_uwp.cpp`).
+(`host/uwp/settings_uwp.cpp`). The player sees its state and chooses it on the F3 menu's Portal page
+([gamemenu.md](gamemenu.md)).
 
 **At exit** the game sends a real portal `A 00` (deactivate) and waits up to 250 ms for it to go out (`PortalShutdown`,
 `AsyncPortal::Drain`): an Xbox 360 powers its portal off, a computer keeps USB powered, and an active portal keeps
@@ -448,7 +449,7 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
   successful block reply. A portal reset during a read logs how many blocks had arrived when the reset interrupted it.
   The reply time includes the time spent in the backend queue and the wait for the game's next portal poll.
 - **One block command at a time.** A real portal holds one: a second `Q` sent before the first is answered gets the first
-  one's data under its own block number, then its own [V] (a Wii Traptanium portal on Windows). Trap Team then showed "a toy
+  one's data under its own block number, then its own [V] (Wii Traptanium portal, Windows). Trap Team then showed "a toy
   on the portal had a problem", two toys could change places after a reset and a copy could hold a wrong block. So the
   game's `Q` and `W` wait (250 ms at most) for the answer to one of ours, ours wait for the game's, and after a reset the
   toys are identified one after the other.
@@ -505,7 +506,7 @@ portal answered `02 1B`, listed elsewhere as the Xbox 360 one). [V]
   (2026-11-10; it said "unknown" before, which a player read as the cause of the scan loop: it was not). **Swap Force**
   [Alchemy] [SwapForce] [V] has the same driver check, then wants a portal whose first id byte is 2 or more: a Spyro's
   Adventure or Giants portal gets "WRONG PORTAL VERSION. An old Portal of Power is connected to the console" and the
-  game waits there (the code and the runs: [history.md](../../../games/swapforce/docs/history.md), "Figures and the
+  game waits there (the code and the runs: [history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "Figures and the
   portal"). Trap Team is said to want a Traptanium portal [?].
 - **The emulated portal** answers the Xbox 360 portal of the game's own generation (`EmulatedPortalModel`: Spyro's
   Adventure `01 28`, Giants `01 48`, Swap Force `02 03`, later games `02 1B`). `ARKEYAN_PORTAL_MODEL=<id>` (e.g. `0128`, an
@@ -523,26 +524,26 @@ An active emulated portal used to answer every read with a status report. Trap T
 nothing, so that never ended and the main thread starved on the lock the thread holds. `EmulatedPortal::SetStatusInterval` spaces the
 unprompted status reports (8 ms in `host/portal.cpp`; answers to commands are never held back); a title that polls every 12 ms or
 slower gets one per read as before. Test: `ArkeyanPortalTest` ("A status interval"). Other games' runs not repeated yet [?].
-([games/trapteam/docs/boot.md](../../../games/trapteam/docs/boot.md))
+([games/trap-team/trapteam/docs/boot.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/boot.md))
 
 ## The prompt watcher (`[portal] toybox_auto_open`)
 
 When Spyro's Adventure asks for a figure, the Toy Box opens on the right seat by itself. Code: `host/portal_prompt.*`
 (the state machine and the classification), the adapter's `ReadPortalPrompt` (`runtime/game.h`), `host/toybox.cpp`
 (`FollowPrompt`: opens, closes, logs). One reader per game:
-- **SSA** [SSA]: `games/ssa/adapter.cpp` with `games/ssa/ssa_portal_prompt.*` (the addresses below).
-- **Giants** [Giants]: `games/giants/adapter.cpp` with `games/giants/giants_portal_prompt.*` reads the variables of the
+- **SSA** [SSA]: `games/spyros-adventure/ssa/adapter.cpp` with `games/spyros-adventure/ssa/ssa_portal_prompt.*` (the addresses below).
+- **Giants** [Giants]: `games/giants/giants/adapter.cpp` with `engines/alchemy/shared/giants_portal_prompt.*` reads the variables of the
   game script that runs its portal screens ("Portal Control"), found by a scan, no fixed address
-  ([boot.md](../../../games/giants/docs/boot.md), "Portal prompt": `prompt for player 1`, Enter puts the figure,
+  ([boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md), "Portal prompt": `prompt for player 1`, Enter puts the figure,
   `the prompt is gone`).
 
-- **Swap Force** [SwapForce]: `games/swapforce/adapter.cpp` with `games/swapforce/swapforce_portal_prompt.*` reads the
+- **Swap Force** [SwapForce]: `games/swap-force/swapforce/adapter.cpp` with `engines/alchemy/shared/swapforce_portal_prompt.*` reads the
   game's CMagicMoment object (the instance pointer at `0x83131BE0`, its state and player; state 5 or 13 asks that player,
-  16 is a "too many" screen; [history.md](../../../games/swapforce/docs/history.md), "The portal prompt").
-- **SuperChargers** [SuperChargers]: `games/superchargers/adapter.cpp` with `games/superchargers/superchargers_portal_prompt.*`
+  16 is a "too many" screen; [history.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/history.md), "The portal prompt").
+- **SuperChargers** [SuperChargers]: `games/superchargers/superchargers/adapter.cpp` with `games/superchargers/superchargers/superchargers_portal_prompt.*`
   reads the same CMagicMoment object, moved (`0x83764ED0`; state `+0x2C`, reason `+0x168`, player `+0x1FC`). The reason
   VehicleRequired (13) asks for a **vehicle**: the prompt's `vehicle` flag, and the Toy Box opens on the seat `vehicle<N>`
-  instead of `p<N>` ([toybox.md](../../../games/superchargers/docs/toybox.md), "The portal prompt"). `ARKEYAN_TOYBOX_SCRIPT`'s
+  instead of `p<N>` ([toybox.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/toybox.md), "The portal prompt"). `ARKEYAN_TOYBOX_SCRIPT`'s
   `prompt=1v` fakes one.
 
 Later games add theirs the same way. The SSA reader:

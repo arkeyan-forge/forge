@@ -8,7 +8,7 @@ is how tools/regress/coverage_run.py runs it (level, hero, cali, battle, credits
 automatically, `reason` says why (never counted as covered). `cap`: the entry runs (for its faults and frame rate), but
 cannot count as covered even when it plays well, for that reason (a challenge loaded alone, without the game's own
 challenge state). Levels and zones come from the disc's own files (levels\\, level\\*.arc, the zone list of
-zoneinfos.pak); figures from resources/collection/catalogue.json (the game's accept list, by toy type). Prints the count
+zoneinfos.pak); figures from common/resources/collection/catalogue.json (the game's accept list, by toy type). Prints the count
 per area. The output is disc-derived: write it below private/.
 """
 import json

@@ -6,7 +6,7 @@ The title statically links the Xbox 360 **Direct3D 9 with link-time code generat
 code, so **there is no single setter to hook** for most state. Our rule: leave the game's own D3D running (its setters only write
 the device structure, plus the ring), **replace only the functions that emit work** (draws, resolve, clear, swap, command buffers,
 shader creation) and read the state from the device at draw time. Detail: [engine_notes.md](../../engines/lux/engine_notes.md) §4.1-4.7;
-symbols: `games/ssa/config/SSA_symbols.txt`; code: `runtime/d3d/device.h`. Class **[XDK]** for the layout *if the XDK
+symbols: `games/spyros-adventure/ssa/config/SSA_symbols.txt`; code: `consoles/xbox360/d3d/device.h`. Class **[XDK]** for the layout *if the XDK
 build matches*; every address is **[SSA]** (register names follow Xenia's Xenos register table).
 
 **Next game, day 1:** compare the XEX static-library versions. If D3D9LTCG is not 2.0.20500, re-derive every offset from the setters. Find
@@ -59,7 +59,7 @@ Recompiled's `GuestDevice` (GPL: read-only reference) up to ~+0x2780; later fiel
 
 ## Later XDKs: 21076 (Giants) and 21250 (Swap Force) [XDK] [Giants] [SwapForce] [V]
 
-What the runtime reads, per XDK build (the `namespace game` constants of `games/<id>/addresses.h`):
+What the runtime reads, per XDK build (the `namespace game` constants of `games/*/<id>/addresses.h`):
 
 | | 20500 (SSA, D3D9LTCG) | 21076 (Giants, D3D9LTCG) | 21250 (Swap Force, **D3D9**) |
 |---|---|---|---|
@@ -75,8 +75,8 @@ What the runtime reads, per XDK build (the `namespace game` constants of `games/
   `stw r4,0x2FD0(r3)` plus dirty bit 19 of +0x10), so they can be found by shape against SSA's symbols (0.97-1.00) and
   give the offsets directly. The renderer does not hook them: the state is still read at draw time.
 - Found with `tools/xmatch.py` (`.:giants` takes Giants as the reference). Addresses and evidence:
-  [games/giants/docs/boot.md](../../../games/giants/docs/boot.md) "Direct3D",
-  [games/swapforce/docs/boot.md](../../../games/swapforce/docs/boot.md) "Direct3D".
+  [games/giants/giants/docs/boot.md](https://github.com/arkeyan-forge/giants/blob/main/giants/docs/boot.md) "Direct3D",
+  [games/swap-force/swapforce/docs/boot.md](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/boot.md) "Direct3D".
 
 ## Dirty masks
 
@@ -177,7 +177,7 @@ worker `0x822ADDE0`, Swap, Begin/End/RunCommandBuffer, KickOff/BlockOnFence/Inse
 Create{Vertex,Pixel}Shader, `BinkDoFrame`, `Movie_Update` (test aid), and the game's depth-reading CPU job `sub_821404D8`. Plus the two NGL
 "empty frame" guards and the heap-free guard ([lux/ngl_renderer.md](../../engines/lux/ngl_renderer.md)). The engine's direct ring writers
 (`ngl_WriteStencilRefDirect` `0x8213BBB8`, the material state packet `sub_828FCBA8`) are **not hooked any more**: the ring mirror parses what they write
-([ring_mirror.md](ring_mirror.md)). Every hook is a `PPC_FUNC(GAME_HOOK(Name))` that exists only when the game's `games/<id>/addresses.h` defines
+([ring_mirror.md](ring_mirror.md)). Every hook is a `PPC_FUNC(GAME_HOOK(Name))` that exists only when the game's `games/*/<id>/addresses.h` defines
 `GAME_HOOK_Name`: **SSA defines 39 names, Giants 26, 47 distinct** (counted 2026-10-26; the table and the recount
 command: [architecture/hooks.md](../../architecture/hooks.md)). Finding them in a new binary:
 [toolchain/sigmatch.md](../../tools/toolchain/sigmatch.md).

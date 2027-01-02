@@ -18,8 +18,8 @@ BEFORE = {
                     'game=${ARKEYAN_GAME:-${SKY_GAME:-${SSA_GAME:-ssa}}}\n'
                     'cmake -DSKY_TESTS_ONLY=ON -DSSA_WERROR=ON\n',
     "runtime/host/env_test.cpp": 'Check(Get("SKY_LAUNCHER_X"), "SKYLAUNCHER_X");\n',
-    "runtime/host/env.h": 'namespace skyenv { "ARKEYAN_X" then "SKY_X", then "SSA_X" }\n',
-    "games/ssa/docs/history.md": "Run with SKY_LEVEL=level_027.\n",
+    "common/host/env.h": 'namespace skyenv { "ARKEYAN_X" then "SKY_X", then "SSA_X" }\n',
+    "games/spyros-adventure/ssa/docs/history.md": "Run with SKY_LEVEL=level_027.\n",
 }
 
 AFTER = {
@@ -34,8 +34,8 @@ AFTER = {
                     'cmake -DARKEYAN_TESTS_ONLY=ON -DARKEYAN_WERROR=ON\n',
     # A line about the older spellings keeps them.
     "runtime/host/env_test.cpp": BEFORE["runtime/host/env_test.cpp"],
-    "runtime/host/env.h": 'namespace arkeyanenv { "ARKEYAN_X" then "SKY_X", then "SSA_X" }\n',
-    "games/ssa/docs/history.md": BEFORE["games/ssa/docs/history.md"],
+    "common/host/env.h": 'namespace arkeyanenv { "ARKEYAN_X" then "SKY_X", then "SSA_X" }\n',
+    "games/spyros-adventure/ssa/docs/history.md": BEFORE["games/spyros-adventure/ssa/docs/history.md"],
 }
 
 

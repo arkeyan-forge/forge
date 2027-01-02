@@ -67,7 +67,7 @@ Traps work in SuperChargers [1]. Not confirmed: vehicles and traps in Imaginator
 
 All six games have ports. SSA uses Lux; the other five use Alchemy. The shared kernel, D3D, XMA and Bink layers
 serve both engines. Alchemy hooks live in [engines/alchemy/](../engines/alchemy/README.md), with per-game addresses
-and adapters under `games/<id>/`. Re-find addresses and verify archive versions for each binary.
+and adapters under `games/*/<id>/`. Re-find addresses and verify archive versions for each binary.
 Current versions, tested platforms and remaining limits are in the [project README](../../README.md).
 
 ## Prior art (read-only, public)
