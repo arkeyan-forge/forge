@@ -92,8 +92,8 @@ docker run --rm --init --platform linux/amd64 --user "$(id -u):$(id -g)" -v "$PW
     -e KIT_SCAN_USER="$(id -un)" arkeyan-kit-linux-amd64 tools/ci/kits_local.sh windows
 ```
 
-From Git Bash on Windows, put `MSYS_NO_PATHCONV=1` before `docker` and use `$(pwd -W)` for `$PWD`, and check the
-submodules out with LF line endings (`git -c core.autocrlf=false submodule update --init --recursive`):
+From Git Bash on Windows, put `MSYS_NO_PATHCONV=1` before `docker` and use `$(pwd -W)` for `$PWD`. The
+submodules need LF line endings, as `tools/repos.py setup` clones them (a clone made before 0.10.4 may have CRLF):
 `cmake/patches.cmake` cannot apply the patches to CRLF files. For a release kit, mount the local word list too
 (`-v <list>:/kit_scan_words.txt:ro -e KIT_SCAN_WORDS=/kit_scan_words.txt`). The image has no `gh`: `--attach` stays on
 the Mac.

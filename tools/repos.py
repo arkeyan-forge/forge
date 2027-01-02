@@ -46,7 +46,9 @@ def files(root=ROOT, *options):
 
 
 def setup():
-    subprocess.run(["git", "-C", ROOT, "submodule", "update", "--init", "--recursive"], check=True)
+    # Unix line endings on Windows too: the patches do not apply to thirdparty/ otherwise.
+    subprocess.run(["git", "-C", ROOT, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+                    "submodule", "update", "--init", "--recursive"], check=True)
     git(ROOT, "config", "core.hooksPath", "tools/git-hooks")
     git(ROOT, "config", "push.recurseSubmodules", "check")  # never a pin nobody else can fetch
     for name, path in repositories():
