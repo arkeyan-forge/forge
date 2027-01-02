@@ -160,7 +160,7 @@ namespace
             art::PortraitFolder(ToyboxGameId()).string().c_str(), found.partNames ? ", the parts' names read" : "");
     }
 
-    // A player's Skylander seat ("p1", "p2"), -1: none.
+    // The Skylander seat of the game's player ("p1", "p2"), -1: none.
     int OwnSeat(int player)
     {
         const std::vector<toybox::SeatState>& seats = M().seats;
@@ -170,25 +170,25 @@ namespace
         return -1;
     }
 
-    // The take-off shortcut: only this player's Skylander leaves the portal.
-    void TakeOffOwn(int player)
+    // The take-off shortcut: only this user's Skylander leaves the portal.
+    void TakeOffOwn(int user)
     {
-        if (int seat = OwnSeat(player); seat >= 0)
+        if (int seat = OwnSeat(g_owner.PlayerOf(user)); seat >= 0)
             M().TakeOff(seat);
     }
 
-    // A player's first seat: their Toy Box and wheel open on it.
-    int SeatOf(int player) { return std::max(OwnSeat(player), 0); }
+    // A user's first seat: their Toy Box and wheel open on it.
+    int SeatOf(int user) { return std::max(OwnSeat(g_owner.PlayerOf(user)), 0); }
 
-    // `player`: who opened it (0 or 1), -1 when it opened by itself; `seatPlayer`: whose Skylander closes it.
-    void OpenToybox(Screen screen, int seat, int player, int seatPlayer)
+    // `user`: who opened it, -1 when it opened by itself; `seatPlayer`: the game's player whose Skylander closes it.
+    void OpenToybox(Screen screen, int seat, int user, int seatPlayer)
     {
         LoadPortraits();
-        g_owner.player = player; // first: Open picks a seat this player may change
+        g_owner.player = user; // first: Open picks a seat this player may change
         M().Open(screen, seat);
         M().ownSeat = OwnSeat(seatPlayer);
     }
-    void OpenToybox(Screen screen, int seat, int player) { OpenToybox(screen, seat, player, player); }
+    void OpenToybox(Screen screen, int seat, int user) { OpenToybox(screen, seat, user, g_owner.PlayerOf(user)); }
 
     bool KeysDrive() { return g_owner.KeysDrive(M().open); }
 
@@ -891,6 +891,8 @@ void ToyboxInit(SDL_Window* window)
     // ARKEYAN_TOYBOX_REAL_VIEW=1 (test aid): the real portal's read-only seats, from the emulated portal's traffic.
     const char* realView = arkeyanenv::Get("ARKEYAN_TOYBOX_REAL_VIEW");
     M().localPlayers = game::Current().LocalPlayers != nullptr ? game::Current().LocalPlayers() : 2;
+    M().playerOfSlot = game::Current().PlayerOfSlot;
+    M().swapInTurn = game::Current().swapInTurn;
     M().Init(!PortalIsEmulated() || (realView != nullptr && *realView != '\0'));
     g_enabled = true;
     LoadScript();
@@ -1292,7 +1294,8 @@ static void FollowPrompt(toybox::Model& model)
     // A figure the Toy Box just put on, not read yet: the game's prompt for its seat is the swap's removal report.
     auto held = [&](size_t i) {
         const toybox::SeatState& s = model.seats[i];
-        return !s.physical && !s.path.empty() && toybox::retake::Holds(s.waiting, s.retakes);
+        return model.Swapping(int(i)) ||
+               (!s.physical && !s.path.empty() && toybox::retake::Holds(s.waiting, s.retakes));
     };
     auto openOn = [&](int seat) {
         // Left alone when the player has it open already.
@@ -1674,6 +1677,10 @@ void ToyboxOpenForKeyboardPlayer()
 void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1, bool pad2, bool pad3)
 {
     g_owner.Devices(keyboardUser, firstPadUser, pad0, pad1, pad2, pad3);
+    // Online, the seats are the computers' (netplay::SeatAllowed), whichever pad started the game.
+    const auto playerOfUser = netplay::Enabled() ? nullptr : game::Current().PlayerOfUser;
+    for (int user = 0; user < 4; user++)
+        g_owner.plays[user] = playerOfUser != nullptr ? playerOfUser(user) : user;
 }
 
 bool ToyboxPadDrivesOverlay(int user) { return g_enabled && g_owner.PadDrives(user, M().open); }

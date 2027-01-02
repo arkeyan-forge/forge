@@ -168,6 +168,14 @@ of the script's variables say what is on screen. Public facts: `tsapZ/GiantsReco
 - Run (`ARKEYAN_PORTAL=emulated`, `ARKEYAN_PORTAL_PLACE=` empty, a figure in the collection, the presses `a:20,a:30,...,a:130`,
   `ARKEYAN_TOYBOX_SCRIPT="Return:100,..."`, `ARKEYAN_PORTAL_LOG=1`): `prompt for player 1`, `open`, Enter: `placed`, `P1: Jet-Vac`,
   `the prompt is gone`, `closed`, `the game took Jet-Vac (slot 0, 0.1 s after the change)`.
+- **Which pad plays which player** [V] (2027-01-01): Players 1 and 2 are the order the pads joined in. The script list
+  "player data" (vtable `0x820DF2A8`, found by the same scan) holds a "Player Joined Data" record per player, in order;
+  the record's "controller" is `physical controller 1` to `4`, the pad's user plus one. With only the second pad pressing
+  until the level, then the first one joining: Player 1's is `physical controller 2`, Player 2's `physical controller 1`.
+  Offsets in `giants_portal_prompt.h`; the Toy Box opens on the seat of the player a pad plays (`PlayerOfUser`).
+- **Which figure is whose** [V] (2027-01-01): the record's "loaded data" points to the player's "Portal Loaded Data" (0
+  without a figure), whose "tag" has the figure's first four bytes ("rfid"). With nobody's figure on the portal the first
+  one placed is Player 1's, also when it goes on Player 2's slot; the Toy Box follows it (`PlayerOfSlot`).
 - [?] the player 2 prompt, "too many toys" opening nothing, and a pause-menu false positive were not run; the states for
   them are in tsapZ's measurements.
 

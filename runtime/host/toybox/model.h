@@ -295,6 +295,9 @@ namespace toybox
         const collection::Game* gameInfo = nullptr;
         bool realPortal = false; // read-only seats from the traffic
         int localPlayers = 2; // players on this computer (game::Adapter::LocalPlayers): Players 3 and 4 get seats
+        // The game's player (0 to 3) of a portal slot's figure (game::Adapter::PlayerOfSlot), -1: nobody yet.
+        int (*playerOfSlot)(int slot) = nullptr;
+        bool swapInTurn = false; // game::Adapter::swapInTurn
         bool arriving = false; // the game brings a figure in (game::FigureArriving), set every frame
         int askedSeat = -1; // the seat the game's prompt asks for, -1: none; set every frame
         const Owner* owner = nullptr; // who drives it (toybox.cpp); nullptr: anyone
@@ -574,6 +577,7 @@ namespace toybox
         // --- What the drawing asks ----------------------------------------------------------------------------------
         int SeatOf(const std::string& path) const; // -1 if not on a seat
         bool SeatWritable(int index) const;
+        bool Swapping(int index) const; // the seat's figure waits for its turn (SwapPlayers)
         const collection::Figure* SeatFigure(int index) const; // null if empty or physical
         bool Accepts(const SeatState& s, const collection::Figure& f) const;
         // Why the seat would not take the card (PutOn's refusal, its toast aside); None: it would.
@@ -659,6 +663,9 @@ namespace toybox
         };
         RealToy ReadRealToy(int slot) const;
         void SeatRealToys(); // the real portal's toys on the seats (a real portal, a mixed one)
+        bool PlayersSettled() const; // Players 1 and 2 have in the game what their seats show, nothing included
+        void FollowPlayers(); // each figure on the seat of the player who plays it in the game (playerOfSlot)
+        int m_slotPlayer[PortalSlotCount] = {}; // its last answers: the player (1 to 4), 0: nobody
         void BuildList();
         // `forSeat`: the seat the figure made goes onto (addSeat); `fits`: only the toys it takes.
         void BuildAdd(collection::Element element = collection::Element::Count, int forSeat = -1, bool fits = false);
@@ -723,6 +730,7 @@ namespace toybox
             std::string path;
             bool fromWheel;
             uint64_t since;
+            bool swap = false; // SwapPlayers': until the game's players are as the seats (PlayersSettled)
         };
         std::vector<Held> m_held;
         bool m_releasing = false; // PutOn from ReleaseHeld: not held again

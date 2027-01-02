@@ -358,7 +358,13 @@ namespace toybox
             return false;
         const int player = seats[size_t(index)].seat.player;
         // The launcher's window is not one of the players: only the in-game Toy Box keeps to its driver's seats.
-        return PortalSeatWritable(player) && (!open || m_remote || owner == nullptr || owner->MayChange(player));
+        return PortalSeatWritable(player) &&
+               (!open || m_remote || m_releasing || owner == nullptr || owner->MayChange(player));
+    }
+
+    bool Model::Swapping(int index) const
+    {
+        return std::any_of(m_held.begin(), m_held.end(), [&](const Held& h) { return h.swap && h.seat == index; });
     }
 
     const Figure* Model::SeatFigure(int index) const
@@ -591,6 +597,48 @@ namespace toybox
         }
     }
 
+    bool Model::PlayersSettled() const
+    {
+        return std::all_of(seats.begin(), seats.end(), [&](const SeatState& s) {
+            if (!PlayerSeat(s) || s.seat.player > 2)
+                return true;
+            if (!s.path.empty())
+                return s.slot >= 0 && m_slotPlayer[s.slot] == s.seat.player;
+            return std::find(std::begin(m_slotPlayer), std::end(m_slotPlayer), s.seat.player) == std::end(m_slotPlayer);
+        });
+    }
+
+    void Model::FollowPlayers()
+    {
+        if (playerOfSlot == nullptr)
+            return;
+        for (int slot = 0; slot < PortalSlotCount; slot++)
+        {
+            const int player = playerOfSlot(slot) + 1;
+            if (player != m_slotPlayer[slot] && player > 0)
+                fprintf(stderr, "[toybox] the figure on slot %d is Player %d's\n", slot, player);
+            m_slotPlayer[slot] = player;
+        }
+        // Each exchange settles one player, so as many as there are seats are enough.
+        size_t exchanges = 0;
+        for (size_t i = 0; i < seats.size() && exchanges < seats.size();)
+        {
+            SeatState& s = seats[i];
+            const int player =
+                PlayerSeat(s) && s.slot >= 0 && (s.physical || !s.path.empty()) ? m_slotPlayer[s.slot] : 0;
+            const auto own = std::find_if(seats.begin(), seats.end(),
+                [&](const SeatState& seat) { return PlayerSeat(seat) && seat.seat.player == player; });
+            if (own == seats.end() || &*own == &s)
+            {
+                i++;
+                continue;
+            }
+            std::swap(s, *own);
+            std::swap(s.seat, own->seat);
+            exchanges++;
+        }
+    }
+
     void Model::RefreshSeats(uint64_t now)
     {
         if (netplay::Online())
@@ -647,6 +695,7 @@ namespace toybox
                 s.slot = s.slot2 = -1;
             }
             SeatRealToys();
+            FollowPlayers();
             return;
         }
         // A mixed portal: the real toys are seen again after the virtual figures have their seats.
@@ -732,6 +781,7 @@ namespace toybox
         }
         if (mixed)
             SeatRealToys();
+        FollowPlayers();
         // Did the title read the new figures?
         std::vector<int> retakes;
         for (size_t i = 0; i < seats.size(); i++)
@@ -788,10 +838,16 @@ namespace toybox
         if (m_held.empty())
             return;
         // One at a time: the figure put on now holds the others until the game took it.
-        const Held held = m_held.front();
-        if (!arrival::Release(arrival::Locked(arriving, Unsettled(now)), now - held.since))
+        Held held = m_held.front();
+        const bool locked = held.swap ? !PlayersSettled() : arrival::Locked(arriving, Unsettled(now));
+        if (!arrival::Release(locked, now - held.since))
             return;
         m_held.erase(m_held.begin());
+        // The game gave the swap's first figure to the other player: this one goes to the seat left free.
+        if (held.swap && !seats[held.seat].path.empty())
+            for (size_t i = 0; i < seats.size(); i++)
+                if (PlayerSeat(seats[i]) && seats[i].seat.player <= 2 && seats[i].path.empty())
+                    held.seat = int(i);
         fprintf(stderr, "[toybox] %s: held %.1f s, put on now%s\n", SeatTag(held.seat).c_str(),
             double(now - held.since) / 1e9, arriving ? " (the game still brings a figure in)" : "");
         m_releasing = true;
@@ -1202,8 +1258,12 @@ namespace toybox
             m_refusal = toyboxlink::refusal::Real;
             return false;
         }
+        if (Swapping(a) || Swapping(b))
+            return false;
         std::string pa = seats[a].path, pb = seats[b].path;
-        if (!ReplaceCards({ { a, pb }, { b, pa } }))
+        // Two at once could go to either player: both off, then Player 1's, then Player 2's once the game has it.
+        const bool inTurn = swapInTurn && !pa.empty() && !pb.empty();
+        if (!ReplaceCards({ { a, inTurn ? std::string() : pb }, { b, inTurn ? std::string() : pa } }))
         {
             Toast(L("The figures could not be swapped", "Les figurines n'ont pas pu être échangées"));
             m_refusal = toyboxlink::refusal::Full;
@@ -1218,6 +1278,13 @@ namespace toybox
             seats[seatIndex].retakes = 0;
             seats[seatIndex].waiting = !seats[seatIndex].path.empty();
             seats[seatIndex].late = false;
+        }
+        if (inTurn)
+        {
+            m_held.push_back({ a, pb, false, now, true });
+            m_held.push_back({ b, pa, false, now, true });
+            if (open)
+                Close(); // the open Toy Box pauses the game, which would not see them leave
         }
         Toast(L("Players swapped: ", "Joueurs échangés : ") + SeatTag(a) + L(" and ", " et ") + SeatTag(b));
         if (ListShown())

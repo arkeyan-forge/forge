@@ -13,6 +13,19 @@ namespace toybox
         int firstPad = 0; // the player of the first gamepad
         int player = -1;   // who opened it, -1: it opened by itself
         bool pads[4] = {}; // the player has a gamepad (Players 3 and 4 always their own)
+        // The game's player (0 to 3) each user plays: a game may make Player 1 of the pad that started it
+        // (game::Adapter::PlayerOfUser). Everything else here is a user; only the seats are the game's players.
+        int plays[4] = { 0, 1, 2, 3 };
+
+        int PlayerOf(int user) const { return user >= 0 && user <= 3 ? plays[user] : -1; }
+        // The user who plays the game's player, -1: none.
+        int UserOf(int gamePlayer) const
+        {
+            for (int user = 0; user < 4; user++)
+                if (plays[user] == gamePlayer)
+                    return user;
+            return -1;
+        }
 
         bool PadDrives(int user, bool open) const { return open && (player >= 0 ? player == user : user == firstPad); }
         bool KeysDrive(bool open) const { return open && (player < 0 || player == keyboard); }
@@ -20,15 +33,16 @@ namespace toybox
         // players are on other machines: as when it opens by itself.
         int ForPrompt(int asked, bool online) const
         {
-            return !online && asked >= 0 && asked <= 3 && (pads[asked] || asked == keyboard) ? asked : -1;
+            const int user = UserOf(asked);
+            return !online && user >= 0 && (pads[user] || user == keyboard) ? user : -1;
         }
         // May the player who opened it change the figure on a seat of `seatPlayer` (1 to 4, 0: a shared seat)? Not
         // another player's while that player has a pad or the keyboard: they are playing it. With one player, or when
         // it opened by itself, every seat.
         bool MayChange(int seatPlayer) const
         {
-            const int other = seatPlayer - 1;
-            return player < 0 || other < 0 || other > 3 || other == player || !(pads[other] || other == keyboard);
+            const int other = UserOf(seatPlayer - 1);
+            return player < 0 || other < 0 || other == player || !(pads[other] || other == keyboard);
         }
         // Every frame: the players' devices. A player whose pad went away (unplugged; the other pad may now be the
         // first) no longer drives what they opened: the keyboard and the first gamepad take it, as when it opened by
