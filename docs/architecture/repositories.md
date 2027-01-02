@@ -50,6 +50,15 @@ A change inside one game alone is the same with two pull requests: the game's, t
 pages of two repositories is a full address (`https://github.com/arkeyan-forge/<repository>/blob/main/...`), which
 `tools/check_docs.py` checks in the folders here.
 
+## Issues
+
+- Players report on [Arkeyan Launcher](https://github.com/mflr0/Arkeyan-Launcher/issues), one place for every game.
+- Work on the code is an issue of the [forge](https://github.com/arkeyan-forge/forge/issues), whichever repository holds
+  the code: a label per repository says which. The others have no issues of their own, as a fix often touches two.
+  An issue that comes from a player's report starts with `Launcher issue: mflr0/Arkeyan-Launcher#<n>`.
+- The forge's pull request says `Closes #12`, so the issue closes when everything is merged. In another repository, write
+  `Part of arkeyan-forge/forge#12`, never `Closes`: it merges first.
+
 ## Releases
 
 Only the forge is tagged: its pins say which commit of each repository a release holds. `tools/ci/game_versions.py`

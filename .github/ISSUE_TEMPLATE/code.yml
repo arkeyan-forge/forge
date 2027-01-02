@@ -1,0 +1,57 @@
+name: Work on the ports' code
+description: A cause found in the code, a change you propose. For players' reports, use Arkeyan Launcher.
+body:
+  - type: dropdown
+    id: repository
+    attributes:
+      label: Repository
+      description: Where the code is (docs/architecture/repositories.md). Issues of every repository live here.
+      multiple: true
+      options:
+        - forge (build, tools, docs)
+        - common
+        - recompilers
+        - runtime
+        - runtime-xbox360
+        - runtime-wii
+        - runtime-wiiu
+        - runtime-3ds
+        - runtime-mobile
+        - alchemy
+        - builder
+        - spyros-adventure
+        - giants
+        - swap-force
+        - trap-team
+        - superchargers
+        - racing
+        - imaginators
+        - battlegrounds
+        - cloud-patrol
+        - lost-islands
+        - Not known
+    validations:
+      required: true
+  - type: input
+    id: launcher
+    attributes:
+      label: Launcher issue
+      description: The players' report it comes from, if there is one.
+      placeholder: mflr0/Arkeyan-Launcher#123
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What happens, in which game, on which system. Never paste game data, and remove names and folders from a log.
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: Cause
+      description: The code path (file and line), confirmed or suspected.
+  - type: textarea
+    id: fix
+    attributes:
+      label: Fix
+      description: The change you propose, and the test that fails before it.
