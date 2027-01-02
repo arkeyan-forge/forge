@@ -729,7 +729,7 @@ namespace toybox
         {
         case look::Page::ToyBox:
             if (screen != Screen::Home)
-                Open(Screen::Home, seat);
+                Open(Screen::Home, -1);
             break;
         case look::Page::Achievements:
             achievementRows = ToyboxAchievements();

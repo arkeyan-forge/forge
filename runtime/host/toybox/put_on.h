@@ -3,6 +3,7 @@
 // Whether a seat takes a card (Model::PutOn): one rule for the refusal toast and for the seats a drag greys out, so the
 // two never disagree. Plain C++, so a test can drive it (ArkeyanToyboxPutOnTest).
 #include <span>
+#include <vector>
 
 namespace toybox::puton
 {
@@ -45,6 +46,18 @@ namespace toybox::puton
                 return Refusal::WrongSeat;
         }
         return Refusal::None;
+    }
+
+    // The seat a new figure is offered: `first` when it takes it, else the first that does, -1: none. `takes`: by seat
+    // index, whether the seat takes the toy and is the driver's to change.
+    inline int OfferedSeat(int first, const std::vector<bool>& takes)
+    {
+        if (first >= 0 && first < int(takes.size()) && takes[size_t(first)])
+            return first;
+        for (size_t i = 0; i < takes.size(); i++)
+            if (takes[i])
+                return int(i);
+        return -1;
     }
 
     // A figure put on the seat of the player who opened the Toy Box (`ownSeat`, -1: none) closes it, and the game paused

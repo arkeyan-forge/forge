@@ -275,7 +275,15 @@ int main()
     CHECK(Nearest({}, 10) == -1);
 
     // LB / RB: the seat before or after, never round the end (no jump from Player 1 to the last seat).
-    CHECK(SeatStep(0, -1, 5) == 0 && SeatStep(4, 1, 5) == 4 && SeatStep(2, 1, 5) == 3 && SeatStep(2, -1, 5) == 1);
+    const std::vector<bool> all(5, true);
+    CHECK(
+        SeatStep(0, -1, all) == 0 && SeatStep(4, 1, all) == 4 && SeatStep(2, 1, all) == 3 && SeatStep(2, -1, all) == 1);
+    // Four players, Player 2 opened it: the others' seats are passed over, both ways; none further, it stays.
+    const std::vector<bool> second = { false, true, false, false, true };
+    CHECK(SeatStep(1, 1, second) == 4 && SeatStep(4, -1, second) == 1);
+    CHECK(SeatStep(1, -1, second) == 1 && SeatStep(4, 1, second) == 4);
+    const std::vector<bool> alone = { false, false, true, false };
+    CHECK(SeatStep(2, 1, alone) == 2 && SeatStep(2, -1, alone) == 2);
 
     // The seats' rows. The page's 976 px less a 140 px button column; a 46 px picture leaves a seat's text 82 px less.
     {
@@ -314,6 +322,19 @@ int main()
         CHECK(Move(two.rows, spans, 0, toybox::nav::Move::Up) == -1); // the first row: leaves
         CHECK(Move(two.rows, spans, 3, toybox::nav::Move::Down) == -1); // the last row: on to the shelf
         CHECK(Move(one.rows, spans, 1, toybox::nav::Move::Down) == -1); // one row: as before
+
+        // Player 2 opened it: Player 1's seat and Vehicle 1 are locked, the moves pass over them.
+        const std::vector<bool> mayTwo = { false, true, true, true, true, false, true };
+        CHECK(Move(two.rows, spans, 1, toybox::nav::Move::Right, mayTwo) == 6); // over Vehicle 1
+        CHECK(Move(two.rows, spans, 6, toybox::nav::Move::Left, mayTwo) == 1);
+        CHECK(Move(two.rows, spans, 1, toybox::nav::Move::Left, mayTwo) == -1); // only Player 1 before: the rail
+        CHECK(Move(two.rows, spans, 2, toybox::nav::Move::Up, mayTwo) == 1); // Player 1 above: the nearest allowed
+        const std::vector<bool> first = { true, false, false, false, false, false, false };
+        CHECK(Move(two.rows, spans, 0, toybox::nav::Move::Right, first) == -1); // all locked but one: the buttons
+        CHECK(Move(two.rows, spans, 0, toybox::nav::Move::Down, first) == -1); // and the shelf
+        const std::vector<bool> item = { false, false, true, false, false, false, false };
+        CHECK(Move(two.rows, spans, 2, toybox::nav::Move::Right, item) == 2); // the mayTwo row's end: stays
+        CHECK(Move(two.rows, spans, 2, toybox::nav::Move::Up, item) == -1);
     }
 
     printf(g_failures == 0 ? "PASS\n" : "FAIL\n");

@@ -160,25 +160,15 @@ namespace
             art::PortraitFolder(ToyboxGameId()).string().c_str(), found.partNames ? ", the parts' names read" : "");
     }
 
-    // The Skylander seat of the game's player ("p1", "p2"), -1: none.
-    int OwnSeat(int player)
-    {
-        const std::vector<toybox::SeatState>& seats = M().seats;
-        for (size_t i = 0; player >= 0 && i < seats.size(); i++)
-            if (seats[i].seat.player == player + 1 && seats[i].seat.id.starts_with('p'))
-                return int(i);
-        return -1;
-    }
-
     // The take-off shortcut: only this user's Skylander leaves the portal.
     void TakeOffOwn(int user)
     {
-        if (int seat = OwnSeat(g_owner.PlayerOf(user)); seat >= 0)
+        if (int seat = M().OwnSeat(g_owner.PlayerOf(user)); seat >= 0)
             M().TakeOff(seat);
     }
 
     // A user's first seat: their Toy Box and wheel open on it.
-    int SeatOf(int user) { return std::max(OwnSeat(g_owner.PlayerOf(user)), 0); }
+    int SeatOf(int user) { return std::max(M().OwnSeat(g_owner.PlayerOf(user)), 0); }
 
     // `user`: who opened it, -1 when it opened by itself; `seatPlayer`: the game's player whose Skylander closes it.
     void OpenToybox(Screen screen, int seat, int user, int seatPlayer)
@@ -186,7 +176,7 @@ namespace
         LoadPortraits();
         g_owner.player = user; // first: Open picks a seat this player may change
         M().Open(screen, seat);
-        M().ownSeat = OwnSeat(seatPlayer);
+        M().ownSeat = M().OwnSeat(seatPlayer);
     }
     void OpenToybox(Screen screen, int seat, int user) { OpenToybox(screen, seat, user, g_owner.PlayerOf(user)); }
 

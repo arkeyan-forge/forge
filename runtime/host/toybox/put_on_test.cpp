@@ -43,6 +43,14 @@ int main()
     CHECK(!Closes(false, 0, 0));
     CHECK(!Closes(true, 0, -1));
 
+    // The seat a new figure is offered: seats are Player 1 to 4, magic item. Player 3 of four opened it.
+    CHECK(OfferedSeat(2, { false, false, true, false, false }) == 2);
+    // Player 2 of two, a magic item: not their seat, the first that takes it.
+    CHECK(OfferedSeat(1, { false, false, true }) == 2);
+    // No seat the opener may change takes it: no question.
+    CHECK(OfferedSeat(1, { false, false, false }) == -1);
+    CHECK(OfferedSeat(-1, { true, true }) == 0 && OfferedSeat(5, { false, true }) == 1);
+
     // A swapper: either half refuses it, the first refusal found wins.
     const Half swapperBottomBusy[] = { fits, { true, true, true } };
     CHECK(Check(false, true, false, swapperBottomBusy) == Refusal::Busy);

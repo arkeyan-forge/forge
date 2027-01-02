@@ -212,7 +212,7 @@ namespace toybox
         fromMenu = false;
         railFocus = false;
         ownSeat = -1;
-        seat = std::clamp(seatIndex, 0, int(seats.size()) - 1);
+        seat = std::clamp(seatIndex < 0 ? OpenerSeat() : seatIndex, 0, int(seats.size()) - 1);
         if (!SeatWritable(seat))
             for (size_t index = 0; index < seats.size(); ++index)
                 if (SeatWritable(int(index)))
@@ -365,6 +365,36 @@ namespace toybox
     bool Model::Swapping(int index) const
     {
         return std::any_of(m_held.begin(), m_held.end(), [&](const Held& h) { return h.swap && h.seat == index; });
+    }
+
+    std::vector<bool> Model::WritableSeats() const
+    {
+        std::vector<bool> writable;
+        for (size_t i = 0; i < seats.size(); i++)
+            writable.push_back(SeatWritable(int(i)));
+        return writable;
+    }
+
+    int Model::OwnSeat(int player) const
+    {
+        for (size_t i = 0; player >= 0 && i < seats.size(); i++)
+            if (seats[i].seat.player == player + 1 && seats[i].seat.id.starts_with('p'))
+                return int(i);
+        return -1;
+    }
+
+    int Model::OpenerSeat() const
+    {
+        if (!open || m_remote || owner == nullptr || owner->player < 0)
+            return -1;
+        const int own = OwnSeat(owner->PlayerOf(owner->player));
+        if (SeatWritable(own))
+            return own;
+        // Online, this computer's player may be another of the session's.
+        for (size_t i = 0; i < seats.size(); i++)
+            if (SeatWritable(int(i)) && seats[i].seat.id.starts_with('p'))
+                return int(i);
+        return -1;
     }
 
     const Figure* Model::SeatFigure(int index) const
@@ -2292,7 +2322,7 @@ namespace toybox
             case Command::Down: HomeStep(1, false); break;
             case Command::PreviousSection:
             case Command::NextSection:
-                FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, int(seats.size())));
+                FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, WritableSeats()));
                 break;
             case Command::Left: FocusRail(); break;
             case Command::Accept: CreateStarter(); break;
@@ -2345,12 +2375,16 @@ namespace toybox
         std::vector<std::vector<int>> rows = seatRows;
         if (rows.empty())
             rows = seat_rows::Rows(std::vector<bool>(seats.size(), true), false);
-        auto seatMove = [&](nav::Move move) { return seat_rows::Move(rows, seatSpans, column, move); };
+        const std::vector<bool> writable = WritableSeats();
+        auto seatMove = [&](nav::Move move) { return seat_rows::Move(rows, seatSpans, column, move, writable); };
         switch (command)
         {
         case Command::Left:
         {
-            int next = onButtons ? (rows.front().empty() ? -1 : rows.front().back()) : seatMove(nav::Move::Left);
+            int next = onButtons ? -1 : seatMove(nav::Move::Left);
+            for (size_t i = 0; onButtons && i < rows.front().size(); i++)
+                if (writable[size_t(rows.front()[i])])
+                    next = rows.front()[i]; // the row's last seat
             if (next >= 0)
                 FocusColumnRow(next);
             else
@@ -2366,9 +2400,13 @@ namespace toybox
             break;
         case Command::PreviousSection:
         case Command::NextSection:
-            FocusColumnRow(nav::SeatStep(
-                std::min(column, int(seats.size()) - 1), command == Command::NextSection ? 1 : -1, int(seats.size())));
+        {
+            const int next = nav::SeatStep(
+                std::min(column, int(seats.size()) - 1), command == Command::NextSection ? 1 : -1, writable);
+            if (writable[size_t(next)])
+                FocusColumnRow(next);
             break;
+        }
         case Command::Up:
             if (onButtons && column > int(seats.size()))
                 column--;
@@ -2438,7 +2476,7 @@ namespace toybox
         case Command::Down: HomeStep(1, false); break;
         case Command::PreviousSection:
         case Command::NextSection:
-            FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, int(seats.size())));
+            FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, WritableSeats()));
             break;
         case Command::Accept:
             if (barColumn == 0)
@@ -2485,7 +2523,7 @@ namespace toybox
             if (wheelList)
                 JumpSection(grid, command == Command::NextSection ? 1 : -1);
             else
-                FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, int(seats.size())));
+                FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, WritableSeats()));
             break;
         case Command::Accept:
             if (cell == nullptr)
@@ -2505,6 +2543,7 @@ namespace toybox
             if (cell->kind == Cell::Kind::Add)
             {
                 BuildAdd(cell->element);
+                addFromList = true;
                 screen = Screen::Add;
                 break;
             }
@@ -3798,6 +3837,18 @@ namespace toybox
         return stats_rows::Rows(shape);
     }
 
+    std::vector<std::string> Model::PlayerNames(const std::string& base) const
+    {
+        const int own = OpenerSeat();
+        std::vector<std::string> names;
+        for (int player : own >= 0 ? std::vector<int>{ seats[size_t(own)].seat.player } : std::vector<int>{ 1, 2 })
+        {
+            const std::string number = std::to_string(player);
+            names.push_back(French() ? base + " du Joueur " + number : "Player " + number + "'s " + base);
+        }
+        return names;
+    }
+
     // Edit → the name in the lists (collection::SetLabel: the collection's, not the toy's).
     void Model::OpenRename(int index, Screen back)
     {
@@ -3807,8 +3858,9 @@ namespace toybox
         entry.title = L("NAME IN THE LISTS", "NOM DANS LES LISTES");
         entry.text = f.label;
         std::string base = f.toy != nullptr ? Catalogue::Get().Describe(f.toy, f.variant).name : FigureName(f);
-        entry.suggestions = { base, base + " 2", L("Player 1's ", "") + base + L("", " du Joueur 1"),
-            L("Player 2's ", "") + base + L("", " du Joueur 2") };
+        entry.suggestions = { base, base + " 2" };
+        for (const std::string& suggestion : PlayerNames(base))
+            entry.suggestions.push_back(suggestion);
         std::string nickname = figures::NicknameUtf8(f.stats);
         if (!nickname.empty())
             entry.suggestions.insert(entry.suggestions.begin() + 1, nickname);
@@ -4487,6 +4539,7 @@ namespace toybox
     void Model::BuildAdd(Element element, int forSeat, bool fits)
     {
         addSeat = forSeat;
+        addFromList = false;
         addFits = fits && forSeat >= 0 && forSeat < int(seats.size());
         std::vector<AddGroup> groups = AddGroups(game, addFits ? &seats[forSeat].seat : nullptr);
         // A seat none of the game's toys fit (a catalogue gap): every toy, rather than an empty list.
@@ -4701,8 +4754,9 @@ namespace toybox
         entry.purpose = NameEntry::Purpose::NewFigure;
         entry.title = std::string(L("NAME THIS FIGURE", "NOMME CETTE FIGURINE"));
         entry.text = {};
-        entry.suggestions = { base, L("Player 1's ", "") + base + L("", " du Joueur 1"),
-            L("Player 2's ", "") + base + L("", " du Joueur 2"), L("(no name)", "(sans nom)") };
+        entry.suggestions = PlayerNames(base);
+        entry.suggestions.insert(entry.suggestions.begin(), base);
+        entry.suggestions.push_back(L("(no name)", "(sans nom)"));
         if (owned > 0)
             entry.suggestions.insert(entry.suggestions.begin() + 1, base + " " + std::to_string(owned + 1));
         entry.done = [this, path, base](bool keep, const std::string& text) {
@@ -4731,13 +4785,12 @@ namespace toybox
                 }
                 return;
             }
-            // Offer the seat it fits: the focused one, else the first that takes it.
-            int target = Accepts(seats[seat], figures[index]) ? seat : -1;
-            for (size_t i = 0; target < 0 && i < seats.size(); i++)
-            {
-                if (Accepts(seats[i], figures[index]))
-                    target = int(i);
-            }
+            // Offer the seat it fits: the opener's own (from the list, the one it is for), else the first that takes it.
+            std::vector<bool> takes = WritableSeats();
+            for (size_t i = 0; i < seats.size(); i++)
+                takes[i] = takes[i] && Accepts(seats[i], figures[index]);
+            const int own = addFromList ? -1 : OpenerSeat();
+            const int target = puton::OfferedSeat(own >= 0 ? own : seat, takes);
             if (target < 0 || !Catalogue::Get().Accepts(game, figures[index].type))
                 return;
             Ask({ FigureName(figures[index]), {},
@@ -5246,7 +5299,11 @@ namespace toybox
 
     void Model::WheelSeat(int step)
     {
-        int next = (wheel.seat + step + int(seats.size())) % int(seats.size());
+        const int count = int(seats.size());
+        int next = wheel.seat;
+        do
+            next = (next + step + count) % count;
+        while (next != wheel.seat && !SeatWritable(next));
         OpenWheel(next);
     }
 

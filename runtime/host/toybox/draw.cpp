@@ -2170,8 +2170,14 @@ namespace toybox
         // Delete; not a real toy) or, empty, chooses for it. A drop area too; a virtual figure on it can be dragged.
         void SeatHit(Model& model, int index, ImVec2 a, ImVec2 b)
         {
+            if (!model.SeatWritable(index))
+            {
+                AddHit(a, b, [] {}); // another player's: nothing, not even the page's right click (Back)
+                g_hits.back().hover = false;
+                return;
+            }
             const SeatState& seat = model.seats[size_t(index)];
-            const bool takeOff = model.SeatWritable(index) && !model.realPortal && !seat.physical && !seat.path.empty();
+            const bool takeOff = !model.realPortal && !seat.physical && !seat.path.empty();
             AddHit(
                 a, b, [&model, index] { model.FocusColumnRow(index); },
                 [&model, index] {
@@ -2187,15 +2193,14 @@ namespace toybox
                 g_hits.back().dragPath = seat.path;
                 g_hits.back().dragSeat = index;
             }
-            if (model.SeatWritable(index))
-                g_drops.push_back({ a, b, index, look::Radius::Card, {} });
+            g_drops.push_back({ a, b, index, look::Radius::Card, {} });
         }
 
         // A seat's pointer areas: the card, and over it an empty seat's + (its picture), which opens Add a figure for it.
         void SeatHits(Model& model, int index, ImVec2 a, ImVec2 b, ImVec2 picture, float pictureSize)
         {
             SeatHit(model, index, a, b);
-            if (!model.OpenSeat(index))
+            if (!model.OpenSeat(index) || !model.SeatWritable(index))
                 return;
             const float r = pictureSize / 2;
             AddHit(

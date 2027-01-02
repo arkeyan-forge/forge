@@ -101,6 +101,56 @@ bool PortalLogEnabled() { return false; }
 int PortalOnlineSlot(int, int) { return -1; }
 bool LoadFigure(const std::string&, FigureData&) { return false; }
 
+// Four players, each with a pad or the keyboard, and `user` (0 to 3) opened it (`crossed`: the second pad started the
+// game and plays Player 1): the focus passes over the others' seats
+// on its way to Add, and the figure made there is offered to them, under their name.
+static void AddAs(int user, bool crossed)
+{
+    using toybox::Command;
+    toybox::Owner owner;
+    owner.player = user;
+    if (crossed)
+        std::swap(owner.plays[0], owner.plays[1]);
+    const int player = owner.PlayerOf(user);
+    owner.pads[1] = owner.pads[2] = owner.pads[3] = true;
+    toybox::Model model;
+    model.owner = &owner;
+    model.game = "ssa";
+    model.localPlayers = 4;
+    model.Init(false);
+    CHECK(model.seats.size() == 6); // four players, magic item, adventure
+    model.Open(toybox::Screen::Home, -1);
+    CHECK(model.seat == player);
+    model.homeRow = toybox::Model::Row::Seats;
+    for (int moves = 0; moves < 8 && model.column < int(model.seats.size()); moves++)
+    {
+        CHECK(model.SeatWritable(model.column));
+        model.Run(Command::Right);
+    }
+    CHECK(model.column == int(model.seats.size()));
+    model.Run(Command::Accept);
+    CHECK(model.screen == toybox::Screen::Add);
+    model.Run(Command::Accept); // its versions
+    model.Run(Command::Accept); // made
+    CHECK(model.screen == toybox::Screen::Name);
+    const std::string number = std::to_string(player + 1);
+    int named = 0;
+    for (const std::string& suggestion : model.name.suggestions)
+        named += suggestion.starts_with("Player ") ? 1 : 0;
+    CHECK(named == 1);
+    model.Run(Command::Accept);
+    CHECK(!model.dialogs.empty() && model.dialogs.back().buttons[0] == "Put it on Player " + number + " now");
+    // The wheel and LB/RB pass over them too, back to the opener's.
+    model.dialogs.clear();
+    model.OpenWheel(player);
+    for (int step = 0; step < 3; step++)
+    {
+        CHECK(model.SeatWritable(model.wheel.seat));
+        model.WheelSeat(1);
+    }
+    CHECK(model.wheel.seat == player);
+}
+
 // SDL_setenv_unsafe sets only the Win32 environment on Windows, which getenv does not read.
 static void SetVariable(const char* name, const std::string& value)
 {
@@ -212,6 +262,24 @@ int main()
         model.seats[2].physical = true; // a real toy the game has not read
         CHECK(figure.toy != nullptr &&
               model.ToysForReport() == figure.toy->name + " (p1) + an unknown toy (p2, real portal)");
+    }
+
+    for (int user = 0; user < 4; user++)
+    {
+        AddAs(user, false);
+        AddAs(user, true);
+    }
+    // Every seat free (one player, on the second pad that started the game): still the seat they play.
+    {
+        toybox::Owner owner;
+        owner.player = owner.keyboard = 1;
+        std::swap(owner.plays[0], owner.plays[1]);
+        toybox::Model model;
+        model.owner = &owner;
+        model.game = "ssa";
+        model.Init(false);
+        model.Open(toybox::Screen::Home, -1);
+        CHECK(model.SeatWritable(0) && model.SeatWritable(1) && model.seat == 0);
     }
 
     // The game gives the figure of the second slot to Player 1: the seats hold what each player plays.

@@ -585,7 +585,13 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   mouse to the game, and a keyboard's menu leaves the pad to it.
 - **Each player's seats are their own** while the other player has a pad or the keyboard (`Owner::MayChange`): the
   driver cannot pick, drag, take off or replace the other player's figure ("Player 1 is playing it"), nor swap the
-  players; that seat shows LOCKED. With one player, when it opened by itself, and from the launcher's window, every seat.
+  players; that seat shows LOCKED, and the pad, LB/RB (the wheel's too) and the pointer pass over it. With one player,
+  when it opened by itself, and from the launcher's window, every seat.
+- **The Add button offers the opener's own seat** ("Put it on Player 2 now", `Model::OpenerSeat`), whatever seat was
+  crossed on the way; a toy that seat does not take (a trap, a vehicle), the first seat that takes it and that the opener
+  may change; none, no question (`puton::OfferedSeat`). An Add card in the list offers the seat the list is for. The
+  names suggested are the opener's only ("Player 2's ..."), Player 1's and Player 2's when it opened by itself. The Toy
+  Box reached from the F3 menu opens on the opener's seat too.
 - **Opened by the game** for a player's figure: that player drives it when they have a pad or the keyboard. Online,
   without either, or for a real toy's question: the keyboard and the first gamepad, as with one player.
 - **Button pictures**: the second gamepad's while it drives it (`glyphs::SetMenuPad`); the game's own keep the last
