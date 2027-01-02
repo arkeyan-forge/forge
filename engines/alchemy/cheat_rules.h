@@ -27,11 +27,14 @@ namespace alchemy
 
     inline bool FillGold(uint32_t stat, uint32_t goldStat) { return stat == goldStat; }
 
-    // The XP and gold multiplier: a gain (a positive add) of the XP or the gold stat, times `factor`.
-    inline double Multiplied(
-        uint32_t stat, uint32_t mode, double amount, uint32_t xpStat, uint32_t goldStat, uint32_t factor)
+    // The XP and gold multiplier: a gain (a positive add) of the XP or the gold stat, times its factor (0: no
+    // gain).
+    inline double Multiplied(uint32_t stat, uint32_t mode, double amount, uint32_t xpStat, uint32_t goldStat,
+        uint32_t xpFactor, uint32_t goldFactor)
     {
-        return (stat == xpStat || stat == goldStat) && mode == StatAdd && amount > 0 ? amount * factor : amount;
+        if ((stat != xpStat && stat != goldStat) || mode != StatAdd || amount <= 0)
+            return amount;
+        return amount * (stat == xpStat ? xpFactor : goldFactor);
     }
 
     // Revive: the portal's Load step sends a Skylander put back to "Dead" when Swap Force's character is neither kept
@@ -69,7 +72,7 @@ namespace alchemy
                 m_expRead = true;
         }
 
-        Write Written(Name name, uint32_t record, int32_t old, int32_t value, uint32_t factor)
+        Write Written(Name name, uint32_t record, int32_t old, int32_t value, uint32_t xpFactor, uint32_t goldFactor)
         {
             Write write{ value };
             const bool expRead = m_expRead;
@@ -78,7 +81,7 @@ namespace alchemy
             if (name == Name::Amount)
             {
                 if (expRead && value > 0)
-                    write.value = Times(value, factor);
+                    write.value = Times(value, xpFactor);
                 m_amountRecord = record;
                 m_amount = write.value;
                 m_sinceAmount = 0;
@@ -86,7 +89,7 @@ namespace alchemy
             else if (name == Name::LootCollected && m_sinceAmount <= MaxWritesToTally && m_amount > 0 &&
                      int64_t(value) - old == m_amount)
             {
-                write.amount = Times(m_amount, factor);
+                write.amount = Times(m_amount, goldFactor);
                 write.amountRecord = m_amountRecord;
                 write.value = int32_t(std::min<int64_t>(int64_t(old) + write.amount, INT32_MAX));
                 m_amountRecord = 0;

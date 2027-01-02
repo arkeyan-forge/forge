@@ -962,8 +962,10 @@ void gamemenu::LogMoment(const std::string& toys)
                        ", on the portal: " + (toys.empty() ? "nothing" : toys) + ", FPS limit " +
                        std::to_string(now.fpsLimit) + ", scale " +
                        (now.scale == 0 ? "auto" : std::to_string(now.scale)) + ", cheats " + cheats::Format(now.cheats);
-    if (now.cheatMultiplier > 1)
-        text += ", XP and gold x" + std::to_string(now.cheatMultiplier);
+    if (now.cheatXp != 1)
+        text += ", XP x" + std::to_string(now.cheatXp);
+    if (now.cheatGold != 1)
+        text += ", gold x" + std::to_string(now.cheatGold);
     if (now.nightmareFromStart)
         text += ", nightmare from the start";
     if (now.upscaler != 0)

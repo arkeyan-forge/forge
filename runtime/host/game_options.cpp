@@ -103,16 +103,18 @@ namespace gameoptions
             fprintf(stderr, "[cheats] on: %s (%s)\n", cheats::Format(settings.cheats).c_str(),
                 (settings.cheats & cheats::Gold) != 0 ? "the figures keep the gold" : "the saves are not changed");
         }
-        if (settings.cheatMultiplier != 1 && (adapter.cheats & cheats::Multiplier) == 0)
+        if ((settings.cheatXp != 1 || settings.cheatGold != 1) && (adapter.cheats & cheats::Multiplier) == 0)
         {
-            fprintf(stderr, "%s has no XP and gold multiplier yet, ignoring it\n", adapter.info.name);
-            settings.cheatMultiplier = 1;
+            fprintf(stderr, "%s has no XP and gold multipliers yet, ignoring them\n", adapter.info.name);
+            settings.cheatXp = settings.cheatGold = 1;
         }
-        cheats::SetMultiplier(settings.cheatMultiplier);
-        if (settings.cheatMultiplier != 1)
+        cheats::SetXpFactor(settings.cheatXp);
+        cheats::SetGoldFactor(settings.cheatGold);
+        if (cheats::GainsChanged())
         {
             recompachievements::Casual("cheats");
-            fprintf(stderr, "[cheats] xp and gold x%u (the figures keep what they earn)\n", settings.cheatMultiplier);
+            fprintf(stderr, "[cheats] xp x%u, gold x%u (the figures keep what they earn)\n", settings.cheatXp,
+                settings.cheatGold);
         }
     }
 }

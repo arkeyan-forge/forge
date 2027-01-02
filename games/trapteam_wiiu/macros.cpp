@@ -80,7 +80,7 @@ WIIU_HOOK(execute__Q2_9tfbScript13OpDefineMacroCFv)
 {
     const uint32_t macro = ctx.r3.u32;
     const std::string_view name = macros::NameOf(macro);
-    if (cheats::Active() != 0 || cheats::ActiveMultiplier() > 1)
+    if (cheats::Active() != 0 || cheats::GainsChanged())
         macros::CheatsCalled(macro, name);
     WIIU_CALL_ORIGINAL(execute__Q2_9tfbScript13OpDefineMacroCFv);
 }

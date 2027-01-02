@@ -120,10 +120,16 @@ bool gamemenu::SetCheat(uint32_t cheat, bool on)
     cheats::Set(g_values.cheats);
     return true;
 }
-bool gamemenu::SetCheatMultiplier(uint32_t factor)
+bool gamemenu::SetCheatXp(uint32_t factor)
 {
-    g_values.cheatMultiplier = factor;
-    cheats::SetMultiplier(factor);
+    g_values.cheatXp = factor;
+    cheats::SetXpFactor(factor);
+    return true;
+}
+bool gamemenu::SetCheatGold(uint32_t factor)
+{
+    g_values.cheatGold = factor;
+    cheats::SetGoldFactor(factor);
     return true;
 }
 bool gamemenu::SetEdgeSmoothing(uint32_t mode)

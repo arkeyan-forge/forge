@@ -15,8 +15,9 @@ namespace
     // (game state, key, player, value f1, how to write it r6): every gain and every purchase.
     void ChangeStat(PPCContext& ctx, uint8_t* base, PPCFunc* change)
     {
-        if (const uint32_t factor = cheats::ActiveMultiplier(); factor != 1)
-            ctx.f1.f64 = alchemy::Multiplied(ctx.r4.u32, ctx.r6.u32, ctx.f1.f64, Experience, CoinCount, factor);
+        if (cheats::GainsChanged())
+            ctx.f1.f64 = alchemy::Multiplied(
+                ctx.r4.u32, ctx.r6.u32, ctx.f1.f64, Experience, CoinCount, cheats::XpFactor(), cheats::GoldFactor());
         if (!cheats::On(cheats::Gold) || !alchemy::FillGold(ctx.r4.u32, CoinCount))
         {
             change(ctx, base);

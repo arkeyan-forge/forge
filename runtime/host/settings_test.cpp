@@ -257,14 +257,26 @@ namespace
         CHECK(cheats::Format(0) == "none");
         std::string unknown;
         CHECK(cheats::Parse(" gold ,x, ,y", &unknown) == cheats::Gold && unknown == "x,y");
-        CheckMember({ "ssa", "cheat_multiplier", "5", "10", "3", "1, 2, 5 or 10", "--cheat-multiplier",
-                        "ARKEYAN_CHEAT_MULTIPLIER", false },
-            &RuntimeSettings::cheatMultiplier, 5u, 10u);
+        CheckMember({ "ssa", "cheat_xp", "5", "0", "3", "0, 1, 2, 5 or 10", "--cheat-xp", "ARKEYAN_CHEAT_XP", false },
+            &RuntimeSettings::cheatXp, 5u, 0u);
+        CheckMember(
+            { "ssa", "cheat_gold", "5", "0", "3", "0, 1, 2, 5 or 10", "--cheat-gold", "ARKEYAN_CHEAT_GOLD", false },
+            &RuntimeSettings::cheatGold, 5u, 0u);
+        // 0.10.3's one setting still sets both; a new key wins over it.
+        for (const auto member : { &RuntimeSettings::cheatXp, &RuntimeSettings::cheatGold })
+            CheckMember({ "ssa", "cheat_multiplier", "5", "10", "3", "0, 1, 2, 5 or 10", "--cheat-multiplier",
+                            "ARKEYAN_CHEAT_MULTIPLIER", false },
+                member, 5u, 10u);
+        const RuntimeSettings mixed =
+            Parse({ { "ssa", { { "cheat_multiplier", "5" }, { "cheat_xp", "0" } } } }, {}, {}).settings;
+        CHECK(mixed.cheatXp == 0 && mixed.cheatGold == 5);
         CHECK(cheats::ParseMultiplier("off") == 1 && cheats::ParseMultiplier("2") == 2 &&
-              cheats::ParseMultiplier("") == 0);
+              cheats::ParseMultiplier("0") == 0 && !cheats::ParseMultiplier(""));
         // Not online: both games must earn the same.
-        CHECK(Parse({}, { { "ARKEYAN_NETPLAY_HOST", "1" }, { "ARKEYAN_CHEAT_MULTIPLIER", "5" } }, {})
-                  .settings.cheatMultiplier == 1);
+        const RuntimeSettings online = Parse(
+            {}, { { "ARKEYAN_NETPLAY_HOST", "1" }, { "ARKEYAN_CHEAT_XP", "0" }, { "ARKEYAN_CHEAT_GOLD", "5" } }, {})
+                                           .settings;
+        CHECK(online.cheatXp == 1 && online.cheatGold == 1);
         CHECK(cheats::Parse("revive") == cheats::Revive &&
               cheats::Format(cheats::Revive | cheats::Gates) == "gates,revive");
         // Revive: a Skylander the portal brings in with no health plays again; one out of health in play is left to the

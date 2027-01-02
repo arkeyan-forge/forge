@@ -75,13 +75,20 @@ namespace
                 Warn(source, "cheats", value, "a list of cheats (gold, invincible, levels, gates, revive)");
         }
 
-        bool CheatMultiplier(const std::string& source, const std::string& value)
+        bool CheatFactor(const std::string& source, const std::string& key, const std::string& value, uint32_t& target)
         {
-            const uint32_t factor = cheats::ParseMultiplier(value);
-            if (factor == 0)
-                return Warn(source, "cheat_multiplier", value, "1, 2, 5 or 10");
-            s.cheatMultiplier = factor;
+            const std::optional<uint32_t> factor = cheats::ParseMultiplier(value);
+            if (!factor)
+                return Warn(source, key, value, "0, 1, 2, 5 or 10");
+            target = *factor;
             return true;
+        }
+
+        // The one setting for both, up to 0.10.3.
+        void CheatMultiplier(const std::string& source, const std::string& value)
+        {
+            if (CheatFactor(source, "cheat_multiplier", value, s.cheatXp))
+                s.cheatGold = s.cheatXp;
         }
 
         bool Scale(const std::string& source, const std::string& value)
@@ -509,6 +516,10 @@ namespace
             set.Cheats(file, it->second);
         if (auto it = game.find("cheat_multiplier"); it != game.end())
             set.CheatMultiplier(file, it->second);
+        if (auto it = game.find("cheat_xp"); it != game.end())
+            set.CheatFactor(file, "cheat_xp", it->second, s.cheatXp);
+        if (auto it = game.find("cheat_gold"); it != game.end())
+            set.CheatFactor(file, "cheat_gold", it->second, s.cheatGold);
         if (auto it = game.find("hd_textures"); it != game.end())
             set.Bool(file, "hd_textures", it->second, s.hdTextures);
     }
@@ -552,6 +563,10 @@ namespace
             set.Cheats("ARKEYAN_CHEATS", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_CHEAT_MULTIPLIER", getEnv))
             set.CheatMultiplier("ARKEYAN_CHEAT_MULTIPLIER", value);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_CHEAT_XP", getEnv))
+            set.CheatFactor("ARKEYAN_CHEAT_XP", "cheat_xp", value, s.cheatXp);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_CHEAT_GOLD", getEnv))
+            set.CheatFactor("ARKEYAN_CHEAT_GOLD", "cheat_gold", value, s.cheatGold);
         if (const char* value = arkeyanenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
             set.Bool("ARKEYAN_TOYBOX_AUTO_OPEN", "toybox_auto_open", value, s.toyboxAutoOpen);
         if (const char* value = arkeyanenv::Get("ARKEYAN_KEEP_REAL_COPIES", getEnv))
@@ -798,6 +813,18 @@ namespace
                 return false;
             set.CheatMultiplier(cli, value);
         }
+        else if (option == "--cheat-xp")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.CheatFactor(cli, "cheat_xp", value, s.cheatXp);
+        }
+        else if (option == "--cheat-gold")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.CheatFactor(cli, "cheat_gold", value, s.cheatGold);
+        }
         else
             return std::nullopt;
         return true;
@@ -873,7 +900,7 @@ bool ParseSettings(const LauncherConfig& config, const std::string& gameSection,
         settings.nightmareFromStart = false;
         settings.sharePickups = true;
         settings.cheats = 0;
-        settings.cheatMultiplier = 1; // local only: both games must earn the same
+        settings.cheatXp = settings.cheatGold = 1; // local only: both games must earn the same
         settings.skipIntroMovies = false;
         settings.hudEdge = 0; // the panels' matrices are in the checked guest state
     }
@@ -944,7 +971,8 @@ std::string SettingsHelp(const char* program)
         "  --four-players <0|1>        Spyro's Adventure: Players 3 and 4 on this computer (default 0)\n"
         "  --hud-edge <0-100>          Spyro's Adventure: the players' panels toward the screen's corners (default 0)\n"
         "  --cheats <list>             gold, invincible, levels, gates, revive, comma-separated (none: off)\n"
-        "  --cheat-multiplier <n>      XP and gold gains times 1 (off), 2, 5 or 10; not online\n"
+        "  --cheat-xp <n>              XP gains times 0 (none), 1 (off), 2, 5 or 10; not online\n"
+        "  --cheat-gold <n>            the same for the gold (--cheat-multiplier <n>: both)\n"
         "  --list-gamepads             print the connected gamepads and their key, then quit\n"
         "  --portal-probe              look for real portals, print one JSON line per portal, then quit\n"
         "  --portal-toys               read and write a real portal's toys for the launcher (JSON lines), no game\n"
@@ -998,8 +1026,8 @@ std::string DescribeSettings(const RuntimeSettings& s)
            (s.nightmareFromStart ? ", nightmare from the start" : "") + (s.sharePickups ? "" : ", pickups not shared") +
            (s.fourPlayers ? ", four players" : "") + (s.hudEdge != 0 ? fmt::format(", hud edge {}", s.hudEdge) : "") +
            (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") +
-           (s.cheatMultiplier != 1 ? fmt::format(", xp and gold x{}", s.cheatMultiplier) : "") +
-           (s.showFps ? ", fps counter" : "") +
+           (s.cheatXp != 1 ? fmt::format(", xp x{}", s.cheatXp) : "") +
+           (s.cheatGold != 1 ? fmt::format(", gold x{}", s.cheatGold) : "") + (s.showFps ? ", fps counter" : "") +
            (s.debugScreen == 1      ? ", debug screen"
                : s.debugScreen == 2 ? ", debug screen full"
                                     : "") +

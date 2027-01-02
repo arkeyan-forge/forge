@@ -446,7 +446,8 @@ namespace
         CHECK(!OverlayOpen());
         CHECK(gamemenu::SetVolume(40));
         CHECK(!gamemenu::RestartNeeded());
-        CHECK(gamemenu::SetCheatMultiplier(5) && cheats::ActiveMultiplier() == 5);
+        CHECK(gamemenu::SetCheatGold(5) && cheats::GoldFactor() == 5);
+        CHECK(gamemenu::SetCheatXp(0) && cheats::XpFactor() == 0);
         CHECK(!gamemenu::RestartNeeded());
         CHECK(gamemenu::SetVsync(false));
         CHECK(gamemenu::RestartNeeded());
@@ -461,7 +462,8 @@ namespace
         CHECK(!fs::is_empty(scratch / "logs"));
         const std::string saved = Read(scratch / "launcher.ini");
         CHECK(saved.find("debug_screen=2") != std::string::npos);
-        CHECK(saved.find("cheat_multiplier=5") != std::string::npos);
+        CHECK(saved.find("cheat_gold=5") != std::string::npos);
+        CHECK(saved.find("cheat_xp=0") != std::string::npos);
         CHECK(saved.find("[superchargers_wiiu.audio]") != std::string::npos);
         CHECK(saved.find("[superchargers_wiiu.video]") != std::string::npos);
         const gamemenu::ReportResult report = gamemenu::WriteProblemReport();
