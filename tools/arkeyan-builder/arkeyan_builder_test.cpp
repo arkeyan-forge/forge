@@ -4,6 +4,7 @@
 #include "game_icon.h"
 #include <stb_image.h>
 #include "igz_shaders.h"
+#include "game_folder.h"
 #include "sha256.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
@@ -327,13 +328,13 @@ static void TestGames(const fs::path& root)
     std::vector<Game> games;
     for (const std::string id : { "ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators" })
     {
-        auto values = ReadKeyValues(root / "games" / id / "game.txt");
+        auto values = ReadKeyValues(GameFolder(root, id) / "game.txt");
         CHECK(values["id"] == id);
         games.push_back(ReadGame(id, values));
         CHECK(games.back().platform == "xbox360" && games.back().wiiIds.empty());
         CHECK(!games.back().xexSha256.empty());
-        CHECK(fs::exists(root / "games" / id / "config" / games.back().toml));
-        std::ifstream file(root / "games" / id / "info.cpp");
+        CHECK(fs::exists(GameFolder(root, id) / "config" / games.back().toml));
+        std::ifstream file(GameFolder(root, id) / "info.cpp");
         std::string info{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
         // The runtime's name is GameInfo's fourth field, the last but its colour (glow).
         size_t runtime = info.rfind("\"" + games.back().runtime + "\",");
@@ -396,7 +397,7 @@ static void TestUpgrade(const fs::path& root, const fs::path& scratch)
     using namespace arkeyan_builder;
     for (const std::string id : { "ssa", "giants", "swapforce", "trapteam" })
     {
-        const auto game = ReadGame(id, ReadKeyValues(root / "games" / id / "game.txt"));
+        const auto game = ReadGame(id, ReadKeyValues(GameFolder(root, id) / "game.txt"));
         for (const std::string suffix : { "", ".exe", ".app" })
         {
             auto folder = scratch / fs::path(u8"été's games") / id;

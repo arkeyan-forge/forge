@@ -1,5 +1,5 @@
-// "Nightmare from the start" [Alchemy] [SwapForce] [Imaginators] [TrapTeam] (games/swapforce/docs/history.md, "Nightmare
-// difficulty"; games/imaginators/docs/status.md and games/trapteam/docs/status.md, "Nightmare").
+// "Nightmare from the start" [Alchemy] [SwapForce] [Imaginators] [TrapTeam] (games/swap-force/swapforce/docs/history.md, "Nightmare
+// difficulty"; games/imaginators/imaginators/docs/status.md and games/trap-team/trapteam/docs/status.md, "Nightmare").
 //
 // The difficulty menu offers Easy, Medium and Hard always and Nightmare once the story is beaten. Two kinds of lock:
 // - Swap Force, Imaginators: the slot's property "nightmare_difficulty_unlocked", set at the story's end (a script function:

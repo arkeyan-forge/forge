@@ -1,5 +1,5 @@
 // Function fingerprints for the edition finder (docs/tools/edition_finder.md): a disc whose game code differs from every
-// supported release may still hold the same functions at other addresses. Each address of games/<id>/addresses.h is
+// supported release may still hold the same functions at other addresses. Each address of games/*/<id>/addresses.h is
 // described by optional supported-disc references (config/<id>/fingerprints.txt in older kits), searched for in the
 // player's loaded image. Identification and disc acceptance do not require these references.
 // A fingerprint is hashes only, never instruction bytes: FNV-1a over the function's instruction words with the fields a
@@ -55,7 +55,7 @@ namespace arkeyan_builder::fingerprint
     // address per line. Sorted.
     std::vector<uint32_t> FunctionStarts(const std::string& file);
 
-    // The addresses of games/<id>/addresses.h: `#define GAME_HOOK_<Name> sub_XXXXXXXX` and every constexpr whose value is
+    // The addresses of games/*/<id>/addresses.h: `#define GAME_HOOK_<Name> sub_XXXXXXXX` and every constexpr whose value is
     // inside the image (data). Name -> address.
     std::vector<std::pair<std::string, uint32_t>> ReadAddresses(
         const std::string& header, uint32_t base, uint32_t size);

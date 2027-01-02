@@ -4,7 +4,7 @@
 // The right stick's prompts have no letters, and the Wii Remote's and the Classic Controller's are never shown: the game's.
 #include "alchemy/wiiu/nova/prompts.h"
 #include "alchemy/wiiu/engine.h"
-#include "wii/glyphs.h"
+#include "host/atlas_glyphs.h"
 #include "wiiu/guest.h"
 #include "wiiu/surface/surface.h"
 #include <algorithm>

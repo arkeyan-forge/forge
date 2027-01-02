@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
-// "Nightmare from the start" where the lock is a script variable [Alchemy] [TrapTeam] (games/trapteam/docs/status.md,
+// "Nightmare from the start" where the lock is a script variable [Alchemy] [TrapTeam] (games/trap-team/trapteam/docs/status.md,
 // "Nightmare"). The difficulty menu's macros copy the save header's system flag 3 (set when the story is beaten) into
 // their own variable "allow nightmare" and offer the fourth button when it is 1. The script VM resolves a variable
 // through one function (GAME_HOOK_ScriptVariable_Get): giving that variable 1 just before it is read offers Nightmare

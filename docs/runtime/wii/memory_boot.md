@@ -3,7 +3,7 @@
 > **Purpose:** how does the Wii host lay out the guest's memory, load the game and start it, and how far does it get? · **Status:** current (2026-11-24) · **Tags:** [V]
 
 ## The address space
-`wii::MapAddressSpace` (`runtime/wii/memory_map.{h,cpp}`) reserves the whole 32-bit space (guest address A at
+`wii::MapAddressSpace` (`consoles/wii/memory_map.{h,cpp}`) reserves the whole 32-bit space (guest address A at
 base + A, as for the Xbox 360 games) and maps into it, everything else inaccessible:
 
 | Range | What |
@@ -23,18 +23,18 @@ them the reservation is released and each range mapped at its address. Not in th
 rounded out to 64 KB, Windows' granularity.
 
 ## The executable
-`wii::LoadExecutable` (`runtime/wii/executable.{h,cpp}`) copies the sections into memory and clears the zeroed ones,
+`wii::LoadExecutable` (`consoles/wii/executable.{h,cpp}`) copies the sections into memory and clears the zeroed ones,
 from either format, refusing a section outside MEM1 and MEM2, one past the file's end, or an entry outside the code:
 - the **DOL** (`sys/main.dol`, what the console runs): 7 text and 11 data sections (file offsets at 0x00, addresses at
   0x48, sizes at 0x90), the zeroed range at 0xD8/0xDC, the entry at 0xE0. The zeroed range spans the small-data
   sections inside it (`.sdata`, `.sdata2`): only the gaps between them are cleared.
 - an **ELF** (32-bit, big-endian, PowerPC): its `SHF_ALLOC` sections, `SHT_NOBITS` ones cleared.
-SuperChargers Racing's DOL and ELF hold the same sections at the same addresses ([status](../../../games/racing/docs/status.md)):
+SuperChargers Racing's DOL and ELF hold the same sections at the same addresses ([status](https://github.com/arkeyan-forge/racing/blob/main/racing/docs/status.md)):
 the host loads the DOL, the translation reads the ELF for its symbols.
 
 ## The boot information
 What the console's loader leaves in MEM1's first 16 KB before it jumps to the game (`wii::WriteBootInfo`,
-`runtime/wii/boot_info.{h,cpp}`, from the public description of the Wii's low memory): the disc header's first 0x20
+`consoles/wii/boot_info.{h,cpp}`, from the public description of the Wii's low memory): the disc header's first 0x20
 bytes (the ID, the maker, the Wii disc's magic `0x5D1C9EA3`) at `0x80000000`, the loader's mark `0x0D15EA5E` at 0x20,
 MEM1's size (0x28, 0xF0, 0x3100, 0x3104), MEM2's (0x3118, 0x311C) and its arena (`0x90000800`-`0x933E0000`, IOS's IPC
 buffers above it to `0x93400000`), the bus and processor clocks (243 and 729 MHz at 0xF8, 0xFC; the timebase ticks at
@@ -61,10 +61,10 @@ no NAND is created in that case. `ArkeyanWiiLaunchTest` checks these paths and p
 without loading an executable or starting a game.
 
 ## The first boot [V] (2026-11-24)
-`ArkeyanWiiRuntime` (`runtime/wii/main.cpp`; startup paths as above; the NAND holds the console's settings and saves:
+`ArkeyanWiiRuntime` (`consoles/wii/main.cpp`; startup paths as above; the NAND holds the console's settings and saves:
 [ios.md](ios.md); built with `-DARKEYAN_WII_PPC_DIR=private/racing/ppc`, not by default nor in CI) maps the space, loads
 `sys/main.dol`, writes the boot information, fills the function table and calls the entry on a host thread with a 64 MB stack. The operating system's functions it answers
-(`runtime/wii/os.{h,cpp}`, bound to the game's addresses in `games/racing/hooks.cpp`):
+(`consoles/wii/os.{h,cpp}`, bound to the game's addresses in `games/racing/racing/hooks.cpp`):
 - `OSReport`, `OSPanic`, `OSFatal`: log lines, formatted by the Xbox host's guest printf (`kernel/guest_format.cpp`:
   only literal formats reach the host's), its words from r4-r10 and its doubles from f1-f8;
 - `OSDisableInterrupts`, `OSEnableInterrupts`, `OSRestoreInterrupts`: the interrupt switch, which the translation

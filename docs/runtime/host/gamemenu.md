@@ -4,9 +4,9 @@
 
 Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
-`DrawAchievements`, `DrawCommands`, `DrawRail`, `DrawFps`), `toybox.cpp` (F3 and the pad chord), `runtime/thread.cpp` (`PrintGuestLocation`), `runtime/platform/platform_posix.cpp`
+`DrawAchievements`, `DrawCommands`, `DrawRail`, `DrawFps`), `toybox.cpp` (F3 and the pad chord), `consoles/xbox360/thread.cpp` (`PrintGuestLocation`), `runtime/platform/platform_posix.cpp`
 and `platform_win32.cpp` (the fault handlers), `runtime/host/commands.{h,cpp}` (the Commands page on launcher.ini) and each game's
-rows in `games/<id>/adapter.cpp` (`game::Adapter::inputRows`). Arkeyan Launcher's side: its `docs/support.md`, `launcher/game_keys.cpp`.
+rows in `games/*/<id>/adapter.cpp` (`game::Adapter::inputRows`). Arkeyan Launcher's side: its `docs/support.md`, `launcher/game_keys.cpp`.
 Check: `tools/regress/f3menu.sh`, `tools/regress/f3commands.sh`, `ArkeyanCommandsTest`.
 
 ## The menu
@@ -168,7 +168,7 @@ in the grid (it scrolls by rows, `look::GridFirstRow`), the pointer moving onto 
 - **Master volume only.** The runtime mixes the game's audio into one stream before the host (`kernel/audio.cpp` →
   `HostAudioSubmit`); music and effects cannot be told apart, so there is no separate slider.
 - English and French by the game's text language (`toybox::L`).
-- The game's version (`games/<id>/game.txt`) is under the game's name at the panel's top with its console in front, "Arkeyan ·
+- The game's version (`games/*/<id>/game.txt`) is under the game's name at the panel's top with its console in front, "Arkeyan ·
   360-0.9.5" (360, Wii, WiiU or Android; `-o` in a session: [netplay.md](netplay.md)). For the eye only: what is compared or
   sent stays the plain version.
 - Every change is a log line (`[gamemenu] volume = 80`), so a report says what the player did. The settings file is read and
@@ -184,7 +184,7 @@ in the grid (it scrolls by rows, `look::GridFirstRow`), the pointer moving onto 
 ## Commands
 
 One row per action of the game, in Arkeyan Launcher's order and words (its Keyboard tab, `launcher/game_keys.cpp`; the French from its
-`lang/fr.txt`): each game lists its rows in `games/<id>/adapter.cpp` (`game::Adapter::inputRows`: the action, the English and French
+`lang/fr.txt`): each game lists its rows in `games/*/<id>/adapter.cpp` (`game::Adapter::inputRows`: the action, the English and French
 label, the pad button whose job it is). Columns (`menu.cpp` `Column`, `Model::CommandHeaders`; `DrawCommands` lays out as many as
 there are): the action, the **keyboard** key (the letter its place has on the keyboard's layout, the named keys in French when the
 game's text is), the **pad** button (Xbox 360 names; the button or buttons that do the row's job now), the **mouse** button
@@ -265,7 +265,7 @@ The **picture** of that moment goes beside the report, under the same name in `.
 menu, never the desktop (`gpu::RequestPicture`: the next presented image is read back once, saved off the GPU thread, at
 most 1920 wide). The Xbox (UWP) host writes no report, and the Android games that draw themselves have no such picture.
 
-The text is `logtext::Report` (`runtime/host/log_text.cpp`), the same as **Copy game log** here and in Arkeyan Launcher
+The text is `logtext::Report` (`common/host/log_text.cpp`), the same as **Copy game log** here and in Arkeyan Launcher
 ([launcher integration](../../release/launcher/README.md)), each thing said once:
 
 ```text
@@ -296,7 +296,7 @@ case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails 
 name or the host name.
 
 ### The verdict
-**Description** is what the log says of the problem (`runtime/host/log_verdict.cpp`, the same file in the launcher): one
+**Description** is what the log says of the problem (`common/host/log_verdict.cpp`, the same file in the launcher): one
 short technical line, with "(likely)" when it is the known cause of such lines rather than what a line says. **Also**: a
 second problem of another kind. **Reported**: the moment above, with the frame rate over the last 30 s. **Run before**: the
 crash of the run before this one; it comes first when the player reported nothing from the game.
@@ -336,7 +336,7 @@ pc 0x102720fa0 _Z11WaitForFlipj + 164 (...)
   those options still prints them. On a host thread (video, audio, the main loop) it says so.
 - **`[crash] guest function:`** (posix): the recompiled functions on the host stack, innermost first, from the symbol names
   (`sub_XXXXXXXX`, `__imp__sub_XXXXXXXX`, or the C++ mangling of one): `sub_822A95C0` is the guest function at 0x822A95C0 (look it
-  up in `games/<id>/` and the dump). The address always has 8 digits here; a Wii U symbol has 7
+  up in `games/*/<id>/` and the dump). The address always has 8 digits here; a Wii U symbol has 7
   (`sub_2000048` is printed `sub_02000048`), which up to 0.10.3 was never named. "none named on the host stack" means the
   fault is in host code; "unknown (no symbol names...)" means no frame was named at all, an executable without exported
   symbols. On Linux every game's executable is linked with its functions exported for this (`arkeyan_crash_names`,
@@ -414,7 +414,7 @@ scene's size and the counts of their own modules); what those hosts do not count
 **The look** (approved by the owner, 2026-11-06, after Minecraft's F3 screen and Arkeyan Launcher's style): one line per stat on
 its own translucent strip (`15171C`), the key in grey Outfit, the value in white monospace (ImGui's own ProggyClean), grouped
 under headings in Bungee coloured with the running game's glow (Arkeyan Launcher's `StyleOf(game).glow`, `game::Accent()` in each
-`games/<id>/adapter.cpp`, lightened to a 4.5:1 contrast as the launcher does for Trap Team's red); the bottom boxes on
+`games/*/<id>/adapter.cpp`, lightened to a 4.5:1 contrast as the launcher does for Trap Team's red); the bottom boxes on
 `1E1E24`, bar tracks `26262C`, rules `3A3A42`. Left column: FRAME, GUEST, RENDER, AUDIO AND INPUT; right column, right-aligned:
 MACHINE, SESSION. Compact keeps fps, frame time, cap, output, level and game, and OS, CPU, GPU, GPU memory, RAM.
 In a session it adds `online 42 ms  3f  ok` (or `checking` before the first good hash checkpoint).

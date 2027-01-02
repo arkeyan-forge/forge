@@ -1,6 +1,6 @@
 // ARKEYAN_LEVEL=<map> (or a full zone path, zone_name.h) for the games that ask for their next zone by name (SuperChargers, Imaginators; docs/porting/debugging.md):
 // a new game plays its opening, then enters the zone <map>/<map> (Imaginators': 2016/<map>/<map>) instead of the one it asks for first after it
-// (game::ZoneAfterIntro: SuperChargers' intro1/intro1 after the rift tunnel ride; games/superchargers/docs/boot.md "ARKEYAN_LEVEL").
+// (game::ZoneAfterIntro: SuperChargers' intro1/intro1 after the rift tunnel ride; games/superchargers/superchargers/docs/boot.md "ARKEYAN_LEVEL").
 //
 // Zones are named "<area>/<map>" (academy/academy) or longer paths (ui/mainmenubackground/mainmenubackground). The game asks
 // for its next zone by name (game::ZoneRequest), then enters it (game::GAME_HOOK_Zone_Enter): the zone's lookup, its archive
@@ -83,7 +83,7 @@ PPC_FUNC(GAME_HOOK(Zone_Enter))
 }
 
 #ifdef GAME_ZONE_ENTERED
-// The game's own work when a zone is entered, on the game's thread (Imaginators: games/imaginators/chests.cpp).
+// The game's own work when a zone is entered, on the game's thread (Imaginators: games/imaginators/imaginators/chests.cpp).
 void GAME_ZONE_ENTERED(PPCContext& ctx, uint8_t* base, std::string_view zone);
 #endif
 PPC_FUNC_IMPL(GAME_IMP(Zone_Find));

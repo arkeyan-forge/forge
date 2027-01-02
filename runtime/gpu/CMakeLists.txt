@@ -7,7 +7,7 @@ if(APPLE AND NOT ARKEYAN_MACOS_VULKAN)
 endif()
 add_library(ArkeyanRecompGpu STATIC gpu.cpp gx.cpp pica.cpp draw.cpp buffer_cache.cpp worker.cpp frame_stats.cpp upscale.cpp no_gpu.cpp
     metal_shaders.cpp
-    ../host/resident_memory.cpp ../host/art/xenos_texture.cpp ../host/art/etc1.cpp)
+    ../host/resident_memory.cpp ${CMAKE_SOURCE_DIR}/common/host/art/xenos_texture.cpp ${CMAKE_SOURCE_DIR}/common/host/art/etc1.cpp)
 if(ARKEYAN_METAL)
     target_sources(ArkeyanRecompGpu PRIVATE ../platform/metal_device.cpp)
     target_compile_definitions(ArkeyanRecompGpu PUBLIC ARKEYAN_METAL)
@@ -23,12 +23,13 @@ target_link_libraries(ArkeyanRecompGpu PUBLIC plume SDL3::SDL3-static PRIVATE li
 
 # The game's shaders, translated from the player's disc by tools/shaders/build_cache.sh (never committed, like ppc/).
 set(ARKEYAN_SHADER_CACHE_SOURCE ${ARKEYAN_PPC_DIR}/shader_cache.cpp)
-if(ARKEYAN_WIIU_PPC_DIR) # a Wii U game's program (runtime/wiiu/): its own, by ArkeyanLatteRecomp
+if(ARKEYAN_WIIU_PPC_DIR) # a Wii U game's program (consoles/wiiu/): its own, by ArkeyanLatteRecomp
     set(ARKEYAN_SHADER_CACHE_SOURCE ${ARKEYAN_WIIU_PPC_DIR}/shader_cache.cpp)
 endif()
 # The Wii kit renders GX commands and has no Xbox shader-cache library.
 if(EXISTS ${ARKEYAN_SHADER_CACHE_SOURCE} AND NOT (ARKEYAN_KIT_BUILD AND ARKEYAN_WII_PPC_DIR))
     add_library(ArkeyanShaderCache STATIC ${ARKEYAN_SHADER_CACHE_SOURCE})
+    arkeyan_translated_code(ArkeyanShaderCache)
     target_include_directories(ArkeyanShaderCache PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     # As ArkeyanRecompLib's (top CMakeLists.txt): the kit's shader_cache.args stays the same.
     target_compile_definitions(ArkeyanShaderCache PRIVATE ARKEYAN_GAME_ID="${ARKEYAN_GAME}")
@@ -52,7 +53,7 @@ file(MAKE_DIRECTORY ${SHADER_OUT})
 
 # The baseline pipeline list (draw.cpp; how it is made: docs/runtime/gpu/pipeline_cache.md): render states and shader hashes,
 # no game content. Built in, so every platform and package has it.
-# One per game: each game's in games/<game>/pipelines/. A console's program, built with another ARKEYAN_GAME, gives its own.
+# One per game: each game's in games/*/<game>/pipelines/. A console's program, built with another ARKEYAN_GAME, gives its own.
 if(NOT ARKEYAN_PIPELINE_BASELINE)
     set(ARKEYAN_PIPELINE_BASELINE ${ARKEYAN_GAME_DIR}/pipelines/baseline.zst)
 endif()
@@ -174,7 +175,7 @@ if(WIN32)
     set(ARKEYAN_GPU_TEST_PLATFORM ../platform/platform_win32.cpp)
     set_source_files_properties(../platform/platform_win32.cpp PROPERTIES COMPILE_DEFINITIONS _WIN32_WINNT=0x0A00)
 endif()
-add_executable(ArkeyanRecompGpuTest selftest.cpp ../host/collection/datadir.cpp ../write_watch.cpp ${ARKEYAN_GPU_TEST_PLATFORM})
+add_executable(ArkeyanRecompGpuTest selftest.cpp ${CMAKE_SOURCE_DIR}/common/host/collection/datadir.cpp ../write_watch.cpp ${ARKEYAN_GPU_TEST_PLATFORM})
 if(WIN32)
     target_link_libraries(ArkeyanRecompGpuTest PRIVATE winmm)
 endif()

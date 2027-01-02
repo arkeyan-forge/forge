@@ -1,5 +1,5 @@
 // "Press Start" shows a picture of the Start button, like every other prompt [Alchemy] [SwapForce] [SuperChargers]
-// [Imaginators] (games/swapforce/docs/art.md, "Button pictures"; the same section of the other two games' art.md). The
+// [Imaginators] (games/swap-force/swapforce/docs/art.md, "Button pictures"; the same section of the other two games' art.md). The
 // games' in-text buttons are characters of the font's alternate list (the "button" image of proximanova-info / -body),
 // which glyphs::MemoryImage redraws for the device in use; the press-Start prompts (the title's, the online invitation's)
 // spell the button instead, and the font has no Start character.

@@ -4,7 +4,7 @@
 # on the emulated portal, walking, attacking and opening the pause menu. One summary line per level, then every run's
 # pipelines.bin merged with the current baseline.
 # Challenge levels are started alone, without their base mesh and challenge session: some fault or stop, as expected
-# (games/giants/docs/history.md, "Challenge levels in the tour").
+# (games/giants/giants/docs/history.md, "Challenge levels in the tour").
 #
 #   tools/pipelines/tour_giants.sh <Giants .iso> <work dir> [<parallel runs, default 1>] [<level name>...]
 #
@@ -13,7 +13,7 @@
 # effects add render states the first tour did not see.
 # Each run is ~80 s with its own save folder <work dir>/runs/<level>, log and frame times next to
 # it. Writes <work dir>/summary.tsv (level, opened, draws-time builds, faults, last frame s, median fps, max draws) and
-# <work dir>/merged.bin; then: zstd -19 --rm <work dir>/merged.bin -o games/giants/pipelines/baseline.zst
+# <work dir>/merged.bin; then: zstd -19 --rm <work dir>/merged.bin -o games/giants/giants/pipelines/baseline.zst
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -56,6 +56,6 @@ done
 wait
 
 lists=()
-[[ -f "$root/games/giants/pipelines/baseline.zst" ]] && lists+=("$root/games/giants/pipelines/baseline.zst")
+[[ -f "$root/games/giants/giants/pipelines/baseline.zst" ]] && lists+=("$root/games/giants/giants/pipelines/baseline.zst")
 for level in $levels; do [[ -f "$work/runs/$level/save/pipelines.bin" ]] && lists+=("$work/runs/$level/save/pipelines.bin"); done
 python3 -I "$root/tools/pipelines/merge_lists.py" "$work/merged.bin" "${lists[@]}"

@@ -3,7 +3,7 @@
 // The Xbox 360's DXT textures on a GPU that cannot sample BC. Every desktop GPU can; on a phone the block decoder is
 // the chip maker's choice, and many Mali GPUs come without it. The blocks are then decoded as they are uploaded
 // (gpu.cpp), into a format that keeps each channel's place, so the swizzles do not change.
-#include "../host/art/xenos_texture.h"
+#include "host/art/xenos_texture.h"
 #include <plume_render_interface_types.h>
 #include <algorithm>
 #include <cstdint>

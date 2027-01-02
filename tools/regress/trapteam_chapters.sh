@@ -1,5 +1,5 @@
 #!/bin/bash
-# Trap Team 0.1.0 path ([TrapTeam]; games/trapteam/docs/010.md): what a new player meets, launch by launch.
+# Trap Team 0.1.0 path ([TrapTeam]; games/trap-team/trapteam/docs/010.md): what a new player meets, launch by launch.
 #   new       a fresh save, Gusto and an empty Life Trap placed: the logos, "Press A", the autosave notice, the opening
 #             movie fmv1 skipped with Start (A does not skip it), the tutorial (chapter 1) with Gusto in it.
 #   continue  the same collection and save, nothing placed: the figures come back from portal.txt, "Select a save slot",
@@ -10,7 +10,7 @@
 #
 #   TRAPTEAM_ISO=<Trap Team .iso> tools/regress/trapteam_chapters.sh [<run name>]     (about 16 min; build-trapteam/)
 #
-# A chapter's end is not reached: that needs a person's route (games/trapteam/docs/010.md). Each launch goes through
+# A chapter's end is not reached: that needs a person's route (games/trap-team/trapteam/docs/010.md). Each launch goes through
 # ../gamelock.sh when it exists, isolated like every run (docs/getting-started/testing.md): scratch collection, save,
 # data, settings; offscreen video, disk audio; kills only its own pid. Presses go through the Toy Box script on the
 # game's frame clock. Everything is under private/runs/<name>/<phase>; pictures <phase>/tb_*.png. Exit 0: all pass.

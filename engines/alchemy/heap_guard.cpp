@@ -2,7 +2,7 @@
 // each pool as it is now; a free of a block from an earlier pool of the same memory (the level heap is made again at
 // every zone start, and an object from the menus can be released after the race's zone has made it) is dropped
 // instead of merging a stale header into the new pool's free lists, which faulted in sub_82505C10 (an unlink through
-// a null link) as races started from the menus (games/superchargers/docs/status.md). A game whose addresses.h does not
+// a null link) as races started from the menus (games/superchargers/superchargers/docs/status.md). A game whose addresses.h does not
 // name the four functions keeps its allocator as it is.
 #include "game_hooks.h"
 #include "live_blocks.h"

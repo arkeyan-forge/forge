@@ -159,7 +159,7 @@ run_game() {
         ARKEYAN_RENDER_STATS=1 ARKEYAN_FRAME_TIMES="$run_dir/frames.txt" ARKEYAN_AUDIO_DUMP="$run_dir/audio.f32" \
         ARKEYAN_GPU_SNAPSHOT="$run_dir/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM="$snap_from" ARKEYAN_GPU_SNAPSHOT_EVERY=60 \
         ARKEYAN_GUARD_STRICT=$([ -n "$record" ] && echo 0 || echo 1) ARKEYAN_GUARD_ALLOW="$refs/$game/guards.txt" "$@" \
-        nice "$root/$exe_dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")" --vsync 0 --fps-limit 30 --anisotropy 4 "$iso" > "$run_dir/log" 2>&1 &
+        nice "$root/$exe_dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")" --vsync 0 --fps-limit 30 --anisotropy 4 "$iso" > "$run_dir/log" 2>&1 &
     pid=$!
     elapsed=0; run_early=1; first_frame=""
     while kill -0 "$pid" 2>/dev/null; do
@@ -314,7 +314,7 @@ run_giants_level() { exe_dir=build-giants; run_name=giants-level; run_save_from=
 # are ignored). The title is up at ~15 s on a quiet machine and ~40 s at a load average of 100, so the presses run to
 # 50 s; the tutorial level (tutorial_a) plays from ~25 s (quiet) to ~50 s. An SSA figure, Eruptor (toy type 9), is on the
 # portal: the game loads it in the level. 100 s: past the Greeble ships' cutscene, ~58 s into the tutorial, where the game
-# froze until the XMA kicks of multi-context voices were all delivered (games/swapforce/docs/boot.md, "XMA").
+# froze until the XMA kicks of multi-context voices were all delivered (games/swap-force/swapforce/docs/boot.md, "XMA").
 swapforce_seconds=100
 swapforce_press=$(awk 'BEGIN { for (t = 14; t <= 50; t += 2) printf "%sa:%d", (t > 14 ? "," : ""), t }')
 swapper_toybox() { out=$("$root/tools/regress/swapper_toybox.sh" swapper_toybox 2>&1); status=$?; echo "$out" | tail -1; return $status; }
@@ -435,7 +435,7 @@ if [ -z "$only" ] || [ "$only" = swapforce ]; then
             # build scored 20.3-26.9 dB; the title, a menu, a loading screen, a black frame or another level 8-12 dB).
             game_checks swapforce $swapforce_seconds end 30 "${REGRESS_PSNR_SWAPFORCE:-17}" \
                 'open \archives\tutorial_a.pak' 'create save: "SWAPFORCE_0"' 'open \archives\eruptor.pak'
-            # The canyon's lava decals need the polygon offset (games/swapforce/docs/shaders.md): without it patches of
+            # The canyon's lava decals need the polygon offset (games/swap-force/swapforce/docs/shaders.md): without it patches of
             # lava flip from one frame to the next (good build 0.5-0.8 % of the pixels here, without the offset 3.2 %).
             check swapforce "the lava canyon does not shimmer (40 consecutive frames)" analyze shimmer "$run_dir/snap" \
                 "$run_dir/frames.txt" 50 1.5

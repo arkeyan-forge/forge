@@ -1,6 +1,6 @@
 #include "launcher.h"
-#include "env.h"
-#include "collection/datadir.h"
+#include "host/env.h"
+#include "host/collection/datadir.h"
 #include <SDL3/SDL.h>
 
 namespace

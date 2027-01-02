@@ -41,7 +41,7 @@ once whole. `disc::LanguagesVersion` is in each file: another version's are not 
 - **Movies**: each keeps its Wii U picture and gets the language's sound track.
 - **Letters**: the Japanese font has no accents. The other edition's font takes its place, but for the buttons' pictures (`font.signs`): they stay where they
   are, whole rows of them, since the game knows the font by these rows to draw the buttons of the pad in use (`Atlas::rows` in
-  `runtime/wii/glyphs.h`). The kana go. A few texts name a button of the other console: they get the sign the game's own text has.
+  `runtime/host/atlas_glyphs.h`). The kana go. A few texts name a button of the other console: they get the sign the game's own text has.
 - **Names** (`names.json`, for the launcher): the levels' and the awards' names in each language, read through the layers just written. Discord and
   the achievements page use them.
 - **Title**: the Japanese line under the logo is cleared (`title.clear`, rows of the picture).

@@ -1,0 +1,21 @@
+# Game files and anything derived from them: never commit.
+private/
+ppc/
+.DS_Store
+__pycache__/
+*.iso
+*.xex
+*.sky
+*.bin
+*.dmp
+*.msix
+*.appx
+*.cer
+*.pfx
+*.p12
+*.pem
+*.key
+*.log
+pipelines.bin
+portal.txt
+launcher.ini

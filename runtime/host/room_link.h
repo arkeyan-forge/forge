@@ -10,7 +10,7 @@
 //   host | join <code> | leave              toast <text>
 //   ready <0|1> | start | newcode           open        (show the Online page: the room is being set up again)
 //   router <0|1> | cross <0|1>              refused     (then it closes)
-#include "toybox_link.h"
+#include "host/toybox_link.h"
 #include <string>
 #include <string_view>
 

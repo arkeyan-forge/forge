@@ -2,7 +2,7 @@
 
 > **Purpose:** the Wii's texture formats decoded to linear RGBA8, without a GPU or game data · **Status:** current (2026-11-25) · **Tags:** none
 
-[`runtime/wii/gx_texture.h`](../../../runtime/wii/gx_texture.h) exposes `wii::gx::EncodedSize` and `wii::gx::Decode`.
+[`common/wii/gx_texture.h`](https://github.com/arkeyan-forge/common/blob/main/wii/gx_texture.h) exposes `wii::gx::EncodedSize` and `wii::gx::Decode`.
 The decoder reads bytes directly, with big-endian 16-bit words, and writes R, G, B, A bytes in row-major order,
 top row first. It allocates no memory. Source, palette and output buffers must not overlap.
 

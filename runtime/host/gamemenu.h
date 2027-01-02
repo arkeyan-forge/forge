@@ -28,7 +28,7 @@ namespace gamemenu
         bool fpsAutoFallback = true;
         uint32_t debugScreen = 0; // debugscreen::Level: off, compact, full
         bool edgeSmoothingShown = false; // the game has a known FXAA pass; without one the setting does nothing
-        std::string version; // the game's version (games/<id>/game.txt), shown in the menu's corner
+        std::string version; // the game's version (games/*/<id>/game.txt), shown in the menu's corner
         bool reduceMotion = false; // [video] reduce_motion: messages fade in and out without sliding (not a menu row)
         bool portalSound = true;       // [<game>.audio] portal_sound: the trap's voice (host/portal_speaker.h)
         bool portalSoundShown = false; // the game's portal has a speaker (PortalGameHasSpeaker)

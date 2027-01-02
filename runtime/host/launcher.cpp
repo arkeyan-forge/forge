@@ -1,9 +1,9 @@
 #include "launcher.h"
 #include "portable.h"
-#include "env.h"
+#include "host/env.h"
 #include "vfs.h"
-#include "collection/datadir.h"
-#include "collection/game_data.h"
+#include "host/collection/datadir.h"
+#include "host/collection/game_data.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>

@@ -4,7 +4,7 @@
 // (host/collection/portable_pack.h). The game finds that data itself (ResolveGameSource) and keeps its saves and settings in
 // the player's folder, the same ones as the installed game.
 #include "launcher.h"
-#include "collection/portable_pack.h"
+#include "host/collection/portable_pack.h"
 #include <cstdint>
 #include <string>
 #include <string_view>

@@ -34,7 +34,7 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-#include "../host/env.h"
+#include "host/env.h"
 
 #define XXH_INLINE_ALL
 #include <xxhash.h>
@@ -842,7 +842,7 @@ namespace
     // --- Pipeline list --------------------------------------------------------------------------------------------------
     // A pipeline the system's shader cache does not have takes ~20 ms to build on Metal (first run, a changed shader
     // cache, an app bundle with its own cache), more from DXIL on D3D12, and the game asks for ~120 at once when a level
-    // starts. The list is the built-in baseline (games/<game>/pipelines, made by touring the game:
+    // starts. The list is the built-in baseline (games/*/<game>/pipelines, made by touring the game:
     // docs/runtime/gpu/pipeline_cache.md),
     // merged with pipelines.bin, in ARKEYAN_SAVE_DIR or the app's data folder, where every pipeline the game uses that the
     // list lacks is appended. At startup, threads build the listed ones while the intro movies play; every loading screen

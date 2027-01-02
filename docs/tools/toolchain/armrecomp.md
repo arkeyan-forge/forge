@@ -2,14 +2,14 @@
 
 > **Purpose:** how do a game's native Android libraries, or a 3DS program, become C++, and how is the translation checked? · **Status:** current (2026-12-24) · **Tags:** [Android]
 
-`tools/armrecomp/`, our own code, written from ARM's public manuals: the ARMv7-A reference (DDI 0406C), the procedure
+`tools/recompilers/armrecomp/`, our own code, written from ARM's public manuals: the ARMv7-A reference (DDI 0406C), the procedure
 call standard (IHI 0042) and the ELF for ARM supplement (IHI 0044). It is the counterpart of
 [XenonRecomp](xenonrecomp.md) for a game that comes as an `.so` for `armeabi` or `armeabi-v7a`. Its
 output runs on the [Android host](../../runtime/android_guest/README.md).
 
 ```sh
 ninja -C build ArkeyanArmRecomp
-build/tools/armrecomp/ArkeyanArmRecomp <library.so> private/<id>/arm [base address, hexadecimal [library.so...]]
+build/tools/recompilers/armrecomp/ArkeyanArmRecomp <library.so> private/<id>/arm [base address, hexadecimal [library.so...]]
 ```
 A game made of several libraries names the others after the base address, each after the ones it uses: see
 [Several libraries](#several-libraries). A 3DS program: see [A 3DS program](#a-3ds-program).
@@ -44,13 +44,13 @@ goes after the one before it, with 64 KB left for its imported functions, and is
 - A relocatable object (an assembler's `.o`, under any name) is laid out as a linker would make a shared library of it:
   code and constants, then data on a new page, its global symbols exported, `R_ARM_CALL`, `R_ARM_JUMP24` and
   `R_ARM_REL32` applied, each `R_ARM_ABS32` word left to the load. An object may not use a symbol it does not define.
-  It is how the kit gives Mono's ahead-of-time modules ([Cloud Patrol](../../../games/cloudpatrol/README.md)) without
+  It is how the kit gives Mono's ahead-of-time modules ([Cloud Patrol](https://github.com/arkeyan-forge/cloud-patrol/blob/main/cloudpatrol/README.md)) without
   an ARM linker.
 
 ## A 3DS program
 ```sh
 build/ArkeyanRuntime/ArkeyanCtrTest --disc <game.3ds> --code private/3ds/<id>/code.bin --exheader private/3ds/<id>/exheader.bin
-build/tools/armrecomp/ArkeyanArmRecomp --3ds private/3ds/<id>/code.bin private/3ds/<id>/exheader.bin private/3ds/<id>/arm
+build/tools/recompilers/armrecomp/ArkeyanArmRecomp --3ds private/3ds/<id>/code.bin private/3ds/<id>/exheader.bin private/3ds/<id>/arm
 ```
 The decompressed ExeFS `.code` and the extended header ([the 3DS files](../../runtime/3ds/containers.md)). `image.bin`
 is the program as Horizon lays it out: text, read-only data and data from the header's addresses (text at
@@ -234,7 +234,7 @@ after one still runs when its condition fails.
 Add `{ "<assembly>", {}, 0 },` to `arm_samples.inc` (instructions separated by `; `, r13 is not available, a load's base
 register gets a valid address), then, with clang and lld on PATH and an ARM processor or `qemu-arm`:
 ```sh
-python3 -I tools/armrecomp/record_samples.py <scratch folder> qemu-arm -cpu cortex-a9
+python3 -I tools/recompilers/armrecomp/record_samples.py <scratch folder> qemu-arm -cpu cortex-a9
 ```
 The libraries (here the first; the third without `-s`, which keeps its static symbols), with GNU binutils for ARM (its GOT is laid out as Android's toolchain did; lld's is not):
 ```sh

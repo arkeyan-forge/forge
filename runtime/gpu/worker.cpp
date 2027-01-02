@@ -15,7 +15,7 @@
 #include <deque>
 #include <utility>
 #include <thread>
-#include "../host/env.h"
+#include "host/env.h"
 
 using namespace plume;
 

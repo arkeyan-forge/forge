@@ -1,6 +1,6 @@
 // The pointer in the Juice menus (juice_menu.h; docs/runtime/xbox360/input.md, "Juice menus"): the reader on guest
 // memory, the lists found by a scan of the physical heap, and the focus moved by d-pad presses on the controller of the
-// player whose menu it is (host/input.h, PressButtons), as in Giants (games/giants/menus.cpp).
+// player whose menu it is (host/input.h, PressButtons), as in Giants (games/giants/giants/menus.cpp).
 #include "game.h"
 #include "host/input.h"
 #include "host/mouse.h"

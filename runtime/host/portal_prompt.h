@@ -4,7 +4,7 @@
 
 // The game's "place a Skylander on the portal" prompt, read from the running title so the Toy Box can open on the right
 // seat by itself (docs/runtime/host/portal.md). Each game's adapter knows where that game keeps the prompt (game.h:
-// Adapter::ReadPortalPrompt, games/<id>/); the tracker turns what an adapter reads, polled every frame, into "a prompt
+// Adapter::ReadPortalPrompt, games/*/<id>/); the tracker turns what an adapter reads, polled every frame, into "a prompt
 // appeared" and "it went away", once each.
 namespace portalprompt
 {

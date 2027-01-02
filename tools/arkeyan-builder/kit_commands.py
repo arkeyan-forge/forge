@@ -126,7 +126,7 @@ def compile_args(line, includes):
 
 
 simde = os.path.join(root, "thirdparty/XenonRecomp/thirdparty/simde")
-guard = os.path.join(root, "ArkeyanRecompLib/indirect_call_guard.h")
+guard = os.path.join(root, "runtime/indirect_call_guard.h")
 gpu = os.path.join(root, "runtime/gpu")
 
 mapping = "arm_func_mapping.cpp" if arm else "ppc_func_mapping.cpp"
@@ -134,20 +134,20 @@ ppc_target = recomp if wii or wiiu or arm else "ArkeyanRecompLib/libArkeyanRecom
 ppc_line = next(l for l in commands(ppc_target) if mapping in l and " -c " in l)
 includes = {stub: "${PPC}", simde: "${KIT}/include/simde", guard: "${KIT}/include/indirect_call_guard.h"}
 if wii:
-    gather = os.path.join(root, "runtime/wii/gather_pipe.h")
+    gather = os.path.join(root, "consoles/wii/gather_pipe.h")
     includes[gather] = "${KIT}/include/wii/gather_pipe.h"
     os.makedirs(os.path.join(kit, "include", "wii"), exist_ok=True)
     shutil.copyfile(gather, os.path.join(kit, "include", "wii", "gather_pipe.h"))
 if wiiu:
     # The header forced into its files stands beside the guard it includes.
-    forced = os.path.join(root, "runtime/wiiu/loader/translated.h")
+    forced = os.path.join(root, "consoles/wiiu/loader/translated.h")
     includes[forced] = "${KIT}/include/translated.h"
     os.makedirs(os.path.join(kit, "include"), exist_ok=True)
     with open(forced, encoding="utf-8") as source, \
             open(os.path.join(kit, "include", "translated.h"), "w", encoding="utf-8", newline="\n") as copy:
-        copy.write(source.read().replace("../../../ArkeyanRecompLib/", ""))
+        copy.write(source.read().replace("../../../runtime/", ""))
 if arm:
-    context = os.path.join(root, "tools/armrecomp")
+    context = os.path.join(root, "tools/recompilers/armrecomp")
     includes[context] = "${KIT}/include/arm"
     os.makedirs(os.path.join(kit, "include", "arm"), exist_ok=True)
     for header in ("arm_context.h", "arm_lanes.h"):

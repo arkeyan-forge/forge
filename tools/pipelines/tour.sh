@@ -6,7 +6,7 @@
 #   tools/pipelines/tour.sh <disc .iso> <work dir> [<figure folder>] [<parallel runs, default 2>]
 #
 # Each run: ~2 min 10 s, its own save folder <work dir>/runs/<level> (with a copy of the figures), log next to it.
-# Writes <work dir>/merged.bin; then: zstd -19 --rm <work dir>/merged.bin -o games/ssa/pipelines/baseline.zst
+# Writes <work dir>/merged.bin; then: zstd -19 --rm <work dir>/merged.bin -o games/spyros-adventure/ssa/pipelines/baseline.zst
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -58,6 +58,6 @@ done
 wait
 
 lists=()
-[[ -f "$root/games/ssa/pipelines/baseline.zst" ]] && lists+=("$root/games/ssa/pipelines/baseline.zst")
+[[ -f "$root/games/spyros-adventure/ssa/pipelines/baseline.zst" ]] && lists+=("$root/games/spyros-adventure/ssa/pipelines/baseline.zst")
 for level in $levels; do [[ -f "$work/runs/$level/pipelines.bin" ]] && lists+=("$work/runs/$level/pipelines.bin"); done
 python3 -I "$root/tools/pipelines/merge_lists.py" "$work/merged.bin" "${lists[@]}"

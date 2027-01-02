@@ -1,5 +1,5 @@
 // The render thread's wait for its last swap to be shown, a spin on the D3D device's swap counts, made a sleep: Trap
-// Team's (games/trapteam/swap_wait.cpp) for the games after it [Alchemy] [XDK] (docs/runtime/gpu/renderer_threads.md).
+// Team's (games/trap-team/trapteam/swap_wait.cpp) for the games after it [Alchemy] [XDK] (docs/runtime/gpu/renderer_threads.md).
 //
 // The scene's end reads the swaps issued (device +16968) once, then loops reading the swaps shown (+16976, written by
 // D3D's vertical blank callback at a pending swap's blank) until they are equal. The loop is inlined, so the hook is a

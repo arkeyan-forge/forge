@@ -1,6 +1,6 @@
 // Checks "Copy the game data" (game_data.h) and the game's reader of the copy (vfs.h, folder mode) on synthetic files, in a
 // scratch folder. No game data. usage: ArkeyanGameDataTest <scratch dir>
-#include "game_data.h"
+#include "host/collection/game_data.h"
 #include "vfs.h"
 #include <cstdio>
 #include <cstring>

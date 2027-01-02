@@ -11,17 +11,17 @@
 #include <string_view>
 #include <utility>
 
-extern const GameInfo g_gameInfo; // the game's table entry: games/<id>/info.cpp
+extern const GameInfo g_gameInfo; // the game's table entry: games/*/<id>/info.cpp
 
 // What the runtime asks of the game it was built for (-DARKEYAN_GAME=<id>): the small interface every game's adapter
-// implements, games/<id>/adapter.cpp (docs/architecture/hooks.md, class c). Everything else a game needs is a hook
+// implements, games/*/<id>/adapter.cpp (docs/architecture/hooks.md, class c). Everything else a game needs is a hook
 // (game_hooks.h) or a constant in its addresses.h.
 namespace game
 {
     struct Adapter
     {
         // Catalogue id ("ssa"), display name, the releases the disc check accepts, and the executable that runs it
-        // (games/<id>/info.cpp, which has no other dependency so that the launcher test can link it).
+        // (games/*/<id>/info.cpp, which has no other dependency so that the launcher test can link it).
         const GameInfo& info;
 
         // The game's "place a Skylander" prompt, read from its memory every frame (host/portal_prompt.h); nullptr when
@@ -168,7 +168,7 @@ namespace game
         uint32_t cheats = 0;
         // The F3 menu's "Complete this save" (host/complete_save.h): the game's engine completes the slot in play.
         bool completeSave = false;
-        // How many players can play on this computer (Spyro's Adventure: 4 with [ssa] four_players, games/ssa/
+        // How many players can play on this computer (Spyro's Adventure: 4 with [ssa] four_players, games/spyros-adventure/ssa/
         // extra_players.cpp): the Toy Box gives Players 3 and 4 seats like Player 2's. nullptr: two.
         int (*LocalPlayers)() = nullptr;
         // The game plays in an online session: the F3 menu then offers "Play online".
@@ -191,11 +191,11 @@ namespace game
         bool swapInTurn = false;
     };
 
-    // The adapter of the game being built, defined by games/<id>/adapter.cpp.
+    // The adapter of the game being built, defined by games/*/<id>/adapter.cpp.
     const Adapter& Current();
-    // The game's glow colour (0xRRGGBB, Arkeyan Launcher's StyleOf(game).glow): the debug screen's accent (games/<id>/adapter.cpp).
+    // The game's glow colour (0xRRGGBB, Arkeyan Launcher's StyleOf(game).glow): the debug screen's accent (games/*/<id>/adapter.cpp).
     uint32_t Accent();
-    // True while the game brings a figure in, read from its memory every frame (games/<id>/adapter.cpp): the Toy Box
+    // True while the game brings a figure in, read from its memory every frame (games/*/<id>/adapter.cpp): the Toy Box
     // holds a new swap until it ends (docs/runtime/host/toybox_ux.md, "A quick swap the game missed"). Always false for a
     // game whose arrival is not known yet.
     bool FigureArriving();

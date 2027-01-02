@@ -3,7 +3,7 @@
 // The pictures of the prompts that float in the levels (prompts.cpp): textures of ours, white as the prompts' buttons, whose
 // cell glyphs.cpp has redrawn for the device in use.
 #include "host/glyphs.h"
-#include "wii/glyphs.h"
+#include "host/atlas_glyphs.h"
 #include <cstddef>
 #include <cstdint>
 #include <span>

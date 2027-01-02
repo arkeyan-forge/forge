@@ -2,7 +2,7 @@
 // [Xbox] XMA2 packets. Described in docs/runtime/host/game_music.md.
 #include "menu_music.h"
 
-#include "apu/xma_decoder.h"
+#include "xbox360/apu/xma_decoder.h"
 #include "host/art/alchemy_archive.h"
 #include "host/art/unity_assets.h"
 #include "host/collection/json.h"
@@ -80,7 +80,7 @@ namespace music
             return text;
         }
 
-        // The manifest's "music" of `game` (games/<id>/art.json, built in with the pictures' manifests).
+        // The manifest's "music" of `game` (games/*/<id>/art.json, built in with the pictures' manifests).
         collection::Json MusicManifest(std::string_view game)
         {
             collection::Json all;

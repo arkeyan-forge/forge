@@ -139,7 +139,7 @@ namespace hdtex
         if (!art::ReadCafeRows(format, width, height, pixels, rows) ||
             !Wanted({ .format = rows.format, .width = width, .height = height }))
             return false;
-        // The renderer's name: runtime/wiiu/surface/texture_cache.cpp, FindPack.
+        // The renderer's name: consoles/wiiu/surface/texture_cache.cpp, FindPack.
         const uint64_t hash =
             texpack::ContentHash(XenosFormat(rows.format), width, height, rows.data.data(), rows.data.size());
         out = { hash, rows.format, width, height, std::move(rows.data), name };

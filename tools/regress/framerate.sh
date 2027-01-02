@@ -8,7 +8,7 @@
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; fps=${3:-}; seconds=${4:-}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] && [ -n "$fps" ] || { sed -n '2,8p' "$0"; exit 2; }
+[ -f "$("$root/tools/game_dir.sh" $game)/game.txt" ] && [ -f "$iso" ] && [ -n "$fps" ] || { sed -n '2,8p' "$0"; exit 2; }
 case $game in
     ssa) dir=build; seconds=${seconds:-90}; extra="ARKEYAN_LEVEL=level_027 ARKEYAN_CLOCK_STEP=82B62CA4"; skip=60
          press="start:1,start:2,start:3,start:4,start:5,a:6,a:7.5,a:9,a:10.5,a:12,a:13.5,a:15,a:16.5,a:18,a:19.5,a:21,a:22.5,a:24,a:25.5,a:27,b:30,b:32,b:34,b:36,b:38,b:40,b:42,b:44,b:46,b:48,b:50,b:52,b:54,b:56,b:58,b:60" ;;
@@ -19,7 +19,7 @@ case $game in
     *) dir=build-swapforce; seconds=${seconds:-100}; extra="ARKEYAN_PORTAL_PLACE=new:9"; skip=60
          press=$(awk 'BEGIN { for (t = 14; t <= 50; t += 2) printf "%sa:%d", (t > 14 ? "," : ""), t }') ;;
 esac
-exe="$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+exe="$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"
 [ -x "$exe" ] || { echo "no game executable: $exe" >&2; exit 2; }
 r=$root/private/regress/framerate-$game-$fps
 rm -rf "${r:?}"; mkdir -p "$r/save" "$r/figures"

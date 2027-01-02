@@ -1,5 +1,5 @@
 // Bink's async decode thread waits for its next job by polling a mailbox in a loop that makes no kernel call and reads
-// no clock (games/<id>/addresses.h, BinkAsync_Poll; Giants' Bink has no such thread). Online
+// no clock (games/*/<id>/addresses.h, BinkAsync_Poll; Giants' Bink has no such thread). Online
 // (docs/runtime/host/netplay.md, step 0c) one guest thread runs at a time and hands over only at such calls, so that loop
 // kept the baton and the other threads waited for the watchdog, 2 s at a time. A poll that found nothing now yields, at
 // the same point of the guest's run on both computers. Off line nothing changes [Alchemy].

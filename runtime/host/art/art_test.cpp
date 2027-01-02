@@ -30,7 +30,7 @@
 #include <set>
 #include <string>
 #include <vector>
-#include "../env.h"
+#include "host/env.h"
 
 namespace
 {
@@ -694,7 +694,7 @@ namespace
             CHECK(art::Resized({}, 4, 2).rgba.empty());
         }
 
-        // The games' manifests (games/<id>/art.json, built in): a game whose manifest exists is known.
+        // The games' manifests (games/*/<id>/art.json, built in): a game whose manifest exists is known.
         CHECK(art::Known("ssa") && art::Known("giants") && art::Known("swapforce") && art::Known("trapteam") &&
               art::Known("battlegrounds") && art::Known("lostislands") && art::Known("cloudpatrol"));
 
@@ -932,7 +932,7 @@ namespace
     }
 
     // Giants' logo is composed from the title's sprite sheet: the arch, "GIANTS", the 8 element medallions and the TM, on
-    // the dark blue plate (games/giants/docs/art.md). Layout checked against the press logo, by proportions.
+    // the dark blue plate (games/giants/giants/docs/art.md). Layout checked against the press logo, by proportions.
     void TestGiantsLogo(const std::string& path)
     {
         SDL_Surface* loaded = SDL_LoadPNG(path.c_str());
@@ -1193,7 +1193,7 @@ namespace
         int w, h;
         size(art::CachedPath(game, art::Role::Logo), w, h);
         printf("  logo %dx%d", w, h);
-        // [Imaginators] the title screen's, cut along its letters (games/imaginators/docs/art.md).
+        // [Imaginators] the title screen's, cut along its letters (games/imaginators/imaginators/docs/art.md).
         CHECK(imaginators ? (w == 458 && (h == 243 || h == 242)) : (w >= 512 && h >= 200 && w > h));
         // [SwapForce] No picture of the logo on the disc is larger than 872x400: the title screen's lossless 32-bit one
         // (juicestandard_title_00) is the sharpest, the DXT5 copy of it (title_10) the same size.
@@ -1648,7 +1648,7 @@ void TestCtrPkz(const std::filesystem::path& scratch)
     PutLe32(broken, 0x44, uint32_t(tree.size() + 1)); // the ends no longer reach the unpacked size
     CHECK(!art::PkzPicture(broken, "ICON_GameTitle_DA", picture));
 
-    // Through Racing 3DS's manifest (games/racing_3ds/art.json).
+    // Through Racing 3DS's manifest (games/racing/racing_3ds/art.json).
     art::Disc disc{ [&](const std::string& path) -> uint64_t {
                        return path == "Data/FrontScreen.pkz" ? package.size() : 0;
                    },
@@ -1692,7 +1692,7 @@ void TestPkz(const std::filesystem::path& scratch)
     CHECK(!art::PkzPicture(package, "ICON_GameTitle", picture)); // a name's start is not the name
     CHECK(!art::PkzPicture({ package.begin(), package.begin() + 200 }, "ICON_GameTitle_DA", picture)); // no pixels
 
-    // Through the manifest (games/racing/art.json): the logo, and the scenes written into `scratch` (the one present).
+    // Through the manifest (games/racing/racing/art.json): the logo, and the scenes written into `scratch` (the one present).
     std::vector<uint8_t> common(16);
     PutPkzTexture(common, "MENU_LoadingRace_BoneyPit_D", 3, white);
     std::map<std::string, const std::vector<uint8_t>*> files = { { "files/Data/FrontScreen.pkz", &package },

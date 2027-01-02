@@ -3,7 +3,7 @@
 // Where each seat of a game sits on the portal: the one layout the runtime and the launcher both use, so a figure the
 // launcher puts on a seat is the one the game and the Toy Box read on that seat (an online session's slots included).
 
-#include "catalogue.h"
+#include "host/collection/catalogue.h"
 
 #include <algorithm>
 #include <cstddef>

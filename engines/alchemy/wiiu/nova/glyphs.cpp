@@ -1,5 +1,5 @@
-// The button pictures both games have beside their fonts' (games/<id>/glyphs.cpp), redrawn for the device in use
-// (runtime/wii/glyphs.h): the pictures of their own that some screens use, stored upside down, and the prompts of the levels,
+// The button pictures both games have beside their fonts' (games/*/<id>/glyphs.cpp), redrawn for the device in use
+// (runtime/host/atlas_glyphs.h): the pictures of their own that some screens use, stored upside down, and the prompts of the levels,
 // which get textures of ours (prompts.cpp).
 #include "alchemy/wiiu/nova/prompts.h"
 #include <vector>

@@ -2,7 +2,7 @@
 
 > **Purpose:** how does the forge read a 3DS game from the player's decrypted files, and what does it refuse? · **Status:** current (2026-12-24) · **Tags:** none
 
-Code: [`disc/ctr.{h,cpp}`](../../../runtime/disc/ctr.cpp). Test: `ArkeyanCtrTest`. Written from the formats' public
+Code: [`disc/ctr.{h,cpp}`](https://github.com/arkeyan-forge/common/blob/main/disc/ctr.cpp). Test: `ArkeyanCtrTest`. Written from the formats' public
 descriptions (3dbrew) and checked on the five games' decrypted Europe cartridge dumps: `.code` and the extended header
 come out byte for byte as an independent extraction gave them, and the RomFS file counts match.
 

@@ -1,5 +1,5 @@
 // Ultrawide, the Alchemy engine's side (see d3d/ultrawide.h): the size of the 3D scene's targets. The camera's aspect is
-// the game's own (games/giants/adapter.cpp).
+// the game's own (games/giants/giants/adapter.cpp).
 //
 // Found in Giants with a diagnostic build that logs the guest functions storing a value (docs/runtime/gpu/ultrawide.md):
 // - sub_8218ED90 gives the scene's width: the back buffer's (1280), at most 1000; sub_8218EDD8 the height, at most 600.
@@ -10,7 +10,7 @@
 // The scene keeps its pixel count (ultrawide::SceneHeight): wider and less tall, so that it still fits the EDRAM (a
 // 1408x600 scene made the game split it into two tiles, and the left one came out black here). The sizes change only
 // when they are the 16:9 ones and the window is wider than 16:9.
-#include "d3d/ultrawide.h"
+#include "xbox360/d3d/ultrawide.h"
 #include "game_hooks.h"
 #include <atomic>
 #include <cstdio>

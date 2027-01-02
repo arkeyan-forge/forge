@@ -64,7 +64,7 @@ KEPT = {
     "SSA_switch_tables": "Spyro's Adventure's XenonRecomp switch tables",
 }
 # Environment variables: the current name is SKY_<X>; the runtime and the launcher still read SSA_<X> when it is unset
-# (runtime/host/env.h). Kept as old spellings: these, every SSA_LAUNCHER_<X>, and any SSA_<X> on a line that also names
+# (common/host/env.h). Kept as old spellings: these, every SSA_LAUNCHER_<X>, and any SSA_<X> on a line that also names
 # SKY_<X> (a fallback read or its test).
 ENV_NAMES = set("""AUDIO_DUMP COLLECTION D3D_CAPTURE DISPLAY_NAME DUMP_DRAWS DUMP_FRAME FIGURES FRAME_TIMES GPU_BACKEND
     GPU_SNAPSHOT GPU_SNAPSHOT_EVERY GPU_SNAPSHOT_FROM GPU_SNAPSHOT_SECONDS GPU_THREAD LANGUAGE LEVEL LOG LOG_SHADER
@@ -74,7 +74,7 @@ ENV_NAMES = set("""AUDIO_DUMP COLLECTION D3D_CAPTURE DISPLAY_NAME DUMP_DRAWS DUM
     TEMP_DUMPFRAMES X XX YY ZZ WW ENVTEST_A ENVTEST_D""".split())
 
 # The SKY_ environment variables (and CMake options) are ARKEYAN_<X>, SKY_LAUNCHER_<X> and SKYLAUNCHER_<X> are
-# ARKEYAN_LAUNCHER_<X>; runtime/host/env.h still reads the older spellings. A line that also names another spelling of
+# ARKEYAN_LAUNCHER_<X>; common/host/env.h still reads the older spellings. A line that also names another spelling of
 # the same variable (a fallback read or its test) keeps its own.
 SKY_NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=-D)|(?<=\\[nt]))(SKYLANDERS_DATA|SKYLAUNCHER_[A-Z0-9_]*|SKY_[A-Z0-9_]*)(?![A-Za-z0-9])")
 SKY_RENAMED = {"SKYLANDERS_DATA": "ARKEYAN_DATA", "SKY_NETPLAY_TRACE": "ARKEYAN_NETPLAY_TRACE_FILE"}  # env.h Renamed
@@ -86,10 +86,10 @@ CODE_NAME = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(CODE) + r")(?![A-Za-z0-9
 
 # Historical records, other projects' files, the older-name readers and launcher_update.sh (it runs tagged older
 # launchers, which read only SKY_LAUNCHER_*) keep the names they had.
-SKIP = re.compile(r"^(docs/(?:[^/]+/)*history/|docs/releases/|CHANGELOG\.md$|games/[^/]+/docs/history\.md$"
+SKIP = re.compile(r"^(docs/(?:[^/]+/)*history/|docs/releases/|CHANGELOG\.md$|games/[^/]+/[^/]+/docs/history\.md$"
                   r"|games/[^/]+/config/|thirdparty/[^/]+/|private/|tools/rename_arkeyan(_test)?\.py$|tools/ci/naming_allow\.txt$"
                   r"|docs/naming\.md$)")
-ENV_SKIP = re.compile(r"^(tools/regress/launcher_update\.sh|runtime/host/env\.h|src/shared/env\.h|cmake/OlderNames\.cmake)$")
+ENV_SKIP = re.compile(r"^(tools/regress/launcher_update\.sh|common/host/env\.h|src/shared/env\.h|cmake/OlderNames\.cmake)$")
 
 NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=-D)|(?<=lib)|(?<=Fake))"
                   r"(FAKE_SSABUILD|ssa_[a-z_]+|SSA_\w*[A-Za-z0-9]|SSA[A-Z]\w*)(?![A-Za-z0-9])")

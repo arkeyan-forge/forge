@@ -25,7 +25,7 @@
 #include "host/toybox_host.h"
 #include "host/toybox_remote.h"
 #include "platform/platform.h"
-#include "wii/glyphs.h"
+#include "atlas_glyphs.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>

@@ -41,7 +41,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include "env.h"
+#include "host/env.h"
 
 // The Toy Box's input and frame (docs/runtime/host/toybox_ux.md): the logic is host/toybox/model.*, the look host/toybox/draw.*.
 // Physical pad shortcuts are shared [input] pad_wheel/pad_toybox/pad_menu (View, View+Y, View+Start by default).

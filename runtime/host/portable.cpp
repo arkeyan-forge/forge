@@ -1,6 +1,6 @@
 #include "portable.h"
-#include "collection/datadir.h"
-#include "collection/portable_pack.h"
+#include "host/collection/datadir.h"
+#include "host/collection/portable_pack.h"
 #include <algorithm>
 #include <fstream>
 

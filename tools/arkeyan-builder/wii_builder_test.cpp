@@ -1,4 +1,5 @@
 #include "wii_build.h"
+#include "game_folder.h"
 #include "rso_link_fixture.h"
 #include "rso_link.h"
 #include <cstdio>
@@ -28,7 +29,7 @@ static std::string Read(const fs::path& path)
 
 static void TestMetadata(const fs::path& source)
 {
-    const auto game = ReadGame("racing", ReadKeyValues(source / "games/racing/game.txt"));
+    const auto game = ReadGame("racing", ReadKeyValues(source / "games/racing/racing/game.txt"));
     CHECK(game.id == "racing" && game.name == "Skylanders SuperChargers Racing");
     CHECK(game.runtime == "Skylanders SuperChargers Racing");
     CHECK(game.platform == "wii" && game.toml == "Racing.toml");
@@ -55,7 +56,7 @@ static void TestMetadata(const fs::path& source)
     CHECK(ReadGame("synthetic", { { "platform", "" } }).platform == "xbox360");
     for (const std::string id : { "ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators" })
     {
-        const auto existing = ReadGame(id, ReadKeyValues(source / "games" / id / "game.txt"));
+        const auto existing = ReadGame(id, ReadKeyValues(GameFolder(source, id) / "game.txt"));
         CHECK(existing.platform == "xbox360" && existing.wiiIds.empty());
         CHECK(!existing.xexSha256.empty() && !existing.shaders.empty());
     }

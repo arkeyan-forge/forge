@@ -2,15 +2,15 @@
 
 > **Purpose:** how "Complete this save" finishes Spyro's Adventure's story, stars and finds in a save slot through the game's own code, how its achievements stay off, and how it was checked · **Status:** current (2026-12-25) · **Tags:** [Lux] [SSA]
 
-Code: [`engines/lux/complete_save.cpp`](../../../engines/lux/complete_save.cpp),
-[`engines/lux/complete_save.h`](../../../engines/lux/complete_save.h) (the levels, checked by `ArkeyanCompleteSaveTest`),
-[`runtime/host/complete_save.h`](../../../runtime/host/complete_save.h) (the request and the slot's mark), addresses in
-[`games/ssa/addresses.h`](../../../games/ssa/addresses.h). What the player sees: [cheats.md](../../runtime/host/cheats.md#complete-this-save-the-100-save).
+Code: [`games/spyros-adventure/lux/complete_save.cpp`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/complete_save.cpp),
+[`games/spyros-adventure/lux/complete_save.h`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/lux/complete_save.h) (the levels, checked by `ArkeyanCompleteSaveTest`),
+[`runtime/host/complete_save.h`](https://github.com/arkeyan-forge/runtime/blob/main/host/complete_save.h) (the request and the slot's mark), addresses in
+[`games/spyros-adventure/ssa/addresses.h`](https://github.com/arkeyan-forge/spyros-adventure/blob/main/ssa/addresses.h). What the player sees: [cheats.md](../../runtime/host/cheats.md#complete-this-save-the-100-save).
 
 ## What it does [SSA]
 
 The F3 menu's **Complete this save** (or `ARKEYAN_COMPLETE_SAVE=1` in a test run) is taken on the game's thread, each
-frame after the UI read the pads (`games/ssa/menu_hook.cpp`), once the level manager's current level is `Level_Hub`
+frame after the UI read the pads (`games/spyros-adventure/ssa/menu_hook.cpp`), once the level manager's current level is `Level_Hub`
 and the game is neither paused nor in a menu. Asked elsewhere, it waits for the hub. There it calls the level record a
 level's end makes ([level_complete.md](level_complete.md): `lux::LevelTrigger`'s firing calls it unless its mode is 2)
 for each story level, in story order: `Progress_Get` (`sub_827663A0`) gives the save's progress, `Progress_RecordLevel`

@@ -4,6 +4,7 @@
 //   ArkeyanEditionTest <repo> <scratch dir>
 #include "edition.h"
 #include "host/xex_title.h"
+#include "game_folder.h"
 #include "sha256.h"
 #include "vfs.h"
 #include <image.h>
@@ -84,7 +85,7 @@ static std::vector<Game> RepoGames(const fs::path& root)
 {
     std::vector<Game> games;
     for (const char* id : { "ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators" })
-        games.push_back(ReadGame(id, ReadKeyValues(root / "games" / id / "game.txt")));
+        games.push_back(ReadGame(id, ReadKeyValues(GameFolder(root, id) / "game.txt")));
     return games;
 }
 
@@ -92,7 +93,7 @@ static void TestGameFiles(const std::vector<Game>& games, const fs::path& root)
 {
     for (const Game& game : games)
     {
-        std::ifstream file(root / "games" / game.id / "info.cpp");
+        std::ifstream file(GameFolder(root, game.id) / "info.cpp");
         std::string info{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
         CHECK(game.titleId != 0 && info.find(Hex(game.titleId)) != std::string::npos);
         CHECK(game.imageSha256.size() == game.xexSha256.size());
@@ -410,7 +411,7 @@ static std::optional<GameCode> LoadGame(const fs::path& root, const char* id, co
         return std::nullopt;
     GameCode game;
     game.code = ImageCode(image);
-    std::ifstream lib(library, std::ios::binary), header(root / "games" / id / "addresses.h");
+    std::ifstream lib(library, std::ios::binary), header(GameFolder(root, id) / "addresses.h");
     auto starts =
         fingerprint::FunctionStarts({ std::istreambuf_iterator<char>(lib), std::istreambuf_iterator<char>() });
     game.addresses =
@@ -501,8 +502,8 @@ static void TestFingerprints(const fs::path& root, const fs::path& scratch)
             size_t line = report.find("Addresses on this disc: ");
             CHECK(line != std::string::npos &&
                   report.find(" of " + std::to_string(prints.size()) + " found", line) != std::string::npos);
-            // Those found are Trap Team's own (games/trapteam/addresses.h), where it names them.
-            std::ifstream header(root / "games" / "trapteam" / "addresses.h");
+            // Those found are Trap Team's own (games/trap-team/trapteam/addresses.h), where it names them.
+            std::ifstream header(GameFolder(root, "trapteam") / "addresses.h");
             std::map<std::string, uint32_t> own;
             for (const auto& [name, address] :
                 fingerprint::ReadAddresses({ std::istreambuf_iterator<char>(header), std::istreambuf_iterator<char>() },
@@ -518,7 +519,7 @@ static void TestFingerprints(const fs::path& root, const fs::path& scratch)
         }
     }
 
-    // Giants' D3D functions that Swap Force has unchanged (games/swapforce/addresses.h notes them), found by Giants'
+    // Giants' D3D functions that Swap Force has unchanged (games/swap-force/swapforce/addresses.h notes them), found by Giants'
     // fingerprints in Swap Force's code: another real build.
     auto giants = LoadGame(root, "giants", "GIANTS_ISO");
     if (!giants)

@@ -23,7 +23,7 @@ class KitCommandsTest(unittest.TestCase):
         obj = "CMakeFiles/" + target + ".dir/runtime/main.cpp.o"
         simde = str(ROOT / "thirdparty/XenonRecomp/thirdparty/simde")
         includes = ["-isystem", str(stub), "-isystem", simde] if wii else ["-I" + str(stub), "-I" + simde]
-        forced = ROOT / ("runtime/wii/gather_pipe.h" if wii else "ArkeyanRecompLib/indirect_call_guard.h")
+        forced = ROOT / ("consoles/wii/gather_pipe.h" if wii else "runtime/indirect_call_guard.h")
         # The NDK's compiler: its target and sysroot, and the runtime as a shared library (libmain.so).
         ndk = ["--target=aarch64-none-linux-android28", "--sysroot=/ndk/sysroot"] if android else []
         if macos: # Xcode's clang, on the kit's machine only
@@ -92,7 +92,7 @@ class KitCommandsTest(unittest.TestCase):
                              "${OBJECTS}\n${KIT}/lib/libShared.a\n")
             self.assertFalse((commands / "shader_cache.args").exists())
             self.assertEqual((kit / "include/wii/gather_pipe.h").read_bytes(),
-                             (ROOT / "runtime/wii/gather_pipe.h").read_bytes())
+                             (ROOT / "consoles/wii/gather_pipe.h").read_bytes())
             self.assertEqual((kit / "lib/racing/runtime/runtime_main.cpp.o").read_bytes(), b"synthetic runtime")
             (build / "libShared.a").write_bytes(b"different library")
             self.pack("racing", build, stub, kit, target)
@@ -109,7 +109,7 @@ class KitCommandsTest(unittest.TestCase):
             simde = str(ROOT / "thirdparty/XenonRecomp/thirdparty/simde")
             obj = "CMakeFiles/ArkeyanWiiuRuntime.dir/main.cpp.o"
             code, cache = "libArkeyanWiiuRecompLib.a", "ArkeyanRuntime/gpu/libArkeyanShaderCache.a"
-            forced = str(ROOT / "runtime/wiiu/loader/translated.h")
+            forced = str(ROOT / "consoles/wiiu/loader/translated.h")
             commands = {"compile": ["/tool/clang++", "-isystem", str(stub), "-isystem", simde, "-include", forced, "-O2",
                                     "-o", "mapping.o", "-c", str(stub / "ppc_func_mapping.cpp")],
                         "cache": ["/tool/clang++", "-I" + str(ROOT / "runtime/gpu"), "-O2", "-o", "cache.o", "-c",
@@ -190,7 +190,7 @@ class KitCommandsTest(unittest.TestCase):
                 path.mkdir()
             archive = "lib" + target + "Code.a"
             obj = "CMakeFiles/" + target + ".dir/main.cpp.o"
-            compile_command = ["/tool/clang++", "-I" + str(stub), "-I" + str(ROOT / "tools/armrecomp"), "-O2",
+            compile_command = ["/tool/clang++", "-I" + str(stub), "-I" + str(ROOT / "tools/recompilers/armrecomp"), "-O2",
                                "-o", "mapping.o", "-c", str(stub / "arm_func_mapping.cpp")]
             link_command = ["/tool/clang++", obj, "-o", "Synthetic", archive]
             (build / "build.ninja").write_text("\n".join([
@@ -211,7 +211,7 @@ class KitCommandsTest(unittest.TestCase):
             self.assertFalse((commands / "shader_cache.args").exists())
             # Nothing else: a header there hides the system's of the same name.
             self.assertEqual({header.name for header in (kit / "include/arm").iterdir()}, {"arm_context.h", "arm_lanes.h"})
-            for header in (ROOT / "tools/armrecomp/arm_context.h", ROOT / "tools/armrecomp/arm_lanes.h"):
+            for header in (ROOT / "tools/recompilers/armrecomp/arm_context.h", ROOT / "tools/recompilers/armrecomp/arm_lanes.h"):
                 self.assertEqual((kit / "include/arm" / header.name).read_bytes(), header.read_bytes())
 
 

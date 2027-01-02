@@ -1,6 +1,6 @@
 // A real portal and virtual seats as one portal (portal_backend.h, MixedPortal), and the fake real portal of the tests.
 #include "host/portal_backend.h"
-#include "env.h"
+#include "host/env.h"
 #include <algorithm>
 #include <bit>
 #include <cstdio>

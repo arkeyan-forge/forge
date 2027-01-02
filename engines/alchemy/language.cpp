@@ -1,4 +1,4 @@
-// Voices in another language than the text, and Dutch text (Swap Force, SuperChargers; games/swapforce/docs/boot.md,
+// Voices in another language than the text, and Dutch text (Swap Force, SuperChargers; games/swap-force/swapforce/docs/boot.md,
 // "Text and voice language"). The title has one language for everything, Language_Get: the console language as an
 // IG_CORE_LANGUAGE value. The voices are the sound packages "<set>_<abbreviation>.pak" (Language_SoundPak) and one Bink
 // track per language in the movies, which the title takes from the disc's own language list (Movie_LanguageIndex): while
@@ -18,7 +18,8 @@ namespace
     struct VoiceLanguage
     {
         std::string_view code;
-        uint32_t index; // its IG_CORE_LANGUAGE value, the same in every Alchemy game (games/trapteam/language.cpp)
+        uint32_t
+            index; // its IG_CORE_LANGUAGE value, the same in every Alchemy game (games/trap-team/trapteam/language.cpp)
     };
 
     constexpr VoiceLanguage VoiceLanguages[] = {
@@ -56,7 +57,7 @@ bool AlchemySetVoiceLanguage(std::string_view code)
 }
 
 // The console language (XGetLanguage). The host gives these three as an English console in their country, what Spyro's
-// Adventure reads (runtime/kernel/xconfig.cpp); these titles read the language alone.
+// Adventure reads (consoles/xbox360/kernel/xconfig.cpp); these titles read the language alone.
 PPC_FUNC_IMPL(GAME_IMP(Console_Language));
 PPC_FUNC(GAME_HOOK(Console_Language))
 {

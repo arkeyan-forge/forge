@@ -48,12 +48,12 @@ story scrolls, accolades, Skylanders), the 32 Heroic Challenges unlocked, the sl
 finds, every Skylander and figure, the Heroic Challenges unlocked, the arenas, written at the game's next save or the
 slot's next load, and for Swap Force: the story, its modes, arenas, challenges and collectibles, the
 Skylanders collection and the swap combinations, saved by the game at once;
-[../../../games/trapteam/docs/complete_save.md](../../../games/trapteam/docs/complete_save.md) for Trap Team, in its
+[../../../games/trapteam/docs/complete_save.md](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/complete_save.md) for Trap Team, in its
 Academy: the story, its stars, Wanted list and collectibles, the Skylanders and traps collection, written at the game's
-next save; [../../../games/imaginators/docs/complete_save.md](../../../games/imaginators/docs/complete_save.md) for
+next save; [../../../games/imaginators/docs/complete_save.md](https://github.com/arkeyan-forge/imaginators/blob/main/imaginators/docs/complete_save.md) for
 Imaginators, in its Academy: the story, its stars, collectibles, the Collection, races, creation classes, emblems and
 Nightmare, saved by the game a few seconds later;
-[../../../games/superchargers/docs/complete_save.md](../../../games/superchargers/docs/complete_save.md) for
+[../../../games/superchargers/docs/complete_save.md](https://github.com/arkeyan-forge/superchargers/blob/main/superchargers/docs/complete_save.md) for
 SuperChargers, in its Academy: the story, its quests, stars and collectibles, the Racing Action Pack records, the 16
 emblems and the Portal Master's last rank with a perk at each rank-up, saved by the game at once; the other games:
 forge #611).
@@ -95,13 +95,13 @@ editions of Swap Force, SuperChargers and Imaginators have what their Xbox 360 o
 
 ## How it works
 
-- `runtime/host/cheats.h`: the four cheats, their names in `launcher.ini` (`gold,invincible,levels,gates`, `none`) and
+- `common/host/cheats.h`: the four cheats, their names in `launcher.ini` (`gold,invincible,levels,gates`, `none`) and
   the set in force, an atomic the hooks read; the multipliers' choices (`Multipliers`), their values in force
   (`XpFactor`, `GoldFactor`) and `Multiplier`, the bit an adapter sets to offer both (never in the set in force);
   `runtime/host/settings.cpp` reads `[<game>] cheats`, `ARKEYAN_CHEATS`
   and `--cheats` (an unknown name: the whole value is ignored, with a warning); `runtime/host/game_options.cpp` keeps
   the cheats the game's adapter offers (`game::Adapter::cheats`) and, online, takes the host's from `ARKEYAN_CHEATS`.
-- F3: `runtime/host/toybox/menu.cpp` (one row per offered cheat, on the Extras page), `runtime/host/gamemenu.cpp` (`SetCheat`: in force at
+- F3: `runtime/host/toybox/menu.cpp` (one row per offered cheat, on the Extras page), `consoles/xbox360/host/gamemenu.cpp` (`SetCheat`: in force at
   once, written to `[<game>] cheats`).
 - Alchemy hooks, `engines/alchemy/cheats.cpp`, each one compiled in when the game's `addresses.h` names it:
   - `GodModeDamageFilter`: the damage check of the game's debug god mode ("Damage reduced when in God-Mode"), which
@@ -128,10 +128,10 @@ editions of Swap Force, SuperChargers and Imaginators have what their Xbox 360 o
     read of `exp value`, which takes the factor (`alchemy::ScriptAwards`, `ArkeyanCheatRulesTest`). Only names are
     matched, each name's pointer remembered once seen; with both multipliers at 1 the hooks only call the
     game's. At x0 the gain is written as 0.
-- Lux hooks, `engines/lux/cheats.cpp`: `Character_AddGold` (Infinite gold, or the gold multiplier when it is off) and
+- Lux hooks, `games/spyros-adventure/lux/cheats.cpp`: `Character_AddGold` (Infinite gold, or the gold multiplier when it is off) and
   `Character_AddXp` (the XP multiplier; at x0 the game adds 0 and writes the same XP back); a pickup
   (`Loot_Collect`) and a quest's reward call them, and so do the shared pickups of Players 2 to 4, each multiplied once.
-- Revive [SSA], `games/ssa/extra_players.cpp`: a Skylander out of health puts its figure on the portal manager's list
+- Revive [SSA], `games/spyros-adventure/ssa/extra_players.cpp`: a Skylander out of health puts its figure on the portal manager's list
   of figures that must rest until the next level (`Portal_RestFigure`), and its figure put back comes with no health.
   The portal's arrival step (`Portal_Arrival`) hides the character, reads its health, and with none shows "This
   Skylander needs to rest. Please remove the Skylander from the Portal of Power." and never shows the Skylander; health
@@ -169,13 +169,13 @@ editions of Swap Force, SuperChargers and Imaginators have what their Xbox 360 o
   `portal data.requirements.defeated`, filled by `Portal - Add/Remove Must Keep or Remove`; Trap Team
   `portal tag interface.defeated`), which the cheats do not touch yet.
 - Arkeyan Launcher: the Extras tab's switches and the XP and gold row (x1, x2, x5, x10), the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
-- Spyro's Adventure (Wii U), `games/ssa_wiiu/cheats.cpp`: the disc's scripts keep it all, and call their macros by name
+- Spyro's Adventure (Wii U), `games/spyros-adventure/ssa_wiiu/cheats.cpp`: the disc's scripts keep it all, and call their macros by name
   (`macros.cpp`). The hook changes a macro's argument before it runs: `Game - Award Money` (a gain multiplied, or the
   cap with Infinite gold and a purchase at 0), `Game - Award Experience`, `Combat - Hurt Creature` (no damage to a
   Skylander). Gates: the element check of `Elemetal_Gate_Template.ai` goes on into its block.
   Revive: the figure's entry in the portal script's `defeated` and `need remove` lists, and in the one that remembers its
   health (`tag stored data`), is emptied once it is off the portal.
-- Trap Team (Wii U), `games/trapteam_wiiu/cheats.cpp`: the same way, with the macros `Player - Minion - Award Money`,
+- Trap Team (Wii U), `games/trap-team/trapteam_wiiu/cheats.cpp`: the same way, with the macros `Player - Minion - Award Money`,
   `Player - Minion - Award Experience` and `Combat - Hurt Creature`. An elemental gate (`Elemental_Gate_Base_2014.ai`) also
   asks for a Trap Master, so Gates is not offered.
 

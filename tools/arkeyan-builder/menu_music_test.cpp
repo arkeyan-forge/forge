@@ -1,7 +1,7 @@
 // ArkeyanBuilderMusicTest: the menu music's readers (menu_music.h) on synthetic files; with SSA_ISO / GIANTS_ISO /
 // BATTLEGROUNDS_OBB / CLOUDPATROL_OBB (read only), each game's theme (SSA, Giants, Swap Force, Trap Team, Battlegrounds,
 // Cloud Patrol) found on its disc, decoded, and written as a looping WAV.
-#include "apu/xma_decoder.h"
+#include "xbox360/apu/xma_decoder.h"
 #include "menu_music.h"
 #include "vfs.h"
 #include "host/art/alchemy_archive.h"

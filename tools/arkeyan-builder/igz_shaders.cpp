@@ -1,4 +1,4 @@
-// See igz_shaders.h. The formats are documented in games/giants/docs/shaders.md and games/swapforce/docs/shaders.md
+// See igz_shaders.h. The formats are documented in games/giants/giants/docs/shaders.md and games/swap-force/swapforce/docs/shaders.md
 // (reverse-engineered from the discs); the archive reader (IGA v8, v10 and v11 in both byte orders, the chunked LZMA)
 // is the runtime's, host/art/alchemy_archive.h.
 #include "igz_shaders.h"

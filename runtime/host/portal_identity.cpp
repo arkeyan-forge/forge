@@ -113,7 +113,7 @@ PortalVerdict PortalVerdictFor(const char* game, const uint8_t* id, size_t lengt
         // The title's portal driver has SSA's check (a version under 0x011F is "out of date"); then the game sorts the
         // portal by its first id byte and wants the Swap Force kind: 1 (Spyro's Adventure and Giants portals) shows
         // "WRONG PORTAL VERSION: An old Portal of Power is connected to the console" and the game waits there; 2 and
-        // up (Swap Force and every later portal) plays. Seen in runs with 01 28, 01 48 and 02 03 (games/swapforce/docs/status.md).
+        // up (Swap Force and every later portal) plays. Seen in runs with 01 28, 01 48 and 02 03 (games/swap-force/swapforce/docs/status.md).
         if (Version(id, length) < SsaMinimumVersion)
         {
             say("the game calls a portal with a version under 01 1F out of date");

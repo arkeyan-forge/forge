@@ -4,10 +4,10 @@ into a release entry.
 usage: python3 -I tools/editions/from_report.py <report.txt> [--ours <our disc's file>] [--write]
        python3 -I tools/editions/from_report.py --self-test
 
-Prints the release entry for games/<id>/info.cpp and for the launcher's src/launcher/launcher_games.cpp, and the
+Prints the release entry for games/*/<id>/info.cpp and for the launcher's src/launcher/launcher_games.cpp, and the
 game.txt lists with the new hashes appended (docs/tools/edition_finder.md). A header-only edition (the report's result is
 "supported, the same game code as ...") is already accepted by every check: its entry only names it. A disc of other
-code also has an "Addresses on this disc" section: --write then makes games/<id>/editions/<media ID>/addresses.h, the
+code also has an "Addresses on this disc" section: --write then makes games/*/<id>/editions/<media ID>/addresses.h, the
 game's addresses.h with this disc's addresses ("sure", "call graph", "likely"; a "likely" one is marked to check) and
 every address not found commented out, for a build of that edition (-DARKEYAN_EDITION=<media ID>). The report holds ids
 and hashes only; nothing here reads a disc.
@@ -17,16 +17,21 @@ The launcher's file also maps the disc's functions. --ours compares it with the 
 each address of addresses.h is looked for on the player's disc, for --write.
 
 A Wii U game's file is another one: its executables, each with a CRC-32 of every name it holds. The port's hooks go by name,
-so it prints the hooks each lacks (games/<id>/hooks.txt) and the entries that say the version was tried.
+so it prints the hooks each lacks (games/*/<id>/hooks.txt) and the entries that say the version was tried.
 """
 import bisect
 import collections
+import glob
 import os
 import re
 import sys
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def folder(game):
+    return glob.glob(f"{ROOT}/games/*/{game}")[0]
 AREAS = ((0x000000FF, "North America"), (0x0000FF00, "Japan and Asia"), (0x00FF0000, "Europe and Australia"))
 
 
@@ -350,13 +355,13 @@ def main(argv):
         raise SystemExit(__doc__)
     text = open(argv[1], encoding="utf-8").read()
     if game := re.search(r"^Game: .* \((\w+_wiiu)\)$", text, re.M):
-        read = lambda name: open(f"{ROOT}/games/{game.group(1)}/{name}", encoding="utf-8").read()
+        read = lambda name: open(f"{folder(game.group(1))}/{name}", encoding="utf-8").read()
         print(wiiu(text, read("game.txt"), read("hooks.txt")), end="")
         return
     report = parse(text)
     if "--ours" in argv:
         ours = read_map(open(argv[argv.index("--ours") + 1], encoding="utf-8").read())
-        header = open(f"{ROOT}/games/{report['id']}/addresses.h", encoding="utf-8").read()
+        header = open(f"{folder(report['id'])}/addresses.h", encoding="utf-8").read()
         print(compare(report, ours, read_map(text), header), end="")
     print(entries(report), end="")
     if report.get("same"):
@@ -365,8 +370,8 @@ def main(argv):
         found = sum(1 for _, _, c in report["addresses"].values() if not c.startswith("ambiguous"))
         print(f"// {found} addresses found, {len(report['missing'])} not found")
         if "--write" in argv:
-            header = open(f"{ROOT}/games/{report['id']}/addresses.h", encoding="utf-8").read()
-            path = f"{ROOT}/games/{report['id']}/editions/{report['Media ID']}/addresses.h"
+            header = open(f"{folder(report['id'])}/addresses.h", encoding="utf-8").read()
+            path = f"{folder(report['id'])}/editions/{report['Media ID']}/addresses.h"
             os.makedirs(os.path.dirname(path), exist_ok=True)
             open(path, "w", encoding="utf-8").write(edition_header(header, report))
             print(f"// wrote {path[len(ROOT) + 1:]}: build it with -DARKEYAN_EDITION={report['Media ID']}")

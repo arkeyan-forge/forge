@@ -13,7 +13,7 @@ void WaitForFlip(uint32_t presentInterval);
 
 // The graphics interrupts (vertical blanks and the others) whose guest callback has returned, and a wait (at most 2
 // blanks; none when no blanks run) until that count differs from `since`: for a hook that replaces a game's busy wait on what that callback
-// updates (Swap Force's wait for its pending swap, games/swapforce/swap_wait.cpp). Read the count before checking the
+// updates (Swap Force's wait for its pending swap, games/swap-force/swapforce/swap_wait.cpp). Read the count before checking the
 // game's state, so an interrupt handled between the check and the wait does not cost a whole blank.
 uint64_t InterruptsHandled();
 void WaitForInterruptHandled(uint64_t since);

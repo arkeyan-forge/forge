@@ -2,7 +2,7 @@
 
 // Button glyphs that follow the device being played. The game's Xbox 360 glyphs are textures: whole ones (SSA: A, B, X,
 // Y, START, the right stick) or cells of a font atlas (Giants: the buttons sit after the letters). When the renderer
-// uploads one of them (known by its content hash, games/<id>/adapter.cpp), a glyph drawn here for the current style
+// uploads one of them (known by its content hash, games/*/<id>/adapter.cpp), a glyph drawn here for the current style
 // replaces the texture or its cells: Xbox One / Series buttons (Menu instead of START, View instead of BACK),
 // PlayStation shapes, Nintendo letters by position, or keycaps showing the bound keys.
 #include <cstdint>

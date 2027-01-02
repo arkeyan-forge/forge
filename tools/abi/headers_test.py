@@ -27,7 +27,7 @@ class PublicHeadersTest(unittest.TestCase):
         return path
 
     def test_scan_and_declaration_form(self):
-        sources = [self.source("runtime/wii/host.cpp", '''
+        sources = [self.source("consoles/wii/host.cpp", '''
 sub_10000020(ctx, base);
 PPC_EXTERN_FUNC(sub_10000010);
 sub_10000020(ctx, base);
@@ -40,7 +40,7 @@ prefix_sub_20000003(ctx, base);
 sub_200000040(ctx, base);
 sub_20000005_suffix(ctx, base);
 sub_XXXXXXX(ctx, base);
-'''), self.source("games/racing/addresses.h", '''
+'''), self.source("games/racing/racing/addresses.h", '''
 #define GAME_HOOK_First sub_10000010
 #define GAME_HOOK_Second sub_100000aB
 // #define GAME_HOOK_Unused sub_20000006
@@ -63,11 +63,11 @@ sub_XXXXXXX(ctx, base);
 
         with patch.object(headers.os, "walk", side_effect=walk):
             self.assertEqual(list(headers.wii_sources()), [
-                Path("runtime/wii/host.cpp"), Path("runtime/wii/host.h"), Path("runtime/wii/nested/extra.inl"),
-                Path("games/racing/host.cpp"), Path("games/racing/host.h"), Path("games/racing/nested/extra.inl")])
+                Path("consoles/wii/host.cpp"), Path("consoles/wii/host.h"), Path("consoles/wii/nested/extra.inl"),
+                Path("games/racing/racing/host.cpp"), Path("games/racing/racing/host.h"), Path("games/racing/racing/nested/extra.inl")])
 
     def test_emit_rescans_new_hooks_and_writes_only_public_headers(self):
-        source = self.source("games/racing/addresses.h", "#define GAME_HOOK_First sub_10000010\n")
+        source = self.source("games/racing/racing/addresses.h", "#define GAME_HOOK_First sub_10000010\n")
         output = self.root / "public"
 
         def emit(emitter, config, destination):
@@ -139,18 +139,18 @@ int main()
         objects = []
         for index in range(2):
             obj = self.root / f"mapping-{index}.o"
-            run(flags + ["-I" + str(translated), "-include", headers.ROOT / "runtime/wii/gather_pipe.h",
+            run(flags + ["-I" + str(translated), "-include", headers.ROOT / "consoles/wii/gather_pipe.h",
                          "-c", mapping, "-o", obj])
             objects.append(obj)
         runtime = self.root / "public.o"
-        run(flags + ["-I" + str(headers.ROOT / "runtime"), "-isystem", headers.ROOT / headers.XENON / "XenonUtils",
+        run(flags + ["-I" + str(headers.ROOT / "consoles"), "-I" + str(headers.ROOT / "runtime"), "-isystem", headers.ROOT / headers.XENON / "XenonUtils",
                      "-isystem", headers.ROOT / headers.XENON / "thirdparty/simde", "-c", public, "-o", runtime])
         program = self.root / "bounds-test"
         dead_strip = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
         run(["clang++", runtime, *objects, dead_strip, "-o", program])
         run([program])
         # A build with translated headers still uses its constants and needs no accessor definitions.
-        run(flags + ["-I" + str(headers.ROOT / "runtime"), "-isystem", headers.ROOT / headers.XENON / "XenonUtils",
+        run(flags + ["-I" + str(headers.ROOT / "consoles"), "-I" + str(headers.ROOT / "runtime"), "-isystem", headers.ROOT / headers.XENON / "XenonUtils",
                      "-isystem", headers.ROOT / headers.XENON / "thirdparty/simde",
                      "-include", translated / "ppc_config.h", public, dead_strip, "-o", program])
         run([program])

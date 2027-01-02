@@ -2,9 +2,9 @@
 
 > **Purpose:** how are guest threads, dispatcher objects, waits, APCs, critical sections, time and fences implemented? · **Status:** current (2026-11-11) · **Tags:** [Xbox] [Lux] [SSA]
 
-Code: [`thread.{h,cpp}`](../../../runtime/thread.cpp), [`kernel/threads.cpp`](../../../runtime/kernel/threads.cpp),
-[`kernel/sync.cpp`](../../../runtime/kernel/sync.cpp), [`kernel/objects.{h,cpp}`](../../../runtime/kernel/objects.cpp),
-[`kernel/system.cpp`](../../../runtime/kernel/system.cpp), [`kernel/overlapped.cpp`](../../../runtime/kernel/overlapped.cpp).
+Code: [`thread.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/thread.cpp), [`kernel/threads.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/threads.cpp),
+[`kernel/sync.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/sync.cpp), [`kernel/objects.{h,cpp}`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/objects.cpp),
+[`kernel/system.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/system.cpp), [`kernel/overlapped.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/kernel/overlapped.cpp).
 Class: all **[Xbox]** unless marked **[Lux]** (the way the engine uses it) or **[SSA]**.
 
 ## Guest calling convention (XenonRecomp output)
@@ -102,7 +102,7 @@ The decision is `kernel/yield_backoff.h` (`ArkeyanYieldBackOffTest`, a fake cloc
 above took it for a spin from the 33rd tile on, so each job slept ~350 x 200 us and took **~115 ms instead of ~2.7 ms**:
 the tile classes reached the screen 3 to 7 frames late, and on Windows, where a 200 us sleep lasts about 1 ms or more, far
 later. A gap threshold cannot tell the two apart on every CPU, so the hook that knows the job says so:
-`kernel::WorkingThreadScope` around the call (`engines/lux/light_tiles.cpp`) keeps that thread's yields plain while it
+`kernel::WorkingThreadScope` around the call (`games/spyros-adventure/lux/light_tiles.cpp`) keeps that thread's yields plain while it
 lives. The polling loops keep their back-off. Found with `sample` on the job's thread: 97 % in
 `KeDelayExecutionThread`'s `sleep_for`. Effect on the picture: [plume_backends.md](../gpu/plume_backends.md).
 

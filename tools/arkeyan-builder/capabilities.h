@@ -10,7 +10,7 @@ namespace capabilities
     constexpr std::string_view Names[] = {
         "hd_textures",     // --hd-textures off|2x|auto (hd_textures.h)
         "edition_report",  // --edition-report <disc> (edition.h)
-        "games_directory", // ARKEYAN_GAMES_DIR (runtime/host/collection/datadir.h)
+        "games_directory", // ARKEYAN_GAMES_DIR (common/host/collection/datadir.h)
         "languages",       // --languages <disc>|off (language_layers.h)
     };
 

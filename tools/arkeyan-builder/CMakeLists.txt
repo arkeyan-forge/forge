@@ -21,14 +21,14 @@ target_include_directories(ArkeyanBuilderMiniz SYSTEM INTERFACE ${CMAKE_SOURCE_D
 # The game's APK on Android (game_apk.h): built on every system, so its tests run everywhere.
 set(ARKEYAN_BUILDER_APK_SOURCES game_apk.cpp apk_package.cpp apk_crypto.cpp)
 # The link of a Wii U game's executable (wiiu_build.h): the runtime's own reader and linker.
-set(ARKEYAN_BUILDER_WIIU_SOURCES wiiu_build.cpp ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/rpx.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/link.cpp)
+set(ARKEYAN_BUILDER_WIIU_SOURCES wiiu_build.cpp ${CMAKE_SOURCE_DIR}/consoles/wiiu/loader/rpx.cpp
+    ${CMAKE_SOURCE_DIR}/consoles/wiiu/loader/link.cpp)
 # The languages step (language_layers.h) reads the Wii's textures.
-set(ARKEYAN_BUILDER_LANGUAGE_SOURCES language_layers.cpp ${CMAKE_SOURCE_DIR}/runtime/wii/gx_texture.cpp)
-# runtime/guest_layout.cpp: the code layout record's checks, the runtime's own (#72).
+set(ARKEYAN_BUILDER_LANGUAGE_SOURCES language_layers.cpp ${CMAKE_SOURCE_DIR}/common/wii/gx_texture.cpp)
+# consoles/xbox360/guest_layout.cpp: the code layout record's checks, the runtime's own (#72).
 add_executable(Arkeyan-Builder main.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp ctr_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp
     ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_LANGUAGE_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
+    ${CMAKE_SOURCE_DIR}/consoles/xbox360/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(Arkeyan-Builder PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb) # stb's own warnings are not ours
@@ -40,7 +40,7 @@ if(WIN32)
 endif()
 add_executable(ArkeyanVersionResourceTest version_resource_test.cpp accents_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp ctr_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp
     igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_LANGUAGE_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES}
-    ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
+    ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp ${CMAKE_SOURCE_DIR}/consoles/xbox360/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanVersionResourceTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(ArkeyanVersionResourceTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_include_directories(ArkeyanVersionResourceTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
@@ -86,7 +86,7 @@ arkeyan_setup_ffmpeg(ArkeyanBuilderMusicTest)
 # Real install steps with synthetic inputs and a fake child runner; never launches a game.
 add_executable(ArkeyanBuilderGuardTest install_guard_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp ctr_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp menu_music.cpp
     ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_LANGUAGE_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
+    ${CMAKE_SOURCE_DIR}/consoles/xbox360/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanBuilderGuardTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(ArkeyanBuilderGuardTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_include_directories(ArkeyanBuilderGuardTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
@@ -96,7 +96,7 @@ if(WIN32)
     target_link_libraries(ArkeyanBuilderGuardTest PRIVATE winmm winhttp)
 endif()
 # The layout record's case compiles and links the record it writes with this compiler (none in a cross build).
-target_compile_definitions(ArkeyanBuilderGuardTest PRIVATE ARKEYAN_RUNTIME_DIR="${CMAKE_SOURCE_DIR}/runtime")
+target_compile_definitions(ArkeyanBuilderGuardTest PRIVATE ARKEYAN_XBOX_DIR="${CMAKE_SOURCE_DIR}/consoles/xbox360")
 if((NOT WIN32 OR CMAKE_HOST_WIN32) AND NOT ANDROID)
     target_compile_definitions(ArkeyanBuilderGuardTest PRIVATE ARKEYAN_ACCENTS_COMPILER="${CMAKE_CXX_COMPILER}")
 else()

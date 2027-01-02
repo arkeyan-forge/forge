@@ -1,4 +1,4 @@
-# ArkeyanLatteRecomp, a Wii U game's shader translator (docs/runtime/wiiu/): runtime/wiiu/latte writes the HLSL,
+# ArkeyanLatteRecomp, a Wii U game's shader translator (docs/runtime/wiiu/): consoles/wiiu/latte writes the HLSL,
 # XenosRecomp's own compiler driver makes the DXIL and SPIR-V of it. Built on demand: only the kits and a developer
 # need it, and DXC comes for the usual build machines only.
 if(ANDROID)
@@ -25,8 +25,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 add_executable(ArkeyanLatteRecomp EXCLUDE_FROM_ALL latte_main.cpp latte_shaders.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/wiiu/latte/program.cpp ${CMAKE_SOURCE_DIR}/runtime/wiiu/latte/translate.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/rpx.cpp)
+    ${CMAKE_SOURCE_DIR}/consoles/wiiu/latte/program.cpp ${CMAKE_SOURCE_DIR}/consoles/wiiu/latte/translate.cpp
+    ${CMAKE_SOURCE_DIR}/consoles/wiiu/loader/rpx.cpp)
 target_include_directories(ArkeyanLatteRecomp PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 target_link_libraries(ArkeyanLatteRecomp PRIVATE ArkeyanShaderCompilers ArkeyanArtReader ArkeyanBuilderMiniz)
 if(WIN32)
@@ -45,8 +45,8 @@ add_custom_command(TARGET ArkeyanLatteRecomp POST_BUILD COMMAND ${CMAKE_COMMAND}
 arkeyan_quality(ArkeyanLatteRecomp)
 
 add_executable(ArkeyanLatteShadersTest latte_shaders_test.cpp latte_shaders.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/wiiu/latte/program.cpp ${CMAKE_SOURCE_DIR}/runtime/wiiu/latte/translate.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/rpx.cpp)
+    ${CMAKE_SOURCE_DIR}/consoles/wiiu/latte/program.cpp ${CMAKE_SOURCE_DIR}/consoles/wiiu/latte/translate.cpp
+    ${CMAKE_SOURCE_DIR}/consoles/wiiu/loader/rpx.cpp)
 target_include_directories(ArkeyanLatteShadersTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
 target_include_directories(ArkeyanLatteShadersTest SYSTEM PRIVATE ${XENOS_ROOT}/thirdparty/xxHash)
 target_link_libraries(ArkeyanLatteShadersTest PRIVATE ArkeyanArtReader ArkeyanBuilderMiniz)

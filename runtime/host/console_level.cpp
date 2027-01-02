@@ -1,5 +1,5 @@
 // The level in play on the Wii U and the 3DS hosts, said by each game's own hook on its level loads
-// (games/<id>/zone.cpp), and what runtime/game.h asks about it.
+// (games/*/<id>/zone.cpp), and what runtime/game.h asks about it.
 #include "game.h"
 #include "host/collection/presence.h"
 #include "host/toybox.h"

@@ -13,7 +13,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 ws=${ARKEYAN_WORKSHOP:-$here}
 [[ -d $ws ]] || { echo "checkout not found: $ws (set ARKEYAN_WORKSHOP)" >&2; exit 1; }
 ws=$(cd "$ws" && pwd)
-xexdump=$ws/private/build-host-tools/tools/xexdump/xexdump
+xexdump=$ws/private/build-host-tools/tools/recompilers/xexdump/xexdump
 [[ -x $xexdump ]] || { echo "no xexdump: run tools/prepare_game.sh once in $ws" >&2; exit 1; }
 [[ -f $ws/private/image.bin ]] || { echo "no SSA image in $ws (needed for the signatures): run tools/prepare_game.sh on the SSA disc" >&2; exit 1; }
 iso=$(cd "$(dirname "$iso")" && pwd)/$(basename "$iso")

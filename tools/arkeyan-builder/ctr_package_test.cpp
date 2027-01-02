@@ -1,5 +1,6 @@
 #include "ctr_package.h"
 #include "ctr_fixture.h"
+#include "game_folder.h"
 #include "sha256.h"
 #include <cstdio>
 #include <cstring>
@@ -30,7 +31,7 @@ int main(int argc, char** argv)
     {
         std::vector<Game> games;
         for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
-            games.push_back(ReadGame(id, ReadKeyValues(fs::path(argv[3]) / "games" / id / "game.txt")));
+            games.push_back(ReadGame(id, ReadKeyValues(GameFolder(fs::path(argv[3]), id) / "game.txt")));
         printf("%s\n", IdentifyCtr(games, argv[2]).game->id.c_str());
         return 0;
     }
@@ -90,7 +91,7 @@ int main(int argc, char** argv)
     CHECK(Read(input) == MakeCtrDump());
     for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
     {
-        const auto recipe = ReadGame(id, ReadKeyValues(fs::path(argv[1]) / "games" / id / "game.txt"));
+        const auto recipe = ReadGame(id, ReadKeyValues(GameFolder(fs::path(argv[1]), id) / "game.txt"));
         CHECK(recipe.platform == "3ds" && recipe.ctrProducts.size() == 1 && recipe.codeSha256.size() == 1);
     }
     fs::remove_all(root);

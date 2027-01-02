@@ -2,7 +2,7 @@
 // usage: ArkeyanRuntimeLauncherTest <game disc .iso> <scratch dir> [<damaged copy of the image>...]
 #include "launcher.h"
 #include "vfs.h"
-#include "collection/game_data.h"
+#include "host/collection/game_data.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>

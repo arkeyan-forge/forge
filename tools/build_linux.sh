@@ -58,4 +58,4 @@ docker run --rm --platform "linux/$arch" --user "$(id -u):$(id -g)" -v "$root:/s
         -DCMAKE_C_FLAGS="$MARCH" -DCMAKE_CXX_FLAGS="$MARCH"
     ninja -C '"$build"' -j"$JOBS" ArkeyanRuntime
 '
-echo "Built $root/$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")"
+echo "Built $root/$build/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$("$root/tools/game_dir.sh" $game)/game.txt")"

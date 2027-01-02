@@ -29,7 +29,7 @@ put on is `JustArrived` for one frame then `Present`, one taken off `JustDeparte
 code is ours, not the publisher's: its type, variant and serial in ten base-32 characters (`WebCode`, `FromWebCode`).
 
 The game's toy link asks the publisher's servers whether a figure is the player's. The game's hooks answer in their
-place (`games/cloudpatrol/toy_link.cpp`): with a figure on the portal the player is online, and the figure's web code
+place (`games/cloud-patrol/cloudpatrol/toy_link.cpp`): with a figure on the portal the player is online, and the figure's web code
 unlocks its Skylander. The account pages (`brDisplayUserInterfaceUnity`) are refused, so the game resumes at once.
 
 ## Play time

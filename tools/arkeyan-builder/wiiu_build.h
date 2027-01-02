@@ -11,7 +11,7 @@
 
 namespace arkeyan_builder
 {
-    // What the link writes (runtime/wiiu/loader/link.h): XenonRecomp's config, and the glue between the names of the
+    // What the link writes (consoles/wiiu/loader/link.h): XenonRecomp's config, and the glue between the names of the
     // imports and hooks and this executable's addresses.
     constexpr const char *WiiUElf = "linked.elf", *WiiUConfig = "recomp.toml", *WiiUGlue = "ppc_wiiu_glue.cpp";
 

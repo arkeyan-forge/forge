@@ -1,7 +1,7 @@
 #pragma once
 
 // The game's main menu theme from the player's disc, for the launcher's game page (docs/runtime/host/game_music.md):
-// found through the game's manifest (games/<id>/art.json, "music"), decoded with the runtime's XMA frame decoder
+// found through the game's manifest (games/*/<id>/art.json, "music"), decoded with the runtime's XMA frame decoder
 // (apu/xma_decoder.h: FFmpeg's WMA Pro decoder, LGPL) or, for a phone game, FFmpeg's MPEG Layer II or III one, and written as a 16-bit PCM WAV with its loop. Nothing is
 // shipped: the file exists only on the player's machine, made from their own disc, like the game's pictures.
 

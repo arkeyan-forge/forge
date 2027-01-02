@@ -2,8 +2,8 @@
 
 > **Purpose:** how are EDRAM surfaces, resolves, clears, swaps, tiling and CPU reads of resolves handled on the host? · **Status:** current (2026-11-11) · **Tags:** [Xbox] [Lux]
 
-Code: [`d3d/render.cpp`](../../../runtime/d3d/render.cpp) (`TargetFor`, `Resolve`, `Clear`, `WriteBackDepth`), [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp)
-(`CopyTexture`, `ResolveDepth`, `ClearColor`, `ClearDepthStencil`), [`d3d/xenos.cpp`](../../../runtime/d3d/xenos.cpp). Class **[Xbox]** unless marked.
+Code: [`d3d/render.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/render.cpp) (`TargetFor`, `Resolve`, `Clear`, `WriteBackDepth`), [`gpu/draw.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/draw.cpp)
+(`CopyTexture`, `ResolveDepth`, `ClearColor`, `ClearDepthStencil`), [`d3d/xenos.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/d3d/xenos.cpp). Class **[Xbox]** unless marked.
 
 ## The console model
 

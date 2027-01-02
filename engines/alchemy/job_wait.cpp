@@ -1,5 +1,5 @@
 // A thread that waits for its jobs to end helps the job queue meanwhile: it runs one queued job if there is one, then
-// checks its jobs' count again, in a loop with no kernel call (games/<id>/addresses.h, JobQueue_Help; SuperChargers'
+// checks its jobs' count again, in a loop with no kernel call (games/*/<id>/addresses.h, JobQueue_Help; SuperChargers'
 // MagicMoment loading thread, when the portal first asks for a figure). Online (docs/runtime/host/netplay.md, step 0c)
 // one guest thread runs at a time and hands over only at such calls, so the waiting thread kept the baton while the
 // workers that held its jobs never ran, and both games froze at the same frame. A help that found no job now yields, at

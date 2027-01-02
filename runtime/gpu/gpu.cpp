@@ -34,7 +34,7 @@
 #include <string>
 #include <thread>
 #include <utility>
-#include "../host/env.h"
+#include "host/env.h"
 #if defined(ARKEYAN_METAL)
 #include <objc/message.h>
 #include <objc/runtime.h>

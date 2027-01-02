@@ -2,9 +2,9 @@
 
 > **Purpose:** where do the console's two screens go, how is the bottom one touched, and which button is which? · **Status:** current (2026-12-31) · **Tags:** none
 
-Code: [`3ds/screens.h`](../../../runtime/3ds/screens.h) (the 3DS's shapes and inputs, no graphics; the views are
-[host/second_screen.md](../host/second_screen.md)'s), [`3ds/display.cpp`](../../../runtime/3ds/display.cpp)
-(the 60 Hz thread, the presentation), [`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (the options). Test: `ArkeyanCtrScreensTest`.
+Code: [`3ds/screens.h`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/screens.h) (the 3DS's shapes and inputs, no graphics; the views are
+[host/second_screen.md](../host/second_screen.md)'s), [`3ds/display.cpp`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/display.cpp)
+(the 60 Hz thread, the presentation), [`3ds/main.cpp`](https://github.com/arkeyan-forge/runtime-3ds/blob/main/main.cpp) (the options). Test: `ArkeyanCtrScreensTest`.
 
 ## The places
 | View | What it shows |
@@ -38,7 +38,7 @@ By their places on the pad, not by their letters: the console's A is on the righ
 
 The game's pictures of A, B, X, Y, L and R, and those of Start, Select and the Circle Pad in Racing's fonts, follow the pad
 in use, or the keyboard ([Button glyphs](../wii/remotes.md)): each game lists the cells of its font in
-`games/<id>/glyphs.cpp`. They are 10 to 30 pixels wide on the console, so the page is redrawn four times as large
+`games/*/<id>/glyphs.cpp`. They are 10 to 30 pixels wide on the console, so the page is redrawn four times as large
 (`wii::glyphs::RedrawLarger`).
 
 ## Not done

@@ -38,9 +38,9 @@ The script's initial checks and edition block are top-level shell code, not name
 | `private/editions/<game>.txt`, copied to `config/<game>/fingerprints.txt`: `kind`, `name`, `address`, `words`, `hash`, `head`, `hi`, `lo`, ordered callee lengths/hashes | `tools/make_kit.sh`: edition block and `assemble`; `tools/arkeyan-builder/fingerprint.cpp`: `Read`, `Find`; `tools/arkeyan-builder/main.cpp`: `EditionReportCommand` | Optional production input, copied whenever present, even with no disc environment variables. Install-time diagnostics compare a different edition against supported-code references. The file contains reference addresses and structural metadata as well as hashes; it is not just a list of disc identifiers. |
 | `SSA_ISO`, `GIANTS_ISO`, `SWAPFORCE_ISO`, `TRAPTEAM_ISO`, `SUPERCHARGERS_ISO`, `IMAGINATORS_ISO`: disc selected for each game; disc file `default.xex` and its loaded code sections | `tools/make_kit.sh`: edition block; `tools/arkeyan-builder/edition_prints.cpp`: `main`; `tools/arkeyan-builder/edition.cpp`: `ImageCode` | Production builds the host `ArkeyanEditionPrints` if any variable is set, then reads available discs to refresh references. Missing inputs can leave old reference files in place. The Linux container inherits the resulting files through the mounted checkout rather than needing the discs itself. |
 | `private/libs/<game>/libArkeyanRecompLib.a`: translated function-start symbol names | `tools/arkeyan-builder/edition_prints.cpp`: `main`; `tools/arkeyan-builder/fingerprint.cpp`: `FunctionStarts`, `Make` | Production uses the archive as a function-boundary index for fingerprints. Its object code is not linked into the kit by this step. The historical archive basename is used for every game. |
-| `games/<game>/addresses.h`: `GAME_HOOK_*` symbols and image-address constants | `tools/arkeyan-builder/edition_prints.cpp`: `main`; `fingerprint.cpp`: `ReadAddresses`, `Make`; runtime/game/engine hook compilation | Public, already committed metadata used in production both for fingerprint labels and compiled hooks. It remains release-specific even after dynamic layout is introduced. No private address header is needed. |
-| `games/<game>/game.txt`: `xex_sha256`, `image_sha256`, `title_id`, `releases`; matching release fields in `games/<game>/info.cpp` | `tools/make_kit.sh`: top-level consistency checks and `assemble`; `game_config.h`: `ReadGame`, `FindGame`, `FindGameByImage`; `main.cpp`: `IdentifyGame`; `edition.cpp`: `ReadDiscEdition`, `MatchEdition`; `runtime/host/launcher.cpp`: `CheckGameSource` | Public, disc-derived identification metadata. Production verifies the hash lists against `info.cpp` and packages `game.txt`; the runtime compiles its release table. Install computes the player's executable/image hashes and checks the allowlists before translation. These values do not require a disc on CI. |
-| `games/<game>/config/*`: primary TOML, switch-table TOML and SSA's symbol text; executable paths, function/helper addresses, sizes, context functions, invalid instructions and mid-assembly hooks | `tools/make_kit.sh`: `assemble`; `tools/arkeyan-builder/main.cpp`: `TranslateCode`; `thirdparty/XenonRecomp/XenonRecomp/recompiler_config.cpp`: `RecompilerConfig::Load` | Production copies public configuration without opening a disc. Install supplies `default.xex`, and XenonRecomp applies the public translation knowledge to it. Layout independence does not make these addresses edition-independent. |
+| `games/*/<game>/addresses.h`: `GAME_HOOK_*` symbols and image-address constants | `tools/arkeyan-builder/edition_prints.cpp`: `main`; `fingerprint.cpp`: `ReadAddresses`, `Make`; runtime/game/engine hook compilation | Public, already committed metadata used in production both for fingerprint labels and compiled hooks. It remains release-specific even after dynamic layout is introduced. No private address header is needed. |
+| `games/*/<game>/game.txt`: `xex_sha256`, `image_sha256`, `title_id`, `releases`; matching release fields in `games/*/<game>/info.cpp` | `tools/make_kit.sh`: top-level consistency checks and `assemble`; `game_config.h`: `ReadGame`, `FindGame`, `FindGameByImage`; `main.cpp`: `IdentifyGame`; `edition.cpp`: `ReadDiscEdition`, `MatchEdition`; `runtime/host/launcher.cpp`: `CheckGameSource` | Public, disc-derived identification metadata. Production verifies the hash lists against `info.cpp` and packages `game.txt`; the runtime compiles its release table. Install computes the player's executable/image hashes and checks the allowlists before translation. These values do not require a disc on CI. |
+| `games/*/<game>/config/*`: primary TOML, switch-table TOML and SSA's symbol text; executable paths, function/helper addresses, sizes, context functions, invalid instructions and mid-assembly hooks | `tools/make_kit.sh`: `assemble`; `tools/arkeyan-builder/main.cpp`: `TranslateCode`; `thirdparty/XenonRecomp/XenonRecomp/recompiler_config.cpp`: `RecompilerConfig::Load` | Production copies public configuration without opening a disc. Install supplies `default.xex`, and XenonRecomp applies the public translation knowledge to it. Layout independence does not make these addresses edition-independent. |
 
 The copied `game.txt` also describes shader extraction (`shaders`) and the runtime shader pass (`movie_portal`,
 `movie_press`, `movie_shaders`). These are public recipes, not production disc reads. `name`, `runtime`, `version`,
@@ -50,13 +50,13 @@ The copied `game.txt` also describes shader extraction (`shaders`) and the runti
 
 | File:function or definition | Current use | Required change |
 |---|---|---|
-| `runtime/loader.cpp`: `LoadXex` | Check image bounds, copy image, initialize the code lookup range and populate `PPCFuncMappings` | Compare the parsed image and code-section envelope with the install-generated expected layout, then initialize an immutable active layout before touching the table. Validate every mapping before writing it. |
-| `runtime/loader.cpp`: `TableEntry`, `TableBegin`, `TableEnd`, `SetEntryReadOnly` | Compute and protect the function table inside the guest reservation | Use the active layout with the existing entry spacing and protection granules; preserve boundary rounding. |
-| `runtime/loader.cpp`: `CreateHostThunk` | Search code padding, patch the lookup table temporarily, remember the next slot | Initialize the cursor from the validated layout on module load, not from a translation constant in a function-local static; retain serialization and protection restoration. |
+| `consoles/xbox360/loader.cpp`: `LoadXex` | Check image bounds, copy image, initialize the code lookup range and populate `PPCFuncMappings` | Compare the parsed image and code-section envelope with the install-generated expected layout, then initialize an immutable active layout before touching the table. Validate every mapping before writing it. |
+| `consoles/xbox360/loader.cpp`: `TableEntry`, `TableBegin`, `TableEnd`, `SetEntryReadOnly` | Compute and protect the function table inside the guest reservation | Use the active layout with the existing entry spacing and protection granules; preserve boundary rounding. |
+| `consoles/xbox360/loader.cpp`: `CreateHostThunk` | Search code padding, patch the lookup table temporarily, remember the next slot | Initialize the cursor from the validated layout on module load, not from a translation constant in a function-local static; retain serialization and protection restoration. |
 | `runtime/indirect_call_guard.cpp`: `GuestCodeAddress`, `CallGuest` | Aligned code-range test and host-to-guest lookup | Use the validated active code range and the same lookup formula as generated code. Preserve the current refusal behavior. |
-| `runtime/kernel/memory.cpp`: `__imp__MmQueryAddressProtect`, `__imp__NtQueryVirtualMemory`, `__imp__MmQueryStatistics` | Image membership, allocation base/size and image-page statistics | Read active image bounds and preserve the existing page/statistics semantics. |
+| `consoles/xbox360/kernel/memory.cpp`: `__imp__MmQueryAddressProtect`, `__imp__NtQueryVirtualMemory`, `__imp__MmQueryStatistics` | Image membership, allocation base/size and image-page statistics | Read active image bounds and preserve the existing page/statistics semantics. |
 | `thirdparty/XenonRecomp/XenonUtils/ppc_context.h`: `PPC_LOOKUP_FUNC` | Locate a host function pointer using image end and the target's offset from code base | Runtime compilation resolves the four bound names through the active layout; translated compilation retains its generated constants. Both must resolve to exactly the same table entries. |
-| `ArkeyanRecompLib/indirect_call_guard.h`: `PPC_CALL_INDIRECT_FUNC` | Forced into translated sources; aligned code-range guard before lookup | Keep constant bounds for translated code. Its call target must agree with the runtime table, including gaps between code sections. |
+| `runtime/indirect_call_guard.h`: `PPC_CALL_INDIRECT_FUNC` | Forced into translated sources; aligned code-range guard before lookup | Keep constant bounds for translated code. Its call target must agree with the runtime table, including gaps between code sections. |
 
 `GuestMemory::Reserve` in `runtime/memory.cpp` already reserves a fixed guest address space independently of the
 disc. Validate the image and table fit that reservation, have no arithmetic overflow, and do not overlap protected
@@ -70,7 +70,7 @@ Their emitted names are `PPC_CONFIG_SKIP_LR`, `PPC_CONFIG_SKIP_MSR`, `PPC_CONFIG
 `PPC_CONFIG_NON_ARGUMENT_AS_LOCAL`, `PPC_CONFIG_NON_VOLATILE_AS_LOCAL`.
 Some affect the context layout; others affect register saving or which registers diagnostics may inspect.
 `runtime/indirect_call_guard.cpp`: `SsaBadIndirectCall` and
-`runtime/thread.cpp`: `PrintGuestLocation` have explicit policy branches. All runtime and adapter includes must use
+`consoles/xbox360/thread.cpp`: `PrintGuestLocation` have explicit policy branches. All runtime and adapter includes must use
 the same policy as the player's translation, even where no layout constant is referenced directly.
 
 ### Inputs that remain exclusively at install
@@ -144,7 +144,7 @@ The equivalent CMake tools are available with `ARKEYAN_TOOLS_ONLY=ON` or `ARKEYA
 
 ```sh
 cmake --build build-tools --target ArkeyanPublicHeaders ArkeyanPublicHeadersFixture
-build-tools/tools/abi/ArkeyanPublicHeaders games/ssa/config/SSA.toml \
+build-tools/tools/abi/ArkeyanPublicHeaders games/spyros-adventure/ssa/config/SSA.toml \
     thirdparty/XenonRecomp/XenonUtils/ppc_context.h .scratch/abi/public-ssa
 python3 -I tools/abi/headers.py test --emitter build-tools/tools/abi/ArkeyanPublicHeaders \
     --fixture build-tools/tools/abi/ArkeyanPublicHeadersFixture
@@ -348,14 +348,14 @@ macOS kit built twice gave 1446 identical files (2026-11-12), so any difference 
 What changed: the CMake option `ARKEYAN_LAYOUT_RECORD` (default OFF) builds the record-driven runtime; the code and its
 checks are described in [loader_xex.md](../../runtime/xbox360/loader_xex.md#the-code-layout-record-arkeyan_layout_record-opt-in-72).
 Two choices differ from the plan above:
-- **The consumers' sources are untouched.** For runtime sources, `runtime/layout/ppc_config.h` comes before `ppc/`,
+- **The consumers' sources are untouched.** For runtime sources, `consoles/xbox360/layout/ppc_config.h` comes before `ppc/`,
   includes the generated header for its policy macros and redefines the four bound names to read the active layout, so
   `PPC_LOOKUP_FUNC` and every consumer listed in "Exact runtime dependencies" compute through the same formula, with
   the same `unsigned long long` type. `CreateHostThunk`'s cursor stays a function-local static, initialized at the first
   call, which only happens after `LoadXex` has activated the layout. With the option OFF, `loader.cpp` preprocesses to
   the old text (`-E -P` identical) and compiles to the same instructions [V].
 - **Identity is optional in the record.** A normal CMake build does not know which executable produced `ppc/`: its record
-  (`runtime/guest_layout_record.cpp`) leaves the image hash empty and only the version and the four bounds are checked.
+  (`consoles/xbox360/guest_layout_record.cpp`) leaves the image hash empty and only the version and the four bounds are checked.
   A record with a hash also refuses another image with an equal layout (unit test).
 
 Proof [V], on the Mac, every game built ON (`-DARKEYAN_LAYOUT_RECORD=ON`) with the prebuilt translated libraries:
@@ -374,12 +374,12 @@ Proof [V], on the Mac, every game built ON (`-DARKEYAN_LAYOUT_RECORD=ON`) with t
 ### What step 3 (the builder writes the record at install) must produce
 
 1. One source in the install's work tree defining `const GuestLayoutRecord g_guestLayoutRecord` (declared in
-   `runtime/guest_layout.h`, which the kit must ship as a public header): `version = GuestLayoutVersion` (1), the four
+   `consoles/xbox360/guest_layout.h`, which the kit must ship as a public header): `version = GuestLayoutVersion` (1), the four
    bounds of the generated `ppc_config.h` after checking them against the executable the builder parsed (code bounds =
    the envelope of the code sections), and `imageSha256` = the lowercase hex SHA-256 of that image, never empty in a
    builder record. It must include `guest_layout.h` only, or the generated `ppc_config.h` with
-   `ARKEYAN_LAYOUT_CONSTANTS` defined, never `runtime/layout/ppc_config.h` without it.
-2. The kit's runtime objects compiled with `ARKEYAN_LAYOUT_RECORD` and `runtime/layout` first on the include path,
+   `ARKEYAN_LAYOUT_CONSTANTS` defined, never `consoles/xbox360/layout/ppc_config.h` without it.
+2. The kit's runtime objects compiled with `ARKEYAN_LAYOUT_RECORD` and `consoles/xbox360/layout` first on the include path,
    `guest_layout.cpp` among them, and **without** `guest_layout_record.cpp`'s object: `make_kit.sh` `build_runtime` and
    `kit_commands.py` must drop it; `Compile`/`ObjectList`/`Link` (and the relink path) add the local record object
    exactly once. A missing or duplicate record must fail the link, not start the game.

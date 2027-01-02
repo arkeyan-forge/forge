@@ -2,8 +2,8 @@
 
 > **Purpose:** how are fetch constants, texture formats, tiling, endianness, mips and vertex formats decoded? · **Status:** current (2026-10-27) · **Tags:** [Xbox]
 
-Code: [`d3d/xenos.{h,cpp}`](../../../runtime/d3d/xenos.cpp), [`d3d/render.cpp`](../../../runtime/d3d/render.cpp) (`TextureFor`, `DecodeTexture`),
-[`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp). Layout from Xenia (`texture_util`, `texture_address`, BSD, adapted with attribution). Class **[Xbox]**.
+Code: [`d3d/xenos.{h,cpp}`](https://github.com/arkeyan-forge/runtime/blob/main/d3d/xenos.cpp), [`d3d/render.cpp`](https://github.com/arkeyan-forge/runtime-xbox360/blob/main/d3d/render.cpp) (`TextureFor`, `DecodeTexture`),
+[`gpu/draw.cpp`](https://github.com/arkeyan-forge/runtime/blob/main/gpu/draw.cpp). Layout from Xenia (`texture_util`, `texture_address`, BSD, adapted with attribution). Class **[Xbox]**.
 
 ## Texture fetch constant (6 dwords, `device+0x480 + 0x18*slot`, or resource `+0x1C`)
 

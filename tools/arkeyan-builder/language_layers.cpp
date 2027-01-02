@@ -567,7 +567,7 @@ namespace language_layers
 
         // The installed game's font with the other's letters, which have the accents, and its own signs: the buttons are
         // this console's. The picture and the letters' records keep their places and sizes, and the signs' rows their
-        // blocks: the host knows the picture by them to draw the buttons of the pad in use (runtime/wii/glyphs.h).
+        // blocks: the host knows the picture by them to draw the buttons of the pad in use (runtime/host/atlas_glyphs.h).
         bool Font(const IgzFile& own, const IgzFile& other, const Recipe& recipe, uint64_t base, Layer::File& out,
             std::string& problem)
         {

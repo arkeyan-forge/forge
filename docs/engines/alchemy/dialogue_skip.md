@@ -2,10 +2,10 @@
 
 > **Purpose:** how an Alchemy game plays a spoken line inside a cutscene, and how the port lets the skip button skip the lines the game keeps unskippable · **Status:** current (2026-12-29) · **Tags:** [Alchemy] [TrapTeam] [SwapForce]
 
-Code: [`engines/alchemy/dialogue_skip.cpp`](../../../engines/alchemy/dialogue_skip.cpp) (the hooks),
-[`engines/alchemy/dialogue_skip.h`](../../../engines/alchemy/dialogue_skip.h) (the rules, checked by
-`ArkeyanAlchemyDialogueSkipTest`), addresses in [`games/trapteam/addresses.h`](../../../games/trapteam/addresses.h).
-Swap Force: [`engines/alchemy/cutscene_skip.cpp`](../../../engines/alchemy/cutscene_skip.cpp) (below, "Swap Force").
+Code: [`engines/alchemy/dialogue_skip.cpp`](https://github.com/arkeyan-forge/alchemy/blob/main/dialogue_skip.cpp) (the hooks),
+[`engines/alchemy/dialogue_skip.h`](https://github.com/arkeyan-forge/alchemy/blob/main/dialogue_skip.h) (the rules, checked by
+`ArkeyanAlchemyDialogueSkipTest`), addresses in [`games/trap-team/trapteam/addresses.h`](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/addresses.h).
+Swap Force: [`engines/alchemy/cutscene_skip.cpp`](https://github.com/arkeyan-forge/alchemy/blob/main/cutscene_skip.cpp) (below, "Swap Force").
 The Lux side (SSA): [../lux/dialogue_skip.md](../lux/dialogue_skip.md).
 
 ## What the player gets
@@ -77,7 +77,7 @@ once the save has gone past the cutscene's zone or has the cutscene in its list 
 takes, so nothing new can soft-lock, and both computers give the same answer online. Chosen over Trap Team's line by
 line, which would need Swap Force's voice, clock and timeline found from scratch. The log says
 `[cutscene] first viewing: the skip button may end it` once per run of first viewings. The Wii U edition's rule is the
-same one, answered the same way (`games/swapforce_wiiu/cutscene_skip.cpp`).
+same one, answered the same way (`games/swap-force/swapforce_wiiu/cutscene_skip.cpp`).
 
 ## Porting it to another Alchemy game
 

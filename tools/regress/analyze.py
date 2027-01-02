@@ -246,7 +246,7 @@ def cmd_shimmer(folder, frames_path, start, max_percent):
     per-frame readback of the snapshots holds a 60 FPS run at 30 while it lasts). Per pixel of the upper
     part (the canyon walls), the part of the luma that flips with the frame's parity: |mean_i (-1)^i (f_i - (f_i-1 +
     f_i+1) / 2)|, a lock-in at the Nyquist frequency. A smooth motion averages out; a patch that is drawn on one frame and
-    not the next (decals depth-fighting the wall: the missing polygon offset, games/swapforce/docs/shaders.md) stays.
+    not the next (decals depth-fighting the wall: the missing polygon offset, games/swap-force/swapforce/docs/shaders.md) stays.
     Fails when more than <max %> of the pixels flip by more than 16 levels (good build 0-0.7 %, without the polygon
     offset 1.7-3.3 %; scale 1 or 2, 30 or 60 FPS), when the frames are not the lava canyon (orange) or not at a steady
     rate (uneven steps)."""
@@ -279,7 +279,7 @@ def cmd_banding(folder, max_ratio):
     """Consecutive presented frames of the lava canyon: the histogram of the green channel over the upper part. A smooth
     gradient gives a smooth histogram (each bin 1.2 x its neighbours at most); a colour table read through doubled entries
     (a table target scaled with the frame) piles half of each step on one level: bins 6-19 x their neighbours at scale 2
-    (games/swapforce/docs/shaders.md, "The lava's posterized gradients")."""
+    (games/swap-force/swapforce/docs/shaders.md, "The lava's posterized gradients")."""
     shots = sorted(glob.glob(os.path.join(folder, "*_t*.ppm")))
     if not shots:
         out(False, "no frames saved")
@@ -302,7 +302,7 @@ def detail(path):
 def cmd_sharpness(min_gain, reference, images):
     """More detail than the reference by at least min_gain percent (a negative number: at most that much less). A picture of
     the same frame at another edge smoothing: Game is the reference, Light and Off gain 20-40 % in Swap Force and Trap Team,
-    nothing in the games without an FXAA pass (games/trapteam/docs/status.md, "Edge smoothing")."""
+    nothing in the games without an FXAA pass (games/trap-team/trapteam/docs/status.md, "Edge smoothing")."""
     base = detail(reference)
     gains = [100 * (detail(image) / base - 1) for image in images]
     text = ", ".join(f"{os.path.join(os.path.basename(os.path.dirname(i)), os.path.basename(i))} {g:+.1f} %" for i, g in zip(images, gains))

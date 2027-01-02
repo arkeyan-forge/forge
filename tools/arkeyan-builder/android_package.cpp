@@ -185,7 +185,7 @@ namespace arkeyan_builder
         fs::remove_all(files / "assets");
         if (fs::is_directory(unpacked / "assets"))
             fs::rename(unpacked / "assets", files / "assets");
-        // A Unity game reads its data in the package itself, beside the assets (runtime/android_guest/main.cpp).
+        // A Unity game reads its data in the package itself, beside the assets (consoles/mobile/main.cpp).
         fs::remove(files / "game.apk");
         if (!recipe.monoAssemblies.empty())
             fs::copy_file(*apk, files / "game.apk");

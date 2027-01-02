@@ -4,7 +4,7 @@
 #include "host/portal_backend.h"
 #include "host/portal_toys.h"
 #include "host/toybox_link.h"
-#include "env.h"
+#include "host/env.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>

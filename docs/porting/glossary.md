@@ -15,14 +15,14 @@ XAudio2...), **[Lux]** the engine; no tag = our own tools and words. Links go to
 | **APKF** | image package inside `.str` records: chunks `\0XET` (texture header) and `SYHP` (pixel data at `+0x1000`). [Lux] [lux/str_levels_loading.md](../engines/lux/str_levels_loading.md) |
 | **Area (figure)** | one of two progress copies in a tag (blocks 8-16 and 36-44) with a sequence byte; the newer valid one wins. [Lux] |
 | **AsyncPortal** | real-portal device I/O on its own thread (queues, backoff 2-10 s) so the game never blocks on the device. |
-| **Baseline (pipeline)** | `games/<id>/pipelines/baseline.zst`: the render-state + shader-hash records built into the executable (SSA 1570, Giants 1575). [gpu/pipeline_cache.md](../runtime/gpu/pipeline_cache.md) |
+| **Baseline (pipeline)** | `games/*/<id>/pipelines/baseline.zst`: the render-state + shader-hash records built into the executable (SSA 1570, Giants 1575). [gpu/pipeline_cache.md](../runtime/gpu/pipeline_cache.md) |
 | **BeginVertices** | D3D call returning a buffer the game fills afterwards (dynamic vertices); we snapshot the draw at call time and send it at the next D3D call. [XDK] |
 | **Bink** | RAD Game Tools video; Bink 1 movies, YUV frame planes, run-time-built shaders. [Lux] [lux/bink.md](../engines/lux/bink.md) |
 | **Tester (the)** | the person who tests the Windows builds on a real PC, with a wired Wii/PS3/PC portal. |
-| **Catalogue** | `resources/collection/catalogue.json`: 271 toys of six games with categories, variants, which game accepts what. [launcher/collection_toybox.md](../release/launcher/collection_toybox.md) |
+| **Catalogue** | `common/resources/collection/catalogue.json`: 271 toys of six games with categories, variants, which game accepts what. [launcher/collection_toybox.md](../release/launcher/collection_toybox.md) |
 | **Collection** | the shared folder of figure dumps (+ `collection.json`, locks, backups, trash) used by every game and the launcher. |
 | **Command buffer** | a recorded list of D3D state + one draw (`BeginCommandBuffer .. EndCommandBuffer`), replayed with `RunCommandBuffer`; the engine caches one per mesh/material. [Lux] [gpu/command_buffers.md](../runtime/gpu/command_buffers.md) |
-| **Config (XenonRecomp)** | `games/<id>/config/<Game>.toml`: CRT helper addresses, setjmp/longjmp, `invalid_instructions`, `functions`, switch table file. |
+| **Config (XenonRecomp)** | `games/*/<id>/config/<Game>.toml`: CRT helper addresses, setjmp/longjmp, `invalid_instructions`, `functions`, switch table file. |
 | **Content package** | a save directory mounted by `XamContentCreateEx` under a drive name (`lux:`). [Xbox] |
 | **CTAB** | the shader constant table inside a container (names, registers). [XDK] |
 | **D3D9LTCG** | the statically linked Xbox 360 Direct3D 9 built with link-time code generation: functions inlined into game code. [Xbox] [gpu/d3d9ltcg_device.md](../runtime/gpu/d3d9ltcg_device.md) |
@@ -45,7 +45,7 @@ XAudio2...), **[Lux]** the engine; no tag = our own tools and words. Links go to
 | **G-buffer** | MRT of normals (k_2_10_10_10) + k_8_8_8_8 (`GBuffer2`) used by the light pre-pass. [Lux] |
 | **GIP** | Xbox One accessory protocol; the Xbox One portal speaks it (message `0x21`, 30 bytes). [Xbox] |
 | **Guest / host** | the translated Xbox 360 program and its address space / the machine running it. |
-| **Hook** | a `PPC_FUNC(sub_X)` override of a recompiled function, named by `GAME_HOOK_<name>` in `games/<id>/addresses.h` (SSA 39, Giants 26). [hooks.md](../architecture/hooks.md) |
+| **Hook** | a `PPC_FUNC(sub_X)` override of a recompiled function, named by `GAME_HOOK_<name>` in `games/*/<id>/addresses.h` (SSA 39, Giants 26). [hooks.md](../architecture/hooks.md) |
 | **HID portal** | Wii/Wii U/PS3/PS4/PC portal, USB HID `1430:0150`, commands as SET_REPORT. [Xbox] |
 | **Indirect-call guard** | log-and-skip for a bad indirect call (`SsaBadIndirectCall`). |
 | **Inherit tags** | five u64 in `0x82BB46D0` saying which register groups a command buffer inherits from the caller. [Lux] |

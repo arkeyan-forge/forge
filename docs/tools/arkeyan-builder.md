@@ -105,7 +105,7 @@ variables; older `SSA_*` aliases remain supported.
 
 **The run-time shaders of the Alchemy games** (`igz:` recipes) are compiled into `default.xex`: before the `shaders` step the builder
 reads them from its loaded image into `shaders/input/runtime/` (`ImageShaders`,
-[Swap Force's shaders](../../games/swapforce/docs/shaders.md#from-the-disc-the-kits-path)). With `movie_shaders` of them
+[Swap Force's shaders](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md#from-the-disc-the-kits-path)). With `movie_shaders` of them
 or more, the movie pass below does not run the game: it stays for SSA, and for an executable that gives fewer.
 
 **The movie pass** (`movies` step): the built game runs headless with scratch settings, saves and collection and
@@ -113,7 +113,7 @@ or more, the movie pass below does not run the game: it stays for SSA, and for a
 default no portal or presses. A game's `game.txt` may
 set `movie_portal` (`ARKEYAN_PORTAL`), `movie_press` (presses, written to the run's `ARKEYAN_PRESS_FILE` at their times) and
 `movie_shaders` (end once that many are dumped; at most 120 s either way): Swap Force needs an empty emulated portal and presses through the menus to reach its 7th
-shader ([kit_contract.md](../release/launcher/kit_contract.md), [Swap Force's shaders](../../games/swapforce/docs/shaders.md)).
+shader ([kit_contract.md](../release/launcher/kit_contract.md), [Swap Force's shaders](https://github.com/arkeyan-forge/swap-force/blob/main/swapforce/docs/shaders.md)).
 The 120 s and the press times count from the game's first file open (the first `[file] open` line of `movies/game.log`),
 not from the process start (`movie_pass.h`): one Windows PC took 92 s to open its first archive, and the old clock
 killed the game on its legal screen. A game that opens no file in 300 s is stopped. Both cases say so in the error
@@ -183,7 +183,7 @@ Arkeyan-Builder prints one event per line on stdout, UTF-8:
 
 Incomplete required shader capture or rebuilding emits `@error <text>`, exits 1 and emits no `@done` (a short capture of a
 `movie_short=warn` game: `@warn movies-incomplete`, then `@done`).
-The full failure/skip audit and proof limits are in [the install audit](../../tools/arkeyan-builder/INSTALL_AUDIT.md).
+The full failure/skip audit and proof limits are in [the install audit](https://github.com/arkeyan-forge/builder/blob/main/INSTALL_AUDIT.md).
 
 Work files stay in `<game folder>/arkeyan-work` (2-3 GB); an existing `ssabuild-work` from an older kit is reused
 in place for compatibility. The player may delete the work folder once the game runs.
@@ -205,7 +205,7 @@ To check a Windows kit on the Mac: copy `arkeyan-work/{disc,ppc,shaders}` of a n
 ## Wii games
 
 `game.txt` defaults to `platform=xbox360`. A Wii game sets `platform=wii` and a comma-separated `wii_ids` list;
-the builder identifies an `.rvz` by its disc ID. [SuperChargers Racing](../../games/racing/README.md) accepts `SKNP52`.
+the builder identifies an `.rvz` by its disc ID. [SuperChargers Racing](https://github.com/arkeyan-forge/racing/blob/main/racing/README.md) accepts `SKNP52`.
 Its `wii_elf` and `wii_rso` fields name the disc files, `wii_module` and `wii_exports` are hexadecimal addresses, and
 `wii_export_count` is decimal. These describe the game's module-link recipe without putting its addresses in the builder.
 
@@ -299,7 +299,7 @@ The retained file, binary and setting names are listed in [naming.md](../naming.
 | An install in `ssabuild-work` keeps working without a rebuild | the builder uses an existing `ssabuild-work` in place (`WorkFolder`, `game_config.h`); a new install uses `arkeyan-work`; the launcher cleans either | `ArkeyanBuilderTest` (`TestWorkFolder`), `ArkeyanLauncherTest` (install housekeeping) |
 | The launcher accepts a kit with `Arkeyan-Builder`, or `SkyBuild` (to 0.7.2), or `SSABuild` (0.4.x) | `BuilderNames` and the kit zip check, in that order | `ArkeyanLauncherTest` (shell checks: kit zip and lookup) |
 | Older launchers use the kit tagged for their release | until the 0.9.0 kit `make_kit.sh` put a copy of the builder named `SkyBuild[.exe]` in every kit; the 0.9.2 kit has none (a launcher fetches the kit of its own tag, and from 0.8.0 runs `Arkeyan-Builder` first; only an older launcher whose own tag has no release would fall back to the latest kit and not find a builder) | recorded install/update runs |
-| A game's log is read under either name | `runtime_names::ReadLog` (`runtime/host/runtime_names.h`, copied to the launcher): the newer of the two | `ArkeyanDatadirTest`, `ArkeyanLauncherTest` (game log, problem report) |
+| A game's log is read under either name | `runtime_names::ReadLog` (`common/host/runtime_names.h`, copied to the launcher): the newer of the two | `ArkeyanDatadirTest`, `ArkeyanLauncherTest` (game log, problem report) |
 | `launcher.ini` keys, the self-update, the kit lookup by tag, the release names `skylanders-kit-*` and `ArkeyanLauncher*` | unchanged | `ArkeyanLauncherTest` (`UpgradeChecks`, release names) |
 | A game built by an old kit starts from the new launcher | the launcher runs the recorded `runtime=`; the game's own `ARKEYAN_LOG` is now `Arkeyan.log` | recorded install/update runs |
 
@@ -410,18 +410,18 @@ A Wii U game sets `platform=wiiu`. `--iso` is the player's decrypted folder (`co
 
 An update alone, another game's update and an incomplete folder each stop with their own `@error`. An executable whose hash
 is not in the list is tried, with a line in the log: it builds if it has every name of `hooks.txt`, else it is refused
-([edition_finder.md](edition_finder.md#6-wii-u-another-region-or-version)). The `disc` step links the RPX (`runtime/wiiu/loader`) into `arkeyan-work/disc/linked/`; its stamp holds the title
+([edition_finder.md](edition_finder.md#6-wii-u-another-region-or-version)). The `disc` step links the RPX (`consoles/wiiu/loader`) into `arkeyan-work/disc/linked/`; its stamp holds the title
 version and the hashes of the executable and the shader packages, so adding or removing the update builds the other version
 over the first one, and the same folders again reuse everything. `bin/ArkeyanLatteRecomp` translates the shaders of the
 executable and the packages, with the output lines of XenosRecomp. The `compile` and `link` steps are the common ones, with
 `commands/<id>/` from `ArkeyanWiiuRecompLib` and `ArkeyanWiiuRuntime`; the forced include is `include/translated.h`. There are
-no movie or code-layout steps. The runtime is always built from public sources (`runtime/wiiu/stub/`),
+no movie or code-layout steps. The runtime is always built from public sources (`consoles/wiiu/stub/`),
 in its own tree. Tests: `ArkeyanWiiuTitleTest`, `ArkeyanWiiBuilderTest`, `ArkeyanBuilderGuardTest`.
 
 ## Android games
 
-`platform=android` in `game.txt` is a game for Android ([Battlegrounds](../../games/battlegrounds/README.md),
-[Lost Islands](../../games/lostislands/README.md), [Cloud Patrol](../../games/cloudpatrol/README.md)). `--iso` then
+`platform=android` in `game.txt` is a game for Android ([Battlegrounds](https://github.com/arkeyan-forge/battlegrounds/blob/main/battlegrounds/README.md),
+[Lost Islands](https://github.com/arkeyan-forge/lost-islands/blob/main/lostislands/README.md), [Cloud Patrol](https://github.com/arkeyan-forge/cloud-patrol/blob/main/cloudpatrol/README.md)). `--iso` then
 takes an `.xapk` (a zip of the APK and its OBB) or the `.apk` with the `.obb` beside it, under the name `obb=` gives.
 
 | Key | What |
@@ -443,7 +443,7 @@ menu music, picture or HD texture steps. `ArkeyanAndroidPackageTest` covers the 
 assemblies by the game's own `libmono.so`. Before `recompile`, the libraries up to `libmono.so` are translated,
 compiled and linked into a first program in `arkeyan-work/mono/` (its own `recompile`, `compile` and `link` steps; a few
 thousand functions). Then, in a `mono` step, that program runs Mono's compiler once per assembly
-(`ARKEYAN_MONO_AOT`, [`mono_aot.h`](../../runtime/android_guest/mono_aot.h): no window), `mono_aot.cpp` makes its ARM
+(`ARKEYAN_MONO_AOT`, [`mono_aot.h`](https://github.com/arkeyan-forge/runtime-mobile/blob/main/mono_aot.h): no window), `mono_aot.cpp` makes its ARM
 assembly fit LLVM's assembler, and the compiler assembles it (`--target=armv7a-linux-androideabi -c`) into
 `arkeyan-work/aot/<assembly>.so`, an object: the translator lays it out as a linker would, so no ARM linker is needed.
 The modules are translated after the libraries. The step has its stamp (the libraries' and the assemblies' hashes).
@@ -460,8 +460,8 @@ of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for the
 
 Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce swapforce_wiiu trapteam trapteam_wiiu superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
-Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
-for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
+Arkeyan-Builder's output or XenonRecomp on `games/*/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
+for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/*/<id>/game.txt` whose hashes `games/*/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
 and the minimal FFmpeg. Racing uses `ARKEYAN_WII_PPC_DIR` and the `ArkeyanWiiRuntime` target; its public metadata
 has no Xbox image hashes. The kit's version is `version=` in `make_kit.sh`; `kit.txt`
 gets `platform`, `version`, `build`, `games`, `compiler`, `zig` (Linux) or `llvm_mingw` (Windows),
@@ -473,13 +473,13 @@ disc variable, no `fingerprints.txt`; `share/guest_layout.h`, `kit_format=2`, `l
 `abi.context`, `abi.policy.<id>` (including `abi.policy.racing`, with no legacy header hashes;
 [kit_contract.md](../release/launcher/kit_contract.md)). Racing's public `ppc_config.h` and `ppc_context.h` use the same
 emitter as Xbox with its 750CL paired-single policy. Its public `ppc_recomp_shared.h` contains only
-`PPC_EXTERN_FUNC(sub_XXXXXXXX);` declarations scanned each time from the C++ sources in `runtime/wii/` and
-`games/racing/`, including `GAME_HOOK_*` targets in `addresses.h`; no translated code, image/code bounds or
+`PPC_EXTERN_FUNC(sub_XXXXXXXX);` declarations scanned each time from the C++ sources in `consoles/wii/` and
+`games/racing/racing/`, including `GAME_HOOK_*` targets in `addresses.h`; no translated code, image/code bounds or
 `ppc_module_link.h`. `hooks.cpp` builds without that optional header; the builder still checks the player's module
 link at install. Wii installs add no code layout record. `headers.py check` compares the public context, policies and
 ABI probes with each available local translation and checks that the public Wii declarations are a subset of its
 shared header; absent translations are skipped. The public Wii runtime obtains function-table bounds through
-`runtime/wii/translated_bounds.h`: the existing forced include `gather_pipe.h` emits the accessors from the player's
+`consoles/wii/translated_bounds.h`: the existing forced include `gather_pipe.h` emits the accessors from the player's
 generated constants when compiling translated objects. No bound values or extra layout object ship in the kit;
 builds against private headers retain their constants. It runs from a checkout with no
 `private/`: `KIT_DEPS=<folder>` holds llvm-mingw (`toolchains/`), the FFmpeg prefixes and source (`ffmpeg/`); the Linux
@@ -500,14 +500,14 @@ compile maps the checkout path to `.` (`-ffile-prefix-map`), binaries and librar
 
 ## Trap Team and disc-free checks
 
-`games/trapteam/game.txt` now supplies `shaders=igz:all`: Arkeyan-Builder walks all `.arc` and `.bld` files from the disc's
+`games/trap-team/trapteam/game.txt` now supplies `shaders=igz:all`: Arkeyan-Builder walks all `.arc` and `.bld` files from the disc's
 read-only index, reads IGA v11 / IGZ v8 with `igz_shaders.cpp`, and writes each distinct container once across the archives.
 Decoding the LZMA of the 1916 archives is the step's time: one archive per job at once (`CollectArchiveShaders`), written
 in disc order (`WriteArchiveShaders`), 246 s one by one and 43 s with 8 jobs on an Apple silicon Mac (2026-11-01).
 The existing `igz:<path>` recipes still read one archive for Giants and Swap Force; SSA still reads its LSA files and XEX image.
 The measured Trap Team disc has 862 containers. The 18 run-time containers are in no archive: they
 come from `default.xex`, and are never shipped. Details and the manual merge:
-[Trap Team's shaders](../../games/trapteam/docs/shaders.md).
+[Trap Team's shaders](https://github.com/arkeyan-forge/trap-team/blob/main/trapteam/docs/shaders.md).
 
 To verify without game data, a kit build, or a game run (from the repository root):
 

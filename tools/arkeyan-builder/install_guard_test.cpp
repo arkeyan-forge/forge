@@ -604,7 +604,7 @@ static void CompileLayoutRecord(const Build& build, const std::string& imageSha2
 #endif
         return Run(args, run);
     };
-    const std::string runtime = ARKEYAN_RUNTIME_DIR "/guest_layout.cpp";
+    const std::string runtime = ARKEYAN_XBOX_DIR "/guest_layout.cpp";
     const std::string program = Slashes(dir / "check.exe");
     CHECK(compile({ "-c", "guest_layout_record.cpp", "-o", "record.o" }) == 0);
     fs::copy_file(dir / "record.o", dir / "record2.o", fs::copy_options::overwrite_existing);
@@ -639,7 +639,7 @@ static void TestLayoutRecord(Build& build)
     build.vars["CXX"] = "zig"; // "zig c++": arguments on the command line, no response file to parse here
     build.kit = { { "games", "synthetic" }, { "platform", "linux-x64" }, { "kit_format", "2" },
         { "layout_record", "1" } };
-    Put(build.options.kit / "share/guest_layout.h", ReadText(ARKEYAN_RUNTIME_DIR "/guest_layout.h"));
+    Put(build.options.kit / "share/guest_layout.h", ReadText(ARKEYAN_XBOX_DIR "/guest_layout.h"));
     Put(build.options.kit / "commands/synthetic/compile.args", "${CXX}\nc++\n-c\n${SRC}\n-o\n${OBJ}\n");
     Put(build.options.kit / "commands/synthetic/link.args",
         "${CXX}\nc++\n-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/synthetic/runtime/loader.cpp.o\n");

@@ -19,7 +19,7 @@
 #include "game_icon.h"
 #include "game_config.h"
 #include "edition.h"
-#include "guest_layout.h"
+#include "xbox360/guest_layout.h"
 #include "install_guard.h"
 #include "host/art/game_art.h"
 #include "host/art/game_text.h"
@@ -32,7 +32,7 @@
 #include "igz_shaders.h"
 #include "menu_music.h"
 #include "movie_pass.h"
-#include "apu/xma_decoder.h"
+#include "xbox360/apu/xma_decoder.h"
 #include "process.h"
 #include "rso_link.h"
 #include "wii_build.h"
@@ -956,7 +956,7 @@ namespace
 
         if (fromArchive && build.game.shaders != "igz:all")
         {
-            // Alchemy: every shader is in one IGA archive (games/giants/docs/shaders.md, games/swapforce/docs/shaders.md).
+            // Alchemy: every shader is in one IGA archive (games/giants/giants/docs/shaders.md, games/swap-force/swapforce/docs/shaders.md).
             std::string path = build.game.shaders.substr(4);
             std::vector<uint8_t> archive = fileSystem.ReadAll(path);
             Progress(1, 3);
@@ -1408,7 +1408,7 @@ namespace
         }
     }
 
-    // A Unity game's C#, compiled ahead of time by its own Mono, as its build did (games/cloudpatrol/README.md): a first
+    // A Unity game's C#, compiled ahead of time by its own Mono, as its build did (games/cloud-patrol/cloudpatrol/README.md): a first
     // program, translated from the libraries up to libmono.so, runs Mono's compiler on each assembly (mono_aot.h of the
     // runtime), then each module is assembled; the translator reads the objects as libraries. Returns the modules.
     std::vector<fs::path> MonoModules(Build& build)
@@ -1584,7 +1584,7 @@ namespace
     // --- code layout record ---------------------------------------------------------------------------------------
 
     // A kit with layout_record= (#72, docs/release/launcher/kits_without_disc.md) has runtimes built with
-    // ARKEYAN_LAYOUT_RECORD and no record: the install writes one (runtime/guest_layout.h), which LoadXex checks.
+    // ARKEYAN_LAYOUT_RECORD and no record: the install writes one (consoles/xbox360/guest_layout.h), which LoadXex checks.
     bool LayoutRecordKit(const Build& build)
     {
         return build.game.platform == "xbox360" && build.kit.count("layout_record") != 0;
@@ -1641,7 +1641,7 @@ namespace
         char text[512];
         snprintf(text, sizeof(text),
             "// Written by Arkeyan-Builder: the code layout of this install's translated code "
-            "(runtime/guest_layout.h).\n"
+            "(consoles/xbox360/guest_layout.h).\n"
             "#include \"guest_layout.h\"\n\n"
             "const GuestLayoutRecord g_guestLayoutRecord = { %u, { 0x%08X, 0x%X, 0x%08X, 0x%X }, \"%s\" };\n",
             record.version, generated.imageBase, generated.imageSize, generated.codeBase, generated.codeSize,
@@ -2360,7 +2360,7 @@ namespace
     {
         if (build.platform == "android-arm64") // the APK is written beside --out by a rename already (game_apk.h)
         {
-            // An Android package's loaded image, which the game's APK reads from --out (runtime/android_guest/launch.h).
+            // An Android package's loaded image, which the game's APK reads from --out (consoles/mobile/launch.h).
             if (const fs::path image = StageFolder(build) / "game-image.bin"; fs::is_regular_file(image))
                 CopyIfDifferent(image, build.options.out / image.filename());
             return;

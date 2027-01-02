@@ -1,6 +1,7 @@
 // The player's Android package, on archives built here (no game data): recognized, checked, unpacked, and refused when
 // it is another version, damaged or not complete.
 #include "android_package.h"
+#include "game_folder.h"
 #include "sha256.h"
 #include "zip_fixture.h"
 #include <cstdio>
@@ -60,7 +61,7 @@ int main(int argc, char** argv)
     for (const auto& [id, name] : { std::pair<std::string, std::string>{ "battlegrounds", "Skylanders Battlegrounds" },
              { "lostislands", "Skylanders Lost Islands" }, { "cloudpatrol", "Skylanders Cloud Patrol" } })
     {
-        const auto real = ReadGame(id, ReadKeyValues(source / "games" / id / "game.txt"));
+        const auto real = ReadGame(id, ReadKeyValues(GameFolder(source, id) / "game.txt"));
         CHECK(real.platform == "android" && real.name == name && real.runtime == name);
         CHECK(real.android.apkSha256.size() == 1 && real.android.apkSha256[0].size() == 64);
         CHECK(real.android.obbSha256.size() == 64 && real.android.obb.ends_with(".obb"));

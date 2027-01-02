@@ -502,7 +502,7 @@ namespace
     }
 
     // [TrapTeam] With TRAPTEAM_ISO: the Trap Masters' T, found among Jawbreaker's pictures by its pack hash and cut out
-    // (games/trapteam/art.json, art::ExtractHashedIcons), into a scratch data folder.
+    // (games/trap-team/trapteam/art.json, art::ExtractHashedIcons), into a scratch data folder.
     void TestHashedIcon(const std::filesystem::path& scratch)
     {
         const char* iso = getenv("TRAPTEAM_ISO"); // NOLINT(concurrency-mt-unsafe)

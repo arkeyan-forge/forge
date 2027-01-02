@@ -7,7 +7,7 @@
 // makes its level heap again on the same memory at every zone start (tlsf_add_pool: the whole pool one free block);
 // an object from the menus that is released after that hands the new pool a block of the old one, whose header (its
 // "previous block free" bit, its previous-block pointer) describes a heap that no longer exists, and the merge that
-// follows corrupts the free lists (games/superchargers/docs/status.md, the race start). One bit per 4 bytes of guest
+// follows corrupts the free lists (games/superchargers/superchargers/docs/status.md, the race start). One bit per 4 bytes of guest
 // address (a block's user pointer is 4-aligned): set when the allocator returns the pointer, cleared by its free and by
 // the pool's remaking. A free whose bit is clear is from an earlier pool: dropped (the memory was the pool's already).
 // Thread-safe (atomic bit operations); no allocation.
